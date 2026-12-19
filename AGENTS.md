@@ -4,15 +4,15 @@
 
 SiftDIK is a Windows card game prototype built with Godot 4.8 and GDScript. Open `project.godot` at the repository root.
 
-- `table.tscn` is the entry scene. `table.gd` handles screen scaling, the gallery, and the full-screen illustration viewer.
-- `field.gd` manages match state, drag targets, combat animation, and board rendering.
-- `card.gd` defines card data and draws full cards. `aura.gdshader` and `drag_zone.gdshader` handle availability and drop-zone effects.
+- `table.tscn` is the entry scene. `ui/menus/table.gd` handles screen scaling, the gallery, and the full-screen illustration viewer.
+- `ui/board/field.gd` handles input and rendering. Keep match rules in `core/match/`, damage in `core/combat/`, and strike timing in `animations/`.
+- `cards/catalog.gd` defines cards. `ui/cards/card.gd` draws them. Shaders in `shaders/` handle availability and drop-zone effects.
 - `art/` pairs full illustrations such as `lily.webp` with previews such as `lily_short.webp`. Use 3:4 fighter previews and square spell previews. Godot applies the circular mask.
 - `tools/frames.py` generates frame textures in `art/frames/`. Keep the generated Godot cache in `.godot/` out of version control.
 
 ## Local Development
 
-Run these commands from the project root in PowerShell. The Windows launchers expect the standard Godot 4.8 executable in the Downloads subfolder shown below.
+Run these commands from the project root in PowerShell. The Windows launchers expect the standard Godot 4.8 executable in the Downloads subfolder shown below. See [the roadmap](docs/ROADMAP.md) for planned work.
 
 - `.\Editor.cmd` opens the editor.
 - `.\Play.cmd` launches the full-screen demo. Press F11 to toggle windowed mode.
@@ -32,8 +32,8 @@ $godot = "$HOME\Downloads\Godot_v4.8-stable_win64.exe\Godot_v4.8-stable_win64_co
 & $godot --headless --path . --quit-after 5
 ```
 
-There is no in-repository test suite or coverage threshold. Launch the game to check rendering and input. Press D for the demo or R for a fresh match. Verify drag cancellation, rightmost placement, blocked and unblocked attacks, and right-click inspection.
+Run `./tools/test.ps1` after import. Add standalone Godot SceneTree tests as `tests/test_*.gd`. Print `PASS <name>` on success and exit with code 1 on failure. No coverage threshold is configured. Launch the game to check rendering and input. Press D for the demo or R for a fresh match. Verify drag cancellation, rightmost placement, blocked and unblocked attacks, and right-click inspection.
 
 ## Commits and Pull Requests
 
-This checkout has no Git history to establish a convention. Use short imperative subjects such as `Align combat frames with drop targets`. Describe the change, link relevant issues, and list checks performed. Include screenshots or a short clip for visual changes.
+Follow the existing history. Use short imperative subjects such as `Align combat frames with drop targets`. Describe the change, link relevant issues, and list checks performed. Include screenshots or a short clip for visual changes.
