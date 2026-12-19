@@ -1,39 +1,47 @@
 # Repository Guidelines
 
-## Project Structure
+## Контекст проекта
 
-SiftDIK is a Windows card game prototype built with Godot 4.8 and GDScript. Open `project.godot` at the repository root.
+SiftDIK — карточная дуэль для ПК на Godot 4.8 и GDScript. Действие происходит в мире Being a DIK. Legends of Runeterra служит ориентиром для механик и читаемости поля. Используй предоставленные автором рендеры. Заклинания изображают реалистичные действия. Чемпионов и повышения уровня нет.
 
-- `table.tscn` is the entry scene. `ui/menus/table.gd` handles screen scaling, the gallery, and the full-screen illustration viewer.
-- `ui/board/field.gd` handles input and rendering. Keep match rules in `core/match/`, damage in `core/combat/`, and strike timing in `animations/`.
-- `cards/catalog.gd` defines cards. `ui/cards/card.gd` draws them. Shaders in `shaders/` handle availability and drop-zone effects.
-- `art/` pairs full illustrations such as `lily.webp` with previews such as `lily_short.webp`. Use 3:4 fighter previews and square spell previews. Godot applies the circular mask.
-- `tools/frames.py` generates frame textures in `art/frames/`. Keep the generated Godot cache in `.godot/` out of version control.
+Общайся с автором по-русски. Он начинает осваивать разработку игр, поэтому объясняй технические решения простыми словами. Интерфейс и проектная документация на русском.
 
-## Local Development
+## С чего начать
 
-Run these commands from the project root in PowerShell. The Windows launchers expect the standard Godot 4.8 executable in the Downloads subfolder shown below. See [the roadmap](docs/ROADMAP.md) for planned work.
+Прочитай [обзор](docs/GAME_DESIGN.md), [правила прототипа](docs/RULES.md) и [план](docs/ROADMAP.md). Сверяй поведение с кодом и тестами. При изменении правил обновляй соответствующий документ.
 
-- `.\Editor.cmd` opens the editor.
-- `.\Play.cmd` launches the full-screen demo. Press F11 to toggle windowed mode.
-- `python tools/frames.py` regenerates the PNG frames. Install Pillow, NumPy, and SciPy first. This command overwrites the generated textures.
+- **Сейчас** демо запускается с шестого раунда. Соперник действует по сценарию, блокирует по порядку. Пас без боя сразу завершает раунд.
+- **Дальше** предстоит согласовать инициативу, последовательные пасы и смену атакующего. Окна ответа и медленные заклинания ещё не реализованы.
+- **Карты** описаны в [каталоге](docs/CARDS.md). ID 0 — Лили, 1 — «Кинуть снежком», 2 — быстрый вариант снежка для проверки очереди. Поле пока поддерживает только Лили. Ромб в демо декоративный. [Способности](docs/KEYWORDS.md) предстоит согласовать.
 
-## Coding Style
+## Архитектура и правила
 
-Use tabs for GDScript and four spaces for Python. Use `snake_case` for functions, variables, and filenames, and `UPPER_SNAKE_CASE` for constants. Keep player-facing text in Russian and save source files as UTF-8. No formatter or linter is configured.
+- Вход через `table.tscn`. Масштабирование, галерея и просмотр по ПКМ находятся в `ui/menus/table.gd`.
+- В `core/match/match_state.gd` хранятся правила и состояние. Сторона 0 — игрок, 1 — соперник. Модель хранит ID карт в руке, а `ui/board/field.gd` — узлы в том же порядке. Сохраняй синхронизацию при доборе и розыгрыше.
+- Начальная Репутация — 20. Колода — 40 карт, стартовая рука — 4, максимум — 10. Скамейка и бой делят лимит в 6 бойцов. Основная Энергия ограничена 10. Резерв до 3 доступен только заклинаниям и расходуется первым.
+- Расчёт урона находится в `core/combat/combat.gd`, движение удара — в `animations/strike.gd`. При столкновении оба бойца получают урон одновременно. Сохраняй позиции погибших до конца серии ударов.
 
-## Testing
+## Интерфейс и ресурсы
 
-Run a headless import and startup check, then inspect the console for errors.
+Проверь [сценарии поля](docs/UI_DESIGN.md). Карта свободно следует за курсором. Обе боевые половины образуют общую область приёма. Из руки боец попадает на скамейку, со скамейки — в бой. Новое место всегда справа.
+
+Данные находятся в `cards/catalog.gd`, отрисовка — в `ui/cards/card.gd`. В `art/` храни оригинал и превью с суффиксом `_short`. Пропорции превью бойца 3×4, заклинания 1×1. Круг создаёт маска. Для свечения используй `shaders/`. Избегай постоянной перерисовки всего поля из-за пульсации.
+
+## Запуск и проверки
+
+Из корня в PowerShell запусти `.\Editor.cmd` или `.\Play.cmd`. D открывает демо, R начинает партию, F11 переключает полноэкранный режим.
 
 ```powershell
 $godot = "$HOME\Downloads\Godot_v4.8-stable_win64.exe\Godot_v4.8-stable_win64_console.exe"
 & $godot --headless --path . --import
 & $godot --headless --path . --quit-after 5
+.\tools\test.ps1 -Godot $godot
 ```
 
-Run `./tools/test.ps1` after import. Add standalone Godot SceneTree tests as `tests/test_*.gd`. Print `PASS <name>` on success and exit with code 1 on failure. No coverage threshold is configured. Launch the game to check rendering and input. Press D for the demo or R for a fresh match. Verify drag cancellation, rightmost placement, blocked and unblocked attacks, and right-click inspection.
+Добавляй тесты SceneTree в `tests/test_*.gd`. При успехе печатай `PASS <name>`, при ошибке завершай с кодом 1. Визуальные изменения дополнительно проверяй в Full HD. Команда `python tools/frames.py` перезаписывает PNG рамок и требует Pillow, NumPy и SciPy.
 
-## Commits and Pull Requests
+## Стиль и Git
 
-Follow the existing history. Use short imperative subjects such as `Align combat frames with drop targets`. Describe the change, link relevant issues, and list checks performed. Include screenshots or a short clip for visual changes.
+Используй UTF-8, табуляцию в GDScript, четыре пробела в Python, `snake_case` для имён и `UPPER_SNAKE_CASE` для констант. Исключай `.godot/`, сохраняй `.uid` и `.import`.
+
+Коммиты оставляй локальными до явной просьбы об отправке. Пиши короткие заголовки вроде `Fix combat lane order`. В PR укажи изменения, связанные задачи и проверки. Для визуальных правок приложи скриншот или видео.
