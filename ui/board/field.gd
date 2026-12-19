@@ -1,6 +1,6 @@
 extends Node2D
 signal inspect(index)
-const Card=preload("res://card.gd")
+const Card=preload("res://ui/cards/card.gd")
 const GOLD=Color("dbba7b")
 const SKY=Color("65ddf1")
 const ROSE=Color("ff818b")
@@ -14,20 +14,12 @@ const FOE_BENCH=Rect2(260,62,760,140)
 # Both fighter gestures use the space between benches, including the centre line.
 const DROP_ZONE=Rect2(FIGHT.position.x-24,FOE_BENCH.end.y,
 	FIGHT.size.x+42,BENCH.position.y-FOE_BENCH.end.y)
-const MAX_HAND=10
-const MAX_UNITS=6
+const MatchState=preload("res://core/match/match_state.gd")
+const Strike=preload("res://animations/strike.gd")
+var game=MatchState.new()
 var area=Rect2(0,0,1280,800)
 var paused=false
 var hand=[]
-var decks=[[],[]]
-var enemy_hand=[]
-var units=[]
-var stack=[]
-var hp=[18,20]
-var mana=[6,4]
-var reserve=[2,1]
-var turn=6
-var defending=false
 var pointer=Vector2(-500,-500)
 var hover=-1
 var drag=null
@@ -53,7 +45,6 @@ var focus=null
 var hint=""
 var timeout=0.0
 var flash=0.0
-var ending=""
 var busy=false
 var striker=null
 var victim=null
@@ -65,7 +56,6 @@ var trail=0.0
 const IMPACT_TIME=.43
 signal struck(lane, target_side, direct)
 
-var demo=true
 var bench_slot=-1
 var fight_slot=-1
 var warning=Label.new()
@@ -83,7 +73,7 @@ func reject(message):
 
 
 func setup_zone_light():
-	zone_shader.shader=preload("res://drag_zone.gdshader")
+	zone_shader.shader=preload("res://shaders/drag_zone.gdshader")
 	var battle=FOE_FIGHT.merge(FIGHT)
 	zone_shader.set_shader_parameter("battle_size",battle.size)
 	zone_shader.set_shader_parameter("bench_size",BENCH.size)
@@ -127,7 +117,7 @@ func _ready():
 	pixel.fill(Color.WHITE)
 	white_pixel=ImageTexture.create_from_image(pixel)
 	halos.material=ShaderMaterial.new()
-	halos.material.shader=preload("res://aura.gdshader")
+	halos.material.shader=preload("res://shaders/aura.gdshader")
 	halos.show_behind_parent=true
 	halos.draw.connect(draw_halos)
 	add_child(halos)
@@ -145,6 +135,9 @@ func _ready():
 	warning.modulate.a=0
 	warning.z_index=90
 	add_child(warning)
+	game.spawned.connect(on_spawn)
+	game.drawn.connect(on_draw)
+	game.hand_full.connect(tell.bind("Рука заполнена"))
 	reset(true)
 
 func reset(example):
@@ -153,74 +146,33 @@ func reset(example):
 	cancel()
 	for c in hand: c.queue_free()
 	hand=[]
-	units=[]
-	stack=[]
-	enemy_hand=[]
-	ending=""
-	demo=example
-	turn=6 if demo else 1
-	defending=false
-	hp=[18 if demo else 20,20]
-	mana=[6,4] if demo else [1,1]
-	reserve=[2,1] if demo else [0,0]
-	for side in 2:
-		decks[side]=[]
-		for i in 40: decks[side].append([0,1,0,2,0,1][i%6])
-		for i in (6 if demo else 4): deal(side)
-		if demo:
-			for i in 2:
-				decks[side].erase(0)
-				spawn(side,i==0)
-	tell("Для призыва поднимите бойца выше скамейки" if demo else "Первый раунд • Пас для перехода хода")
+	game.reset(example)
+	tell("Для призыва поднимите бойца выше скамейки" if game.demo else "Первый раунд • Пас для перехода хода")
 
 func tell(s):
 	dirty=true
 	hint=s
 	timeout=3.0
 
-func spawn(side,marked=false):
+func on_spawn(u):
 	dirty=true
-	var u={"side":side,"lane":-1,"power":Card.DATA[0].attack,"life":Card.DATA[0].health,"mark":marked,"pos":Vector2(1020,120) if side else pointer,"wide":0.0,"aura":0.0}
-	units.append(u)
-	if demo and turn==6 and pointer.x<0: u.pos=Vector2(640,132 if side else 668)
-	return u
+	u.wide=0.0
+	u.aura=0.0
+	u.pos=Vector2(1020,120) if u.side else pointer
+	if game.demo and game.turn==6 and pointer.x<0: u.pos=Vector2(640,132 if u.side else 668)
 
-func deal(side):
+func on_draw(kind):
 	dirty=true
-	if decks[side].is_empty(): return
-	var kind=decks[side].pop_front()
-	if side:
-		if enemy_hand.size()<MAX_HAND: enemy_hand.append(kind)
-		return
-	if hand.size()>=MAX_HAND:
-		tell("Рука заполнена")
-		return
 	var c=Card.new()
-	c.setup(mini(kind,1))
-	c.set_meta("kind",kind)
-	if kind==2:
-		c.data=c.data.duplicate(true)
-		c.data.speed="Быстрое"
+	c.setup(kind)
 	c.position=Vector2(183,655)
 	c.scale=Vector2.ONE*.22
 	add_child(c)
 	hand.append(c)
 
-func group(side,combat=false):
-	return units.filter(func(u): return u.side==side and (u.lane>=0)==combat)
-
-func attacker():
-	return 1 if defending else 0
-
-func capacity_error():
-	if group(0,true).size()>=MAX_UNITS: return "Зона боя заполнена • 6 из 6"
-	if group(0).size()>=MAX_UNITS: return "Скамейка заполнена • 6 из 6"
-	if group(0).size()+group(0,true).size()>=MAX_UNITS: return "На скамейке и в бою уже 6 бойцов"
-	return ""
-
 func lane_count():
-	var count=group(attacker(),true).size()
-	if fight_slot>=0 and !defending: count+=1
+	var count=game.group(game.attacker(),true).size()
+	if fight_slot>=0 and !game.defending: count+=1
 	return count
 
 func spacing(n):
@@ -238,19 +190,19 @@ func update_slots():
 	fight_slot=-1
 	if drag is Card and !drag.spell and can_play(drag):
 		if DROP_ZONE.has_point(pointer):
-			bench_slot=group(0).size()
+			bench_slot=game.group(0).size()
 	if drag is Dictionary:
 		if drag.lane>=0 and BENCH.has_point(pointer):
-			bench_slot=group(0).size()
+			bench_slot=game.group(0).size()
 		if drag.lane<0 and DROP_ZONE.has_point(pointer):
-			var n=group(0,true).size()
+			var n=game.group(0,true).size()
 			if can_enter(drag):
 				fight_slot=n
 
 func destination(u):
 	if u.lane>=0:
 		return Vector2(lane_x(u.lane),(FOE_FIGHT if u.side else FIGHT).get_center().y)
-	var row=group(u.side)
+	var row=game.group(u.side)
 	var index=row.find(u)
 	var count=row.size()
 	if !u.side and bench_slot>=0:
@@ -264,12 +216,10 @@ func unit_height(u):
 	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)
 
 func can_enter(u):
-	if paused or busy or ending!="" or u.side or u.lane>=0: return false
-	var limit=group(1,true).size() if defending else MAX_UNITS
-	return group(0,true).size()<limit
+	return !paused and !busy and game.can_enter(u)
 
 func at(p,side=-1):
-	for u in units:
+	for u in game.units:
 		if side!=-1 and side!=u.side: continue
 		var d=(p-u.pos).abs()
 		if d.x<card_width(u)*.5+2 and d.y<unit_height(u)*.5+3: return u
@@ -293,7 +243,7 @@ func pick_hand(p):
 	return nearest
 
 func update_focus():
-	hover=-1 if drag!=null or busy or ending else pick_hand(pointer)
+	hover=-1 if drag!=null or busy or game.ending else pick_hand(pointer)
 	focus=at(pointer) if hover<0 and drag==null and !busy else null
 
 func _process(delta):
@@ -332,7 +282,7 @@ func _process(delta):
 		c.position=c.position.lerp(dest,k)
 		c.rotation=lerpf(c.rotation,angle,k)
 		c.scale=c.scale.lerp(Vector2.ONE*zoom,k)
-	for u in units:
+	for u in game.units:
 		var old_aura=u.aura
 		u.aura=Card.fade_aura(u.aura,can_enter(u) and !is_same(drag,u),delta)
 		var dest=pointer if is_same(drag,u) else destination(u)
@@ -354,67 +304,47 @@ func cancel():
 	hover=-1
 	focus=null
 
-func affordable(c):
-	return mana[0]+(reserve[0] if c.spell else 0)>=c.data.energy
-
 func can_play(c):
-	if paused or busy or ending!="" or !affordable(c): return false
-	var allies=group(0).size()+group(0,true).size()
-	return allies>0 if c.spell else allies<MAX_UNITS
+	return !paused and !busy and game.can_play(c.data)
 
 func play(c):
 	if !c.spell and !DROP_ZONE.has_point(pointer): return
-	var cost=c.data.energy
-	if !affordable(c):
+	if !game.affordable(c.data):
 		tell("Недостаточно энергии")
 		return
-	if c.spell:
-		var target=at(pointer,0)
-		if target==null:
-			tell("Перетащите заклинание на своего бойца")
-			return
-		var used=mini(cost,reserve[0])
-		reserve[0]-=used
-		cost-=used
-		if c.data.speed=="Быстрое":
-			stack.append(target)
-			tell("Подтвердите очередь кнопкой справа")
-		else:
-			target.power+=3
-			flash=1
-			tell("Взрывное • +3 к атаке")
-	else:
-		if capacity_error()!="":
-			reject(capacity_error())
+	var target=at(pointer,0) if c.spell else null
+	if c.spell and target==null:
+		tell("Перетащите заклинание на своего бойца")
+		return
+	if !c.spell:
+		if game.capacity_error()!="":
+			reject(game.capacity_error())
 			return
 		if bench_slot<0: return
-		spawn(0)
-	mana[0]-=cost
+	if !game.play(hand.find(c),target): return
+	if c.spell:
+		if c.data.speed=="Быстрое":
+			tell("Подтвердите очередь кнопкой справа")
+		else:
+			flash=1
+			tell("Взрывное • +3 к атаке")
 	hand.erase(c)
 	c.queue_free()
 
 func place(u):
 	if BENCH.has_point(pointer) and u.lane>=0:
-		# Remove by identity, since two copies can have identical stats.
-		for i in units.size():
-			if is_same(units[i],u):
-				units.append(units.pop_at(i))
-				break
-		var previous=u.lane
-		u.lane=-1
-		for ally in group(0,true):
-			if ally.lane>previous: ally.lane-=1
+		game.return_to_bench(u)
 	elif DROP_ZONE.has_point(pointer) and u.lane<0:
 		if fight_slot<0:
-			reject("Все атакующие уже заблокированы" if defending else "Зона боя заполнена")
+			reject("Все атакующие уже заблокированы" if game.defending else "Зона боя заполнена")
 			return
-		u.lane=fight_slot
+		game.enter_combat(u)
 
 func action():
-	if ending: return "Заново"
-	if stack: return "Применить"
-	if defending: return "Блок" if group(0,true) else "Без блока"
-	return "Атака" if group(0,true) else "Пас"
+	if game.ending: return "Заново"
+	if game.stack: return "Применить"
+	if game.defending: return "Блок" if game.group(0,true) else "Без блока"
+	return "Атака" if game.group(0,true) else "Пас"
 
 func reputation_pos(side):
 	return Vector2(111,300 if side else 500)
@@ -427,11 +357,7 @@ func apply_hit():
 	impact_age=0.0
 	trail=0
 	var target_side=1-striker.side
-	if victim==null:
-		hp[target_side]=maxi(0,hp[target_side]-striker.power)
-	else:
-		striker.life=maxi(0,striker.life-victim.power)
-		victim.life=maxi(0,victim.life-striker.power)
+	game.hit(striker,victim)
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
 
@@ -443,22 +369,12 @@ func strike(u,opponent):
 	strike_direction=Vector2.DOWN if u.side else Vector2.UP
 	var reach=BATTLE_HEIGHT*.5+RIM
 	if opponent==null:
-		# Stay in the attacker's lane and strike the far rail of the opposing row.
+		# Stay in the game.attacker's lane and strike the far rail of the opposing row.
 		contact=Vector2(start.x,FIGHT.end.y if u.side else FOE_FIGHT.position.y)
 	else:
 		contact=start.lerp(destination(opponent),.5)
 	var travel=contact-start-strike_direction*reach
-	var windup=-strike_direction*19
-	var duration=.245 if opponent==null else .155
-	var motion=create_tween()
-	motion.tween_property(self,"strike_offset",windup,.21).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	motion.tween_property(self,"strike_offset",travel,duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	motion.parallel().tween_property(self,"trail",1.0,duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	motion.tween_callback(apply_hit)
-	motion.tween_interval(.085)
-	motion.tween_property(self,"strike_offset",Vector2.ZERO,.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	motion.tween_interval(.125)
-	await motion.finished
+	await Strike.animate(self,travel,opponent==null)
 	striker=null
 	victim=null
 	dirty=true
@@ -492,56 +408,31 @@ func draw_impact():
 func confirm():
 	if busy: return
 	dirty=true
-	if ending:
-		reset(demo)
+	if game.ending:
+		reset(game.demo)
 		return
-	if stack:
-		while stack: stack.pop_back().power+=3
+	if game.stack:
+		game.resolve_stack()
 		flash=1
 		tell("Очередь разыграна")
 		return
-	var side=attacker()
-	var attacks=group(side,true)
-	if attacks:
+	var pairs=game.prepare_combat()
+	if pairs:
 		busy=true
-		if !defending:
-			var blockers=group(1)
-			for i in mini(attacks.size(),blockers.size()): blockers[i].lane=i
-		attacks.sort_custom(func(a,b): return a.lane<b.lane)
-		var targets={}
-		for blocker in group(1-side,true): targets[blocker.lane]=blocker
 		await get_tree().create_timer(.30).timeout
-		for u in attacks:
-			await strike(u,targets.get(u.lane))
+		for pair in pairs:
+			await strike(pair[0],pair[1])
 		# Keep lane indices stable even when an earlier pair was defeated.
-		if units.any(func(u): return u.life<=0):
+		if game.units.any(func(u): return u.life<=0):
 			await get_tree().create_timer(.24).timeout
-		units=units.filter(func(u): return u.life>0)
-		for u in units: u.lane=-1
+		game.finish_combat()
 		dirty=true
 		await get_tree().create_timer(.36).timeout
 		busy=false
 		dirty=true
-		if hp.min()==0:
-			ending="Победа" if hp[1]==0 else "Поражение"
-			return
-	for u in units:
-		u.lane=-1
-		u.power=Card.DATA[0].attack
-	turn+=1
-	for i in 2:
-		reserve[i]=mini(3,reserve[i]+mana[i])
-		mana[i]=mini(10,turn)
-		deal(i)
-	if enemy_hand.has(0) and mana[1]>=3 and group(1).size()<MAX_UNITS:
-		enemy_hand.erase(0)
-		mana[1]-=3
-		spawn(1)
-	defending=!defending and !group(1).is_empty()
-	if defending:
-		var enemies=group(1)
-		for i in enemies.size(): enemies[i].lane=i
-	tell("Перетащите бойцов в зону блока" if defending else "Ваша атака")
+		if game.ending: return
+	game.next_round()
+	tell("Перетащите бойцов в зону блока" if game.defending else "Ваша атака")
 
 func hovered_control(p):
 	if p.distance_to(BUTTON)<66: return 1
@@ -578,16 +469,16 @@ func handle(e):
 			cancel()
 			confirm()
 			return
-		if ending: return
+		if game.ending: return
 		if hover>=0:
 			var c=hand[hover]
-			if !c.spell and capacity_error()!="":
-				reject(capacity_error())
+			if !c.spell and game.capacity_error()!="":
+				reject(game.capacity_error())
 				return
 			drag=c
 		elif focus!=null and focus.side==0:
 			if focus.lane<0 and !can_enter(focus):
-				reject("Все атакующие уже заблокированы" if defending else "Зона боя заполнена")
+				reject("Все атакующие уже заблокированы" if game.defending else "Зона боя заполнена")
 				return
 			drag=focus
 	else:
@@ -630,10 +521,10 @@ func back(p,zoom,angle=0.0):
 
 func deck(side):
 	var p=Vector2(1092,127) if side else Vector2(188,673)
-	if decks[side]:
-		for j in range(0,decks[side].size(),8): back(p+Vector2(j*.15,j*.20),.78)
+	if game.decks[side]:
+		for j in range(0,game.decks[side].size(),8): back(p+Vector2(j*.15,j*.20),.78)
 	box(Rect2(p.x-18,p.y+39,36,26),INK,GOLD)
-	txt(decks[side].size(),p.x,p.y+52,16)
+	txt(game.decks[side].size(),p.x,p.y+52,16)
 	if pointer.distance_to(p)<50: txt("В колоде",p.x,p.y-71,14,GOLD)
 
 func resources(side):
@@ -645,18 +536,18 @@ func resources(side):
 		ring(p,52+impact_age*60,Color(ROSE,.4*(1-impact_age/IMPACT_TIME)),Color(ROSE,1-impact_age/IMPACT_TIME))
 	ring(p,49,Color("122235"),color,2)
 	ring(p,43,INK,EDGE,1)
-	txt(hp[side],p.x,p.y,36,color)
+	txt(game.hp[side],p.x,p.y,36,color)
 	txt("РЕПУТАЦИЯ",111,y+dir*70,13,WHITE)
 	txt("СОПЕРНИК" if side else "ВЫ",111,y+dir*91,12,color)
 	var spend=0
 	var saved=0
 	if side==0 and drag is Card:
-		saved=mini(reserve[0],drag.data.energy) if drag.spell else 0
+		saved=mini(game.reserve[0],drag.data.energy) if drag.spell else 0
 		spend=drag.data.energy-saved
-	txt(mana[side],1081,y,23,ROSE if spend>mana[side] else SKY)
+	txt(game.mana[side],1081,y,23,ROSE if spend>game.mana[side] else SKY)
 	for i in 10:
-		box(Rect2(1101+i*14,y-9,11,18),(GOLD if i>=mana[side]-spend else SKY) if i<mana[side] else INK,EDGE,3)
-	for i in 3: ring(Vector2(1132+i*19,y+dir*27),6,(WHITE if i>=reserve[side]-saved else GOLD) if i<reserve[side] else INK,GOLD,1)
+		box(Rect2(1101+i*14,y-9,11,18),(GOLD if i>=game.mana[side]-spend else SKY) if i<game.mana[side] else INK,EDGE,3)
+	for i in 3: ring(Vector2(1132+i*19,y+dir*27),6,(WHITE if i>=game.reserve[side]-saved else GOLD) if i<game.reserve[side] else INK,GOLD,1)
 	txt("ЭНЕРГИЯ",1150,y+dir*50,12,WHITE)
 
 func draw_stat_rail(rect,side,wide,power,life):
@@ -685,7 +576,7 @@ func draw_halos():
 		var kind=1.0 if c.spell else (.66 if c.data.factions.size()==2 else .33)
 		halos.draw_texture_rect(white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,c.aura))
 	halos.draw_set_transform_matrix(Transform2D.IDENTITY)
-	for u in units:
+	for u in game.units:
 		if u.aura<=0: continue
 		var size=Vector2(card_width(u),unit_height(u))+Vector2.ONE*2*RIM
 		var rect=Rect2(u.pos-size*.5,size).grow(16)
@@ -757,32 +648,32 @@ func _draw():
 		var battle=FOE_FIGHT if side else FIGHT
 		box(zone,Color(tint,.065),EDGE,ZONE_RADIUS,2)
 		box(battle,Color(tint,.035),Color(EDGE,.65),ZONE_RADIUS)
-		if (side or bench_slot<0) and group(side).is_empty(): txt("С К А М Е Й К А",640,zone.get_center().y,14,Color(tint,.68))
-		if (side or fight_slot<0) and group(side,true).is_empty():
-			txt("Б Л О К" if side!=attacker() else "А Т А К А",640,battle.get_center().y,15,Color(tint,.61))
+		if (side or bench_slot<0) and game.group(side).is_empty(): txt("С К А М Е Й К А",640,zone.get_center().y,14,Color(tint,.68))
+		if (side or fight_slot<0) and game.group(side,true).is_empty():
+			txt("Б Л О К" if side!=game.attacker() else "А Т А К А",640,battle.get_center().y,15,Color(tint,.61))
 		deck(side)
 		resources(side)
-	for i in enemy_hand.size():
-		var offset=i-(enemy_hand.size()-1)*.5
-		var a=offset/maxf(1,enemy_hand.size()*.5)
-		back(Vector2(640+offset*minf(73,588.0/maxi(1,enemy_hand.size()-1)),area.position.y-12-a*a*9),.81,-a*.068)
+	for i in game.enemy_hand.size():
+		var offset=i-(game.enemy_hand.size()-1)*.5
+		var a=offset/maxf(1,game.enemy_hand.size()*.5)
+		back(Vector2(640+offset*minf(73,588.0/maxi(1,game.enemy_hand.size()-1)),area.position.y-12-a*a*9),.81,-a*.068)
 	draw_line(Vector2(area.position.x,400),Vector2(area.end.x,400),Color(GOLD,.55),2)
 	box(Rect2(43,382,136,36),INK,GOLD,12)
-	txt("Раунд "+str(turn),111,400,17,GOLD)
-	if stack:
-		for i in stack.size():
-			var p=Vector2(640+(i-(stack.size()-1)*.5)*57,400)
-			draw_line(p,stack[i].pos,GOLD,2,true)
+	txt("Раунд "+str(game.turn),111,400,17,GOLD)
+	if game.stack:
+		for i in game.stack.size():
+			var p=Vector2(640+(i-(game.stack.size()-1)*.5)*57,400)
+			draw_line(p,game.stack[i].pos,GOLD,2,true)
 			ring(p,24,INK,GOLD)
 
 			txt("+3",p.x,p.y,18,SKY)
 	else:
-		var s="Бой" if striker!=null else hint if timeout>0 else ("Атака соперника" if defending else "Ваша инициатива")
+		var s="Бой" if striker!=null else hint if timeout>0 else ("Атака соперника" if game.defending else "Ваша инициатива")
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
 		txt(s,640,400,15,GOLD)
-	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
+	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
 	if fight_slot>=0: placeholder(Vector2(lane_x(fight_slot),FIGHT.get_center().y),spacing(lane_count())-12,BATTLE_HEIGHT)
-	for u in units:
+	for u in game.units:
 		if !is_same(u,drag) and !is_same(u,striker): draw_unit(u)
 	if drag is Dictionary: draw_unit(drag)
 	if striker!=null: draw_unit(striker)
@@ -795,10 +686,6 @@ func _draw():
 	ring(BUTTON,69,INK,GOLD)
 	ring(BUTTON,62,Color("206184") if pointer.distance_to(BUTTON)<66 else Color("154162"),SKY)
 	txt("…" if busy else action(),BUTTON.x,BUTTON.y,18)
-	if ending:
+	if game.ending:
 		box(Rect2(430,348,420,104),INK,GOLD)
-		txt(ending,640,400,34,GOLD)
-
-
-
-
+		txt(game.ending,640,400,34,GOLD)

@@ -5,10 +5,10 @@ const INK = Color("101528")
 const MILK = Color("fff2d6")
 const PINK = Color("ff697c")
 const BLUE = Color("52e9dc")
-const Field=preload("res://field.gd")
+const Field=preload("res://ui/board/field.gd")
 var field=Field.new()
 const MENU=Rect2(18,14,162,39)
-const CardView = preload("res://card.gd")
+const CardView = preload("res://ui/cards/card.gd")
 const SWITCH = Rect2(948,36,258,54)
 var close_rect:Rect2
 var screen:Rect2
@@ -172,4 +172,3 @@ func _input(e):
 					open_viewer(i)
 		return
 	field.handle(e)
-

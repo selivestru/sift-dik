@@ -1,13 +1,7 @@
 extends Node2D
 
-const DATA = [
-	{"name":"Лили","art":"lily","energy":3,"factions":["A","B"],"rarity":"Эпическая",
-	"quote":"Я просила поставить одну песню. Кто знал, что все останутся до утра?",
-	"attack":5,"health":4,"keywords":[],"description":""},
-	{"name":"Кинуть снежком","art":"snow","energy":2,"factions":["B"],"rarity":"Редкая",
-	"quote":"Ты же сам сказал, что я не попаду.",
-	"speed":"Взрывное","description":"Дайте союзнику +3 к атаке\nдо конца раунда."}
-]
+const Catalog = preload("res://cards/catalog.gd")
+const DATA = Catalog.DATA
 const GEMS = {"Обычная":Color("71d99e"),"Редкая":Color("42baff"),"Эпическая":Color("c07aff"),"Легендарная":Color("ffac37")}
 const GOLD=Color("f4cc84")
 const DARK=Color("101329")
@@ -29,7 +23,7 @@ var frame:Texture2D
 const SHIELDS = [preload("res://art/frames/shield.png"), preload("res://art/frames/shield_double.png")]
 func setup(index):
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	data=DATA[index]
+	data=Catalog.lookup(index)
 	spell=data.has("speed")
 	frame=load("res://art/frames/spell.png" if spell else "res://art/frames/fighter.png")
 	assert(!data.name.is_empty() and data.factions.size() in [1,2] and (not spell or data.factions.size()==1) and GEMS.has(data.rarity))

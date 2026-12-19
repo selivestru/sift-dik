@@ -39,16 +39,16 @@ func run():
 		check(f.bench_slot==(2 if y<598 else -1))
 		await create_timer(.28).timeout
 		check(absf(c.position.y-y)<2)
-		check(f.group(0).size()==2 and f.mana[0]==6)
+		check(f.game.group(0).size()==2 and f.game.mana[0]==6)
 	mouse(Vector2(305,661),1,false)
-	check(f.hand.size()==6 and f.mana[0]==6)
+	check(f.hand.size()==6 and f.game.mana[0]==6)
 	mouse(Vector2(365,777),1)
 	mouse(Vector2(305,262))
 	check(f.bench_slot==2)
 	await create_timer(.35).timeout
 	mouse(Vector2(305,262),1,false)
-	check(f.hand.size()==5 and f.mana[0]==3)
-	check(f.group(0).size()==3)
+	check(f.hand.size()==5 and f.game.mana[0]==3)
+	check(f.game.group(0).size()==3)
 	await create_timer(.35).timeout
 	mouse(Vector2(523,661),1)
 	var unit=f.drag
@@ -66,15 +66,15 @@ func run():
 	drop(unit.pos,Vector2(640,265))
 	check(unit.lane==0 and unit.side==0)
 	await create_timer(.35).timeout
-	mouse(f.group(0)[0].pos,1)
+	mouse(f.game.group(0)[0].pos,1)
 	mouse(Vector2(264,488))
 	check(f.fight_slot==1)
 	await create_timer(.35).timeout
 	mouse(Vector2(264,488),2)
-	check(f.fight_slot==-1 and f.group(0,true).size()==1)
+	check(f.fight_slot==-1 and f.game.group(0,true).size()==1)
 	await create_timer(.35).timeout
-	drop(f.group(0)[0].pos,Vector2(264,488))
-	for i in 3: f.spawn(0)
+	drop(f.game.group(0)[0].pos,Vector2(264,488))
+	for i in 3: f.game.spawn(0)
 	mouse(Vector2.ZERO)
 	await create_timer(.35).timeout
 	mouse(Vector2(530,780),1)
@@ -83,38 +83,37 @@ func run():
 	mouse(Vector2(0,0))
 	await create_timer(.35).timeout
 	for i in 4:
-		drop(f.group(0)[0].pos,Vector2(286,475))
+		drop(f.game.group(0)[0].pos,Vector2(286,475))
 		await create_timer(.21).timeout
-	check(f.group(0,true).size()==6)
+	check(f.game.group(0,true).size()==6)
 	await create_timer(.35).timeout
-	var first=f.group(0,true).filter(func(u): return u.lane==0)[0]
+	var first=f.game.group(0,true).filter(func(u): return u.lane==0)[0]
 	mouse(first.pos)
 	await create_timer(.35).timeout
 	mouse(first.pos,2)
 	check(b.viewing==0)
 	mouse(first.pos,2)
 	drop(first.pos,Vector2(320,650))
-	check(is_same(f.group(0).back(),first))
+	check(is_same(f.game.group(0).back(),first))
 	f.reset(true)
-	f.defending=true
-	f.group(1)[0].lane=0
+	f.game.defending=true
+	f.game.group(1)[0].lane=0
 	await create_timer(.35).timeout
-	f.group(1,true)[0].lane=-1
-	f.group(0)[0].lane=0
-	f.defending=false
+	f.game.group(1,true)[0].lane=-1
+	f.game.group(0)[0].lane=0
+	f.game.defending=false
 	await create_timer(.35).timeout
-	f.group(0,true)[0].lane=-1
-	f.group(1)[0].lane=0
-	f.defending=true
+	f.game.group(0,true)[0].lane=-1
+	f.game.group(1)[0].lane=0
+	f.game.defending=true
 	await create_timer(.35).timeout
-	check(f.can_enter(f.group(0)[0]))
-	check(!f.can_enter(f.group(1)[0]))
-	drop(f.group(0)[0].pos,Vector2(640,495))
+	check(f.can_enter(f.game.group(0)[0]))
+	check(!f.can_enter(f.game.group(1)[0]))
+	drop(f.game.group(0)[0].pos,Vector2(640,495))
 	await create_timer(.35).timeout
-	mouse(f.group(0)[0].pos,1)
-	check(!f.can_enter(f.group(0)[0]))
+	mouse(f.game.group(0)[0].pos,1)
+	check(!f.can_enter(f.game.group(0)[0]))
 	check(f.drag==null and f.warning.modulate.a==1)
 	await create_timer(.35).timeout
 	if !failed: print("PASS drag")
 	quit(int(failed))
-
