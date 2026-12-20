@@ -31,6 +31,21 @@ func run():
 	b.set_process_input(false)
 	f=b.field
 	f.area=Rect2(0,0,1280,800)
+	for i in [0,1,3,5]:
+		mouse(Vector2(f.hand_x(i,false),777))
+		check(f.hover==i)
+		mouse(Vector2(f.hand_x(i,true),565))
+		check(f.hover==i)
+		mouse(Vector2(f.hand_x(i,true),563))
+		check(f.hover==-1)
+	var key=InputEventKey.new()
+	key.pressed=true
+	key.physical_keycode=KEY_A
+	b._input(key)
+	check(f.game.group(0,true).size()==2 and f.game.attack_available)
+	key.physical_keycode=KEY_S
+	b._input(key)
+	check(f.game.group(0,true).is_empty() and f.game.attack_available)
 	await create_timer(.35).timeout
 	mouse(Vector2(365,777),1)
 	var c=f.hand[0]
@@ -49,6 +64,7 @@ func run():
 	mouse(Vector2(305,262),1,false)
 	check(f.hand.size()==5 and f.game.mana[0]==3)
 	check(f.game.group(0).size()==3)
+	while f.busy: await process_frame
 	await create_timer(.35).timeout
 	mouse(Vector2(523,661),1)
 	var unit=f.drag
@@ -93,19 +109,31 @@ func run():
 	mouse(first.pos,2)
 	check(b.viewing==0)
 	mouse(first.pos,2)
+	var last=f.game.unit_at_lane(0,5)
+	mouse(first.pos,1)
+	mouse(last.pos)
+	check(f.fight_slot==5 and f.lane_count()==6)
+	mouse(last.pos,2)
+	check(first.lane==0 and last.lane==5)
+	drop(first.pos,last.pos)
+	check(first.lane==5 and last.lane==0)
+	await create_timer(.35).timeout
 	drop(first.pos,Vector2(320,650))
-	check(is_same(f.game.group(0).back(),first))
+	check(first.lane==-1 and is_same(f.game.group(0)[0],first))
 	f.reset(true)
-	f.game.defending=true
+	f.game.round_owner=1
+	f.game.phase=f.game.Phase.BLOCK
 	f.game.group(1)[0].lane=0
 	await create_timer(.35).timeout
 	f.game.group(1,true)[0].lane=-1
 	f.game.group(0)[0].lane=0
-	f.game.defending=false
+	f.game.round_owner=0
+	f.game.phase=f.game.Phase.ACTION
 	await create_timer(.35).timeout
 	f.game.group(0,true)[0].lane=-1
 	f.game.group(1)[0].lane=0
-	f.game.defending=true
+	f.game.round_owner=1
+	f.game.phase=f.game.Phase.BLOCK
 	await create_timer(.35).timeout
 	check(f.can_enter(f.game.group(0)[0]))
 	check(!f.can_enter(f.game.group(1)[0]))
@@ -115,5 +143,51 @@ func run():
 	check(!f.can_enter(f.game.group(0)[0]))
 	check(f.drag==null and f.warning.modulate.a==1)
 	await create_timer(.35).timeout
+	f.reset(true)
+	for i in 4: f.game.spawn(0)
+	await create_timer(.4).timeout
+	var old=f.game.group(0)[3]
+	var neighbor=f.game.group(0)[4]
+	var card=f.hand[0]
+	var kept=f.hand[1]
+	drop(Vector2(365,777),Vector2(630,400))
+	check(f.replacement==card and f.game.mana[0]==6 and f.game.priority==0)
+	mouse(old.pos,2)
+	check(f.replacement==null and f.hand.size()==6 and f.game.mana[0]==6)
+	check(is_same(old,f.game.group(0)[3]))
+	await create_timer(.35).timeout
+	drop(Vector2(365,777),Vector2(630,400))
+	mouse(old.pos,1)
+	mouse(old.pos,1,false)
+	check(f.hand.size()==5 and f.hand[0]==kept and f.game.hand[0]==1)
+	check(f.game.mana[0]==3 and f.busy and f.game.priority==1)
+	check(!is_same(f.game.group(0)[3],old) and is_same(f.game.group(0)[4],neighbor))
+	check(f.game.group(0).size()==6 and f.game.history.back().event=="replace")
+	while f.busy: await process_frame
+	f.reset(true)
+	f.game.round_owner=1
+	f.game.priority=1
+	f.game.spawn(1)
+	for enemy in f.game.group(1): f.game.enter_combat(enemy)
+	check(f.game.declare_attack(1))
+	await create_timer(.4).timeout
+	var defenders=f.game.group(0)
+	drop(defenders[0].pos,Vector2(f.lane_x(2),275))
+	await create_timer(.3).timeout
+	drop(defenders[1].pos,Vector2(f.lane_x(1),490))
+	await create_timer(.3).timeout
+	check(defenders[0].lane==2 and defenders[1].lane==1)
+	drop(defenders[0].pos,defenders[1].pos)
+	await create_timer(.3).timeout
+	check(defenders[0].lane==1 and defenders[1].lane==2)
+	drop(defenders[0].pos,Vector2(640,650))
+	await create_timer(.3).timeout
+	check(defenders[0].lane==-1 and defenders[1].lane==2)
+	drop(defenders[0].pos,Vector2(f.lane_x(1),490))
+	await create_timer(.3).timeout
+	await f.confirm()
+	while f.busy: await process_frame
+	check(f.game.hp[0]==13 and f.game.group(0).is_empty())
+	check(f.game.turn==6 and f.game.can_act(0))
 	if !failed: print("PASS drag")
 	quit(int(failed))

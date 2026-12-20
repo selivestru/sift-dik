@@ -5,6 +5,7 @@ const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
 signal drawn(kind)
 signal hand_full
+signal card_removed(index)
 
 const MAX_HAND=10
 const MAX_UNITS=6
@@ -12,143 +13,437 @@ var decks=[[],[]]
 var enemy_hand=[]
 var units=[]
 var stack=[]
+const MAX_STACK=10
+var pending=[]
+var initiator=-1
 var hp=[18,20]
 var mana=[6,4]
 var reserve=[2,1]
 var turn=6
-var defending=false
+enum Phase { ACTION, BLOCK, RESPONSE, RESOLVING, LOCKED, STRIKES }
+var phase=Phase.ACTION
+var round_owner=0
+var priority=0
+var attack_available=true
+var passed=false
+var history=[]
+var defending: bool:
+	get: return in_combat() and round_owner==1
 var demo=true
 var ending=""
 var hand=[]
 
-func reset(example):
+func record(event,side=-1):
+	history.append({"round":turn,"event":event,"side":side})
+
+func reset(example,first_side=-1):
+	history=[]
 	hand=[]
 	units=[]
 	stack=[]
+	pending=[]
+	initiator=-1
 	enemy_hand=[]
 	ending=""
 	demo=example
 	turn=6 if demo else 1
-	defending=false
+	phase=Phase.ACTION
+	round_owner=0 if demo else (randi_range(0,1) if first_side<0 else first_side)
+	priority=round_owner
+	attack_available=true
+	passed=false
+	record("round",round_owner)
 	hp=[18 if demo else 20,20]
 	mana=[6,4] if demo else [1,1]
 	reserve=[2,1] if demo else [0,0]
 	for side in 2:
 		decks[side]=[]
-		for i in 40: decks[side].append([0,1,0,2,0,1][i%6])
+		for i in 40: decks[side].append([0,1,0,2,0,3][i%6])
 		for i in (6 if demo else 4): deal(side)
 		if demo:
 			for i in 2:
-				decks[side].erase(0)
-				spawn(side,i==0)
+				decks[side].erase(Catalog.LILY)
+				spawn(side,Catalog.LILY,i==0)
 
-func spawn(side,marked=false):
-	var u={"side":side,"lane":-1,"power":Catalog.DATA[0].attack,
-		"life":Catalog.DATA[0].health,"mark":marked}
-	units.append(u)
+	if !demo: draw_round()
+
+func spawn(side,card_id=Catalog.LILY,marked=false,slot=-1):
+	var data=card_data(card_id)
+	if data.has("speed"): return null
+	var u={"side":side,"card_id":card_id,"lane":-1,"power":data.attack,
+		"life":data.health,"mark":marked}
+	if slot<0: units.append(u)
+	else: units[slot]=u
 	spawned.emit(u)
 	return u
 
+func finish(result):
+	ending=result
+	record(result)
+
+func draw_round():
+	var empty_player=decks[0].is_empty()
+	var empty_enemy=decks[1].is_empty()
+	for side in 2:
+		if !decks[side].is_empty(): deal(side)
+	if empty_player and empty_enemy:
+		finish("Ничья")
+	elif empty_player or empty_enemy:
+		finish("Победа" if empty_enemy else "Поражение")
+
 func deal(side):
-	if decks[side].is_empty(): return
+	if ending: return
+	if decks[side].is_empty():
+		finish("Победа" if side else "Поражение")
+		return
 	var kind=decks[side].pop_front()
-	if side:
-		if enemy_hand.size()<MAX_HAND: enemy_hand.append(kind)
+	var cards=enemy_hand if side else hand
+	if cards.size()>=MAX_HAND:
+		record("overflow",side)
+		if !side: hand_full.emit()
 		return
-	if hand.size()>=MAX_HAND:
-		hand_full.emit()
-		return
-	hand.append(kind)
-	drawn.emit(kind)
+	cards.append(kind)
+	record("draw",side)
+	if !side: drawn.emit(kind)
 
 func group(side,combat=false):
 	return units.filter(func(u): return u.side==side and (u.lane>=0)==combat)
 
 func attacker():
-	return 1 if defending else 0
+	return round_owner
 
-func capacity_error():
-	if group(0,true).size()>=MAX_UNITS: return "Зона боя заполнена • 6 из 6"
-	if group(0).size()>=MAX_UNITS: return "Скамейка заполнена • 6 из 6"
-	if group(0).size()+group(0,true).size()>=MAX_UNITS: return "На скамейке и в бою уже 6 бойцов"
-	return ""
+func can_act(side):
+	return !ending and phase==Phase.ACTION and priority==side
 
-func can_enter(u):
-	if ending!="" or u.side or u.lane>=0: return false
-	var limit=group(1,true).size() if defending else MAX_UNITS
-	return group(0,true).size()<limit
+func in_combat():
+	return phase in [Phase.BLOCK,Phase.LOCKED,Phase.STRIKES] or (phase in [Phase.RESPONSE,Phase.RESOLVING] and initiator<0)
 
-func affordable(data):
-	return mana[0]+(reserve[0] if data.has("speed") else 0)>=data.energy
+func can_attack(side):
+	return can_act(side) and attack_available and round_owner==side and (pending.is_empty() or pending[0].speed!="Медленное")
 
-func can_play(data):
-	if ending!="" or !affordable(data): return false
-	var allies=group(0).size()+group(0,true).size()
-	return allies>0 if data.has("speed") else allies<MAX_UNITS
+func can_pass(side):
+	return can_act(side) and !pending and !group(side,true)
 
-func play(index,target=null):
-	if index<0 or index>=hand.size(): return false
-	var kind=hand[index]
-	var data=Catalog.lookup(kind)
-	if !can_play(data): return false
-	var cost=data.energy
-	if data.has("speed"):
-		if !units.any(func(u): return is_same(u,target) and u.side==0): return false
-		var used=mini(cost,reserve[0])
-		reserve[0]-=used
-		cost-=used
-		if data.speed=="Быстрое": stack.append(target)
-		else: target.power+=3
-	else:
-		spawn(0)
-	mana[0]-=cost
-	hand.remove_at(index)
+func needs_replacement(side):
+	return group(side).size()==MAX_UNITS
+
+func should_auto_pass(side):
+	if !can_pass(side): return false
+	if can_attack(side) and group(side): return false
+	var cards=enemy_hand if side else hand
+	for kind in cards:
+		if can_play(card_data(kind),side): return false
 	return true
 
-func resolve_stack():
-	while stack: stack.pop_back().power+=3
+func pass_turn(side):
+	if !can_pass(side): return false
+	record("pass",side)
+	if passed:
+		_next_round()
+	else:
+		passed=true
+		priority=1-side
+	return true
+
+func can_arrange(u):
+	if ending or u.side!=priority or u.life<=0: return false
+	if !units.any(func(unit): return is_same(unit,u)): return false
+	return can_attack(u.side) or (phase==Phase.BLOCK and u.side!=round_owner)
+
+func can_enter(u):
+	if u.lane>=0 or !can_arrange(u): return false
+	var limit=group(round_owner,true).size() if phase==Phase.BLOCK else MAX_UNITS
+	return group(u.side,true).size()<limit
+
+func unit_at_lane(side,lane):
+	for unit in units:
+		if unit.side==side and unit.lane==lane: return unit
+	return null
+
+func bench_index(u):
+	var index=0
+	for unit in units:
+		if is_same(unit,u): return index
+		if unit.side==u.side and unit.lane<0: index+=1
+	return -1
+
+func affordable(data,side=0):
+	return mana[side]+(reserve[side] if data.has("speed") else 0)>=data.energy
+
+func card_data(kind):
+	return Catalog.lookup(kind)
+
+func can_play(data,side=0):
+	if ending or priority!=side or phase not in [Phase.ACTION,Phase.BLOCK,Phase.RESPONSE] or !affordable(data,side): return false
+	var allies=group(side).size()+group(side,true).size()
+	if data.has("speed"):
+		if data.speed=="Медленное" and (phase!=Phase.ACTION or pending or group(side,true)): return false
+		if data.speed!="Взрывное" and pending.size()+stack.size()>=MAX_STACK: return false
+		return units.filter(func(u): return u.side==side and u.life>0).size()>=data.targets
+	return phase==Phase.ACTION and !pending and !group(side,true) and allies<=MAX_UNITS
+
+func reserved(index,side=0):
+	return pending.any(func(entry): return entry.side==side and entry.index==index)
+
+func remove_card(index,side):
+	var cards=enemy_hand if side else hand
+	cards.remove_at(index)
+	for entry in pending:
+		if entry.side==side and entry.index>index: entry.index-=1
+	if side==0: card_removed.emit(index)
+
+func valid_target(unit,side):
+	return units.any(func(u): return is_same(u,unit) and u.side==side and u.life>0)
+
+func valid_targets(targets,count,side):
+	if targets.size()!=count: return false
+	for i in count:
+		if !valid_target(targets[i],side): return false
+		for j in i:
+			if is_same(targets[i],targets[j]): return false
+	return true
+
+func play(index,target=null,side=0):
+	var cards=enemy_hand if side else hand
+	if index<0 or index>=cards.size() or reserved(index,side): return false
+	var kind=cards[index]
+	var data=card_data(kind)
+	if !can_play(data,side): return false
+	var cost=data.energy
+	if data.has("speed"):
+		var targets=target if target is Array else ([] if target==null else [target])
+		if !valid_targets(targets,data.targets,side): return false
+		var used=mini(cost,reserve[side])
+		reserve[side]-=used
+		cost-=used
+		mana[side]-=cost
+		var entry={"kind":kind,"index":index,"side":side,"speed":data.speed,
+			"targets":targets.duplicate(),"saved":used,"cost":cost}
+		if data.speed!="Взрывное":
+			pending.append(entry)
+			return true
+		remove_card(index,side)
+		passed=false
+		record("burst",side)
+		apply_spell(entry)
+		check_result()
+		return true
+	else:
+		var slot=-1
+		if needs_replacement(side):
+			# У одинаковых копий могут совпадать все характеристики.
+			for i in units.size():
+				if units[i].side==side and units[i].lane<0 and is_same(units[i],target):
+					slot=i
+					break
+			if slot<0: return false
+		elif target!=null:
+			return false
+		spawn(side,kind,false,slot)
+		passed=false
+		priority=1-side
+		record("replace" if slot>=0 else "summon",side)
+	mana[side]-=cost
+	remove_card(index,side)
+	return true
+
+func cancel_spell(i):
+	if ending or i<0 or i>=pending.size(): return false
+	var entry=pending.pop_at(i)
+	reserve[entry.side]+=entry.saved
+	mana[entry.side]+=entry.cost
+	return true
+
+func retarget(i,targets):
+	if ending or i<0 or i>=pending.size(): return false
+	var entry=pending[i]
+	if !valid_targets(targets,entry.targets.size(),entry.side): return false
+	entry.targets=targets.duplicate()
+	return true
+
+func move_spell(i,j):
+	if ending or mini(i,j)<0 or maxi(i,j)>=pending.size(): return false
+	if pending[i].speed!="Быстрое" or pending[j].speed!="Быстрое": return false
+	pending.insert(j,pending.pop_at(i))
+	return true
+
+func _commit_spells():
+	if !pending: return
+	var indices=[]
+	for entry in pending: indices.append(entry.index)
+	stack.append_array(pending)
+	pending.clear()
+	indices.sort()
+	indices.reverse()
+	for index in indices: remove_card(index,priority)
+	passed=false
+	record("spells",priority)
+
+func confirm_spells(side):
+	if ending or priority!=side or !pending: return false
+	if phase==Phase.ACTION:
+		if group(side,true): return false
+		initiator=side
+	elif phase!=Phase.RESPONSE: return false
+	_commit_spells()
+	phase=Phase.RESPONSE
+	priority=1-side
+	return true
+
+func skip_response(side):
+	if ending or phase!=Phase.RESPONSE or priority!=side or pending: return false
+	record("skip",side)
+	phase=Phase.RESOLVING if stack else Phase.LOCKED
+	return true
+
+func apply_spell(entry):
+	var data=card_data(entry.kind)
+	var live=entry.targets.filter(func(u): return valid_target(u,entry.side))
+	if data.targets>0 and !live: return
+	if data.get("require_all",false) and live.size()!=data.targets: return
+	for u in live: u.power+=data.get("power_bonus",0)
+	if data.has("damage"):
+		var other=1-entry.side
+		hp[other]=maxi(0,hp[other]-data.damage)
+	if data.has("heal"):
+		hp[entry.side]=mini(20,hp[entry.side]+data.heal)
+	for i in data.get("draw",0):
+		deal(entry.side)
+		if ending: return
+
+func resolve_next():
+	if ending or phase!=Phase.RESOLVING or !stack: return false
+	var entry=stack.pop_back()
+	record("resolve",entry.side)
+	history.back().kind=entry.kind
+	apply_spell(entry)
+	if !ending and !stack:
+		check_result()
+		if !ending:
+			if initiator<0: phase=Phase.LOCKED
+			else:
+				phase=Phase.ACTION
+				priority=1-initiator
+				initiator=-1
+	return true
+
+# Только известные действия. Не запускаем сценарий соперника и следующий раунд.
+func forecast():
+	var sim=get_script().new()
+	sim.hp=hp.duplicate()
+	sim.units=units.duplicate(true)
+	sim.hand=hand.duplicate()
+	sim.enemy_hand=enemy_hand.duplicate()
+	sim.decks=decks.duplicate(true)
+	sim.round_owner=round_owner
+	sim.priority=priority
+	var battle=in_combat() or !group(round_owner,true).is_empty()
+	sim.initiator=-1 if battle else priority
+	# Копии Лили могут совпадать по всем значениям. Связываем цели по ссылке.
+	var entries=stack+pending
+	for j in entries.size():
+		var entry=entries[j]
+		var copy=entry.duplicate()
+		copy.targets=[]
+		for target in entry.targets:
+			for i in units.size():
+				if is_same(units[i],target):
+					copy.targets.append(sim.units[i])
+					break
+		if j>=stack.size(): sim.pending.append(copy)
+		else: sim.stack.append(copy)
+	sim._commit_spells()
+	sim.phase=Phase.RESOLVING if sim.stack else Phase.LOCKED
+	while sim.resolve_next(): pass
+	if battle and !sim.ending:
+		for pair in sim.prepare_combat():
+			sim.hit(pair[0],pair[1])
+		sim.check_result()
+	# Оставляем погибших на местах для показа результата.
+	return {"hp":sim.hp,"units":sim.units,"ending":sim.ending}
 
 func return_to_bench(u):
-	# Remove by identity, since two copies can have identical stats.
-	for i in units.size():
-		if is_same(units[i],u):
-			units.append(units.pop_at(i))
-			break
+	if u.lane<0 or !can_arrange(u): return false
 	var previous=u.lane
 	u.lane=-1
-	for ally in group(0,true):
-		if ally.lane>previous: ally.lane-=1
+	# Только атакующие смыкают ряд. Блок остаётся напротив своей цели.
+	if phase==Phase.ACTION:
+		for ally in group(u.side,true):
+			if ally.lane>previous: ally.lane-=1
+	return true
 
-func enter_combat(u):
-	if can_enter(u):
-		u.lane=group(0,true).size()
+func enter_combat(u,lane=-1):
+	if !can_arrange(u): return false
+	var row=group(u.side,true)
+	if u.lane<0:
+		if !can_enter(u): return false
+		if phase==Phase.ACTION: lane=row.size()
+	if lane<0 or lane>=MAX_UNITS: return false
+	if phase==Phase.BLOCK and unit_at_lane(round_owner,lane)==null: return false
+	var other=unit_at_lane(u.side,lane)
+	if other!=null:
+		if u.lane<0: return false
+		other.lane=u.lane
+	elif phase==Phase.ACTION and u.lane>=0:
+		return false
+	u.lane=lane
+	return true
+
+func declare_attack(side):
+	if !can_attack(side) or !group(side,true): return false
+	_commit_spells()
+	attack_available=false
+	passed=false
+	phase=Phase.BLOCK
+	priority=1-side
+	record("attack",side)
+	return true
+
+func confirm_blocks(side):
+	if ending or phase!=Phase.BLOCK or priority!=side: return false
+	var respond=!pending.is_empty() or !group(side,true).is_empty()
+	_commit_spells()
+	if respond:
+		phase=Phase.RESPONSE
+		priority=round_owner
+	else:
+		phase=Phase.RESOLVING if stack else Phase.LOCKED
+	record("blocks",side)
+	return true
 
 func prepare_combat():
+	if ending or stack or phase!=Phase.LOCKED: return []
+	phase=Phase.STRIKES
 	return Combat.prepare(self)
 
 func hit(striker,victim):
 	Combat.hit(hp,striker,victim)
 
 func finish_combat():
+	if ending or phase!=Phase.STRIKES: return
 	units=units.filter(func(u): return u.life>0)
 	for u in units: u.lane=-1
-	if hp.min()==0:
-		ending="Победа" if hp[1]==0 else "Поражение"
+	phase=Phase.ACTION
+	priority=1-round_owner
+	record("combat",round_owner)
+	check_result()
 
-func next_round():
+func check_result():
+	if ending: return
+	if hp.min()==0:
+		if hp.max()==0: finish("Ничья")
+		else: finish("Победа" if hp[1]==0 else "Поражение")
+
+func _next_round():
 	for u in units:
-		u.lane=-1
-		u.power=Catalog.DATA[0].attack
+		u.power=card_data(u.card_id).attack
+	for side in 2:
+		reserve[side]=mini(3,reserve[side]+mana[side])
 	turn+=1
-	for i in 2:
-		reserve[i]=mini(3,reserve[i]+mana[i])
-		mana[i]=mini(10,turn)
-		deal(i)
-	if enemy_hand.has(0) and mana[1]>=Catalog.DATA[0].energy and group(1).size()<MAX_UNITS:
-		enemy_hand.erase(0)
-		mana[1]-=Catalog.DATA[0].energy
-		spawn(1)
-	defending=!defending and !group(1).is_empty()
-	if defending:
-		var enemies=group(1)
-		for i in enemies.size(): enemies[i].lane=i
+	round_owner=1-round_owner
+	attack_available=true
+	passed=false
+	priority=round_owner
+	record("round",round_owner)
+	mana.fill(mini(10,turn))
+	draw_round()

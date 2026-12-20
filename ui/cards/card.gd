@@ -1,11 +1,11 @@
 extends Node2D
 
 const Catalog = preload("res://cards/catalog.gd")
-const DATA = Catalog.DATA
 const GEMS = {"Обычная":Color("71d99e"),"Редкая":Color("42baff"),"Эпическая":Color("c07aff"),"Легендарная":Color("ffac37")}
 const GOLD=Color("f4cc84")
 const DARK=Color("101329")
 const WHITE=Color("fff5dc")
+var card_id=-1
 var data:Dictionary
 var portrait:Texture2D
 var full:Texture2D
@@ -23,6 +23,7 @@ var frame:Texture2D
 const SHIELDS = [preload("res://art/frames/shield.png"), preload("res://art/frames/shield_double.png")]
 func setup(index):
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	card_id=index
 	data=Catalog.lookup(index)
 	spell=data.has("speed")
 	frame=load("res://art/frames/spell.png" if spell else "res://art/frames/fighter.png")
@@ -105,6 +106,37 @@ func spell_frame():
 	draw_polygon(pts,[Color.WHITE],uv,portrait)
 	draw_texture_rect(frame,Rect2(-200,-280,400,560),false)
 
+func speed_icon(center):
+	draw_set_transform(center)
+	match data.speed:
+		"Взрывное":
+			var rays=PackedVector2Array()
+			for i in 16:
+				var radius=4.0 if i%2 else (11.0 if i%4==0 else 8.0)
+				rays.append(Vector2.from_angle(i*PI/8)*radius)
+			draw_colored_polygon(rays,GOLD)
+			draw_circle(Vector2.ZERO,2.5,WHITE)
+		"Быстрое":
+			for x in [-9,0]:
+				draw_polyline([Vector2(x,-7),Vector2(x+7,0),Vector2(x,7)],GOLD,3.5,true)
+		"Медленное":
+			for side in [-1,1]:
+				draw_line(Vector2(-8,side*9),Vector2(8,side*9),GOLD,2,true)
+				draw_polyline([Vector2(-6,side*8),Vector2(-5,side*5),Vector2(0,0),Vector2(5,side*5),Vector2(6,side*8)],GOLD,2,true)
+			draw_colored_polygon([Vector2(-4,7),Vector2(0,3),Vector2(4,7)],GOLD)
+	draw_set_transform(Vector2.ZERO)
+
+func speed_label(y):
+	var caption=data.speed.to_upper()
+	var width=ceilf(bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
+	var icon_width=22
+	var gap=6
+	var content=width+icon_width+gap
+	var half=content*.5+13
+	plate(-half,y-25,half*2,34,10,GOLD,.94)
+	speed_icon(Vector2(-content*.5+icon_width*.5,y-8))
+	text(caption,(icon_width+gap)*.5,y-1,17,GOLD,bold,width+1)
+
 func _draw():
 	if spell: spell_frame()
 	else: fighter_frame()
@@ -116,13 +148,18 @@ func _draw():
 	for i in count:
 		var id=data.factions[i]
 		var c=Color("81eee4") if id=="A" else Color("e3a7ff")
-		text(id,anchor.x,anchor.y+i*48+10,28,c,title)
+		var offset_y=14+i*40 if count==2 else 10
+		text(id,anchor.x,anchor.y+offset_y,28,c,title)
 	var skills=data.get("keywords",[])
-	var tag=data.speed if spell else "  •  ".join(skills)
+	var tag="  •  ".join(skills)
 	var lines=data.get("description","").split("\n",false)
-	var y=87 if spell else 176-lines.size()*22-(37 if tag else 0)
+	var y=82 if spell else 176-lines.size()*22-(37 if tag else 0)
 	text(data.name,0,y,31,WHITE,title,278)
-	if tag:
+	if spell:
+		y+=42
+		speed_label(y)
+		y+=7
+	elif tag:
 		y+=34
 		plate(-115,y-24,230,32,12,GOLD,.935)
 		for side in [-1,1]:

@@ -1,0 +1,84 @@
+extends SceneTree
+
+var failed=false
+var field
+
+func check(ok):
+	if !ok:
+		failed=true
+		push_error("Check failed ",get_stack())
+
+func key(code,pressed=true):
+	var event=InputEventKey.new()
+	event.keycode=code
+	event.pressed=pressed
+	field.handle(event)
+
+func _initialize():
+	call_deferred("run")
+
+func snapshot(g):
+	return [g.units,g.hand,g.enemy_hand,g.decks,g.mana,g.reserve,g.history,g.hp,
+		g.priority,g.phase,g.attack_available,g.stack,g.pending,g.passed].duplicate(true)
+
+func run():
+	var table=load("res://table.tscn").instantiate()
+	root.add_child(table)
+	table.set_process_input(false)
+	field=table.field
+	field.auto_pass=false
+	var g=field.game
+	var a=g.group(0)
+	a[0].mark=false
+	check(g.play(3,a[1]))
+	var before=snapshot(g)
+	var result=g.forecast()
+	check(result.units[0].power==5 and result.units[1].power==8)
+	check(snapshot(g)==before and is_same(g.pending[0].targets[0],a[1]))
+	check(g.enter_combat(a[0]) and g.enter_combat(a[1]))
+	check(g.forecast().hp[1]==7 and field.token_position().y>400)
+	check(g.declare_attack(0) and !g.attack_available)
+	var foe=g.group(1)[0]
+	check(g.enter_combat(foe,0) and g.play(3,foe,1) and g.confirm_blocks(1))
+	g.hp[1]=8
+	before=snapshot(g)
+	key(KEY_TAB)
+	field.update_indicators(0)
+	result=field.prediction
+	check(result.ending=="Победа" and result.hp[1]==0)
+	check(result.units[0].life==0 and result.units[2].life==0 and result.units[2].power==8)
+	check(snapshot(g)==before)
+	key(KEY_TAB,false)
+	field.update_indicators(0)
+	check(field.prediction==null)
+	field.pointer=field.EYE
+	field.update_indicators(0)
+	check(field.prediction!=null and snapshot(g)==before)
+	field.pointer=Vector2.ZERO
+	key(KEY_SPACE)
+	check(g.phase==g.Phase.RESOLVING)
+	before=snapshot(g)
+	key(KEY_SPACE)
+	check(snapshot(g)==before)
+	while field.busy: await process_frame
+	check(g.ending==result.ending and g.hp==result.hp and field.action()=="Новая партия")
+	key(KEY_SPACE)
+	check(field.intro!=null and g.turn==1)
+	before=snapshot(g)
+	key(KEY_SPACE)
+	check(snapshot(g)==before)
+	field.reset(true)
+	field.spells.select_card(3)
+	check(field.action()=="Отмена")
+	key(KEY_SPACE)
+	check(field.action()=="Пас" and !g.passed)
+	key(KEY_SPACE)
+	check(field.action()=="Ход соперника" and g.passed)
+	field.opponent_wait=0
+	field.busy=false
+	field.pass_side(1)
+	check(field.intro!=null and field.token_position().y>400)
+	field.intro.elapsed=1.1
+	check(field.token_position().y<400 and g.attack_available and g.priority==1)
+	if !failed: print("PASS forecast")
+	quit(int(failed))

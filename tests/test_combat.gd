@@ -39,15 +39,77 @@ func run():
 	f.game.spawn(0).lane=2
 	await create_timer(.4).timeout
 	f.confirm()
+	check(f.game.phase==f.game.Phase.RESPONSE and f.action()=="Начать бой")
+	f.confirm()
 	await create_timer(.41).timeout
 	check(f.strike_offset.y>0 and f.victim!=null)
 	while f.busy: await process_frame
 	check(hits==[[0,1,false],[1,1,false],[2,1,true]])
 	check(f.game.group(0).size()==2 and f.game.group(0,true).is_empty())
 	check(a[1].life==3 and absf(a[1].pos.y-668)<2)
-	check(f.game.defending)
+	check(f.game.turn==6 and !f.game.attack_available and !f.game.defending)
+	check(f.game.priority==0 and f.game.group(1).size()==1)
+	check(!f.can_enter(a[1]))
+	f.confirm()
+	check(f.busy and f.game.turn==6)
+	await create_timer(.95).timeout
+	check(f.intro!=null and f.game.turn==7 and !f.hand.back().visible)
+	check(f.intro.energy(0,f.game.mana[0])==6 and !f.game.defending)
+	await create_timer(1.25).timeout
+	check(f.busy and f.hand.back().visible and !f.game.defending)
+	check(f.intro.energy(0,f.game.mana[0])==7)
+	while f.busy: await process_frame
+	check(f.game.turn==7 and f.game.defending)
+	check(f.game.group(1,true)[0].power==8 and f.game.history.back().event=="attack")
+	check(f.hand.size()==f.game.hand.size())
 	f.game.hp[0]=3
 	await f.confirm()
 	check(hits.back()==[0,0,true] and f.game.hp[0]==0 and f.game.ending=="Поражение")
+	f.reset(false)
+	check(f.busy and !f.hand.back().visible)
+	var click=InputEventMouseButton.new()
+	click.pressed=true
+	click.button_index=MOUSE_BUTTON_LEFT
+	click.position=b.to_global(f.BUTTON)
+	b._input(click)
+	check(f.intro.speed>1 and f.game.turn==1 and !f.game.passed)
+	while f.busy: await process_frame
+	check(f.game.turn==1 and f.hand.back().visible)
+	check(f.hand.size()==5 and f.game.hand.size()==5 and f.game.priority==0)
+	for i in 4:
+		if f.game.turn>=3: break
+		f.confirm()
+		while f.busy: await process_frame
+	check(f.game.turn==3 and f.hand.size()==7 and f.game.hand.size()==7)
+	for i in f.hand.size():
+		check(f.hand[i].data==f.game.Catalog.lookup(f.game.hand[i]))
+	f.reset(true)
+	f.game.mana[1]=0
+	f.pointer=Vector2(600,400)
+	f.bench_slot=2
+	f.play(f.hand[0])
+	f.cancel()
+	while f.busy: await process_frame
+	check(f.hand.size()==5 and f.game.hand.size()==5)
+	check(f.action()=="Завершить раунд")
+	f.auto_pass=false
+	f.reset(false)
+	await create_timer(3.6).timeout
+	check(f.game.turn==1 and !f.busy and !f.auto_wait)
+	f.auto_pass=true
+	f.schedule_turn()
+	for i in 660:
+		if f.game.turn==3 and !f.busy: break
+		await process_frame
+	check(f.game.turn==3 and f.game.can_act(0) and !f.auto_wait)
+	check(f.hand.size()==7 and f.game.hand.size()==7)
+	f.reset(true)
+	for i in 4: f.game.spawn(1)
+	var wounded=f.game.group(1)[2]
+	wounded.life=1
+	f.confirm()
+	while f.busy: await process_frame
+	check(f.game.group(1).size()==6 and !is_same(f.game.group(1)[2],wounded))
+	check(f.game.history.back().event=="replace" and !f.game.passed)
 	if !failed: print("PASS combat")
 	quit(int(failed))

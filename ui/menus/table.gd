@@ -15,6 +15,9 @@ var screen:Rect2
 var gallery=false
 var viewing=-1
 var cards=[]
+var gallery_ids=CardView.Catalog.gallery_ids()
+var page=0
+var inspected=CardView.new()
 var viewer=Node2D.new()
 
 var background=GradientTexture2D.new()
@@ -32,9 +35,11 @@ func _ready():
 	field.inspect.connect(open_viewer)
 	for i in 2:
 		var view=CardView.new()
-		view.setup(i)
 		add_child(view)
 		cards.append(view)
+	show_page(0)
+	inspected.hide()
+	add_child(inspected)
 	add_child(viewer)
 	viewer.z_index=200
 	get_viewport().size_changed.connect(resize_table)
@@ -42,8 +47,22 @@ func _ready():
 	viewer.draw.connect(draw_viewer)
 	layout_cards()
 
-func open_viewer(index):
-	viewing=index
+func page_count():
+	return ceili(gallery_ids.size()/2.0)
+
+func show_page(index):
+	page=clampi(index,0,page_count()-1)
+	for i in cards.size():
+		var slot=page*2+i
+		if slot<gallery_ids.size():
+			cards[i].setup(gallery_ids[slot])
+			cards[i].queue_redraw()
+	layout_cards()
+	queue_redraw()
+
+func open_viewer(card_id):
+	viewing=card_id
+	inspected.setup(card_id)
 	field.paused=true
 	viewer.queue_redraw()
 
@@ -52,8 +71,9 @@ func layout_cards():
 	field.paused=gallery or viewing>=0
 	for i in 2:
 		var view=cards[i]
-		view.visible=gallery
-		view.position=Vector2(398+i*484,387)
+		view.visible=gallery and page*2+i<gallery_ids.size()
+		if !view.visible: continue
+		view.position=Vector2(640 if page*2+1>=gallery_ids.size() else 398+i*484,387)
 		var mouse=view.get_local_mouse_position().abs()
 		view.scale=Vector2.ONE*(1.04 if mouse.x<169 and mouse.y<240 and viewing<0 else 1.0)
 
@@ -77,7 +97,7 @@ func shade_edge(y,depth):
 
 func draw_viewer():
 	if viewing<0: return
-	var view=cards[viewing]
+	var view=inspected
 	var tex=view.full
 	var size=tex.get_size()
 	size*=maxf(screen.size.x/size.x,screen.size.y/size.y)
@@ -137,27 +157,40 @@ func _draw():
 	label("S I F T  /  D I K",158,70,23,GOLD)
 	plaque(948,36,258,54,INK,GOLD)
 	label("К полю   →",1077,70,20,GOLD)
-	if gallery:
-		label("К А Р Т Ы",640,74,28)
-		for i in 2:
-			var data=cards[i].data
-			var x=398+i*484
-			label("БОЕЦ" if i==0 else "ЗАКЛИНАНИЕ",x,687,16,GOLD)
-			label(data.rarity,x,715,19,CardView.GEMS[data.rarity])
+	label("К А Р Т Ы",640,74,28)
+	for card in cards:
+		if !card.visible: continue
+		var x=card.position.x
+		label("ЗАКЛИНАНИЕ" if card.spell else "БОЕЦ",x,687,16,GOLD)
+		label(card.data.rarity,x,715,19,CardView.GEMS[card.data.rarity])
+	if page_count()>1:
+		label("←  %d / %d  →     •     Колесо мыши или стрелки     •     ПКМ для просмотра"%[page+1,page_count()],640,758,16)
+	else:
 		label("ПКМ по карте     •     Открыть полную иллюстрацию",640,758,18)
-		return
+
 func _input(e):
 	if e is InputEventKey and e.pressed and !e.echo and e.keycode==KEY_F11:
 		var window=get_window()
 		window.mode=Window.MODE_WINDOWED if window.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		return
-	if field.busy: return
 	var click=e is InputEventMouseButton and e.pressed
+	if click and !gallery and viewing<0 and e.button_index==MOUSE_BUTTON_LEFT and field.AUTO_BUTTON.has_point(field.to_local(e.position)):
+		field.toggle_auto_pass()
+		return
+	if e is InputEventKey and e.keycode==KEY_TAB and !e.pressed:
+		field.handle(e)
+		return
 	if viewing>=0:
 		if e.is_action_pressed("ui_cancel") or (click and (e.button_index==MOUSE_BUTTON_RIGHT or (e.button_index==MOUSE_BUTTON_LEFT and close_rect.has_point(to_local(e.position))))):
 			viewing=-1
 			field.paused=gallery
 			viewer.queue_redraw()
+		return
+	if field.busy and !gallery:
+		if field.waiting_for_opponent():
+			field.handle(e)
+		elif field.intro and click and e.button_index==MOUSE_BUTTON_LEFT:
+			field.intro.speed=4.0
 		return
 	if click and e.button_index==MOUSE_BUTTON_LEFT and (SWITCH if gallery else MENU).has_point(to_local(e.position)):
 		field.cancel()
@@ -167,8 +200,13 @@ func _input(e):
 		return
 	if gallery:
 		if click and e.button_index==MOUSE_BUTTON_RIGHT:
-			for i in 2:
-				if Rect2(-173,-250,346,504).has_point(cards[i].to_local(e.position)):
-					open_viewer(i)
+			for card in cards:
+				if card.visible and Rect2(-173,-250,346,504).has_point(card.to_local(e.position)):
+					open_viewer(card.card_id)
+					break
+		elif click and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			show_page(page+(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
+		elif e is InputEventKey and e.pressed and e.keycode in [KEY_LEFT,KEY_RIGHT]:
+			show_page(page+(-1 if e.keycode==KEY_LEFT else 1))
 		return
 	field.handle(e)
