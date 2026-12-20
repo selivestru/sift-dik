@@ -32,6 +32,9 @@ func run():
 	g=field.game
 	var spells=field.spells
 	await create_timer(.5).timeout
+	for index in [1,3,5]:
+		var view=field.hand[index]
+		check(view.spell and view.data.factions.size()==1)
 	var allies=g.group(0)
 	card(1)
 	check(spells.selected==1 and field.drag==null)

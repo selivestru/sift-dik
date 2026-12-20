@@ -52,7 +52,7 @@ func click(point,button):
 func run():
 	# Отдельный процесс теста. Используем имеющуюся иллюстрацию для проверки выбора текстуры.
 	check(!Catalog.gallery_ids().has(TEST_ID))
-	Catalog._cards[TEST_ID]={"name":"Проверка","art":"snow","energy":2,"factions":["A"],
+	Catalog._cards[TEST_ID]={"name":"Проверка","art":"snow","energy":2,"factions":["nerds"],
 		"rarity":"Обычная","quote":"Тест","attack":2,"health":9}
 	check_combat()
 	table=load("res://table.tscn").instantiate()

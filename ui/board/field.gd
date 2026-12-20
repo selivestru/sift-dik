@@ -373,7 +373,13 @@ func hand_x(i,open,count=hand.size()):
 
 func pick_hand(p):
 	if hover>=0 and hover<hand.size() and p.y<area.end.y-161:
-		if absf(p.x-hand_x(hover,true))<119 and p.y>=area.end.y-HAND_HOVER_HEIGHT: return hover
+		var dx=p.x-hand_x(hover,true)
+		if absf(dx)<119 and p.y>=area.end.y-HAND_HOVER_HEIGHT: return hover
+		# Над обычной границей удерживаем карту только на пути к щитку.
+		var badge=hand[hover].badge_center(0)*.72
+		var height=area.end.y-189-p.y
+		if dx>=maxf(12,height*.45-18) and dx<=badge.x+18 and height<=-badge.y+18:
+			return hover
 	if p.y<area.end.y-(161 if hover>=0 else 76): return -1
 	var nearest=-1
 	var dist=130.0 if hover>=0 else 69.0
@@ -696,8 +702,8 @@ func continue_exchange():
 
 func hovered_control(p):
 	if p.distance_to(BUTTON)<66: return 1
-	if p.distance_to(Vector2(1092,127))<50: return 2
-	if p.distance_to(Vector2(188,673))<50: return 3
+	if p.distance_to(DECK_POS[1])<50: return 2
+	if p.distance_to(DECK_POS[0])<50: return 3
 	return 0
 
 func activate_button():
@@ -829,8 +835,26 @@ func back(p,zoom,angle=0.0):
 	txt("S",0,0,21,GOLD)
 	draw_set_transform(Vector2.ZERO)
 
+const DECK_POS=[Vector2(188,673),Vector2(1092,127)]
+const DECK_BADGE=40
+
+func deck_badge_center(side,index):
+	var offset=index-(game.deck_factions[side].size()-1)*.5
+	return DECK_POS[side]+Vector2(77 if side else -77,offset*48)
+
+func deck_faction_at(point):
+	for side in 2:
+		for i in game.deck_factions[side].size():
+			if point.distance_to(deck_badge_center(side,i))<=DECK_BADGE*.5:
+				return game.deck_factions[side][i]
+	return ""
+
 func deck(side):
-	var p=Vector2(1092,127) if side else Vector2(188,673)
+	var p=DECK_POS[side]
+	var size=Vector2.ONE*DECK_BADGE
+	for i in game.deck_factions[side].size():
+		var icon=Card.Catalog.Factions.icon(game.deck_factions[side][i])
+		draw_texture_rect(icon,Rect2(deck_badge_center(side,i)-size*.5,size),false)
 	var count=intro.decks[side] if intro and intro.elapsed<RoundIntro.DRAW_START else game.decks[side].size()
 	for j in range(0,count,8): back(p+Vector2(j*.15,j*.20),.78)
 	box(Rect2(p.x-18,p.y+39,36,26),INK,GOLD)

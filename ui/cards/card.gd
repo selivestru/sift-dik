@@ -19,6 +19,7 @@ static func fade_aura(level,enabled,delta):
 	return move_toward(level,1.0 if enabled else 0.0,delta/.32)
 
 var spell:bool
+var speed_rect=Rect2()
 var frame:Texture2D
 const SHIELDS = [preload("res://art/frames/shield.png"), preload("res://art/frames/shield_double.png")]
 func setup(index):
@@ -27,7 +28,7 @@ func setup(index):
 	data=Catalog.lookup(index)
 	spell=data.has("speed")
 	frame=load("res://art/frames/spell.png" if spell else "res://art/frames/fighter.png")
-	assert(!data.name.is_empty() and data.factions.size() in [1,2] and (not spell or data.factions.size()==1) and GEMS.has(data.rarity))
+	assert(!data.name.is_empty() and Catalog.valid_factions(data) and GEMS.has(data.rarity))
 	assert(!spell or (data.speed in ["Взрывное","Быстрое","Медленное"] and !data.description.is_empty()))
 	portrait=load("res://art/"+data.art+"_short.webp")
 	full=load("res://art/"+data.art+".webp")
@@ -35,6 +36,10 @@ func setup(index):
 	title.font_weight=700
 	bold.base_font=ThemeDB.fallback_font
 	bold.variation_embolden=0.65
+	speed_rect=Rect2()
+	if spell:
+		var width=ceilf(bold.get_string_size(data.speed.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)+54
+		speed_rect=Rect2(-width*.5,99,width,34)
 
 func text(s,x,y,n,c=WHITE,font=null,width=300):
 	if !font: font=bold
@@ -106,59 +111,62 @@ func spell_frame():
 	draw_polygon(pts,[Color.WHITE],uv,portrait)
 	draw_texture_rect(frame,Rect2(-200,-280,400,560),false)
 
-func speed_icon(center):
-	draw_set_transform(center)
-	match data.speed:
+static func speed_icon(canvas,center,speed):
+	canvas.draw_set_transform(center)
+	match speed:
 		"Взрывное":
 			var rays=PackedVector2Array()
 			for i in 16:
 				var radius=4.0 if i%2 else (11.0 if i%4==0 else 8.0)
 				rays.append(Vector2.from_angle(i*PI/8)*radius)
-			draw_colored_polygon(rays,GOLD)
-			draw_circle(Vector2.ZERO,2.5,WHITE)
+			canvas.draw_colored_polygon(rays,GOLD)
+			canvas.draw_circle(Vector2.ZERO,2.5,WHITE)
 		"Быстрое":
 			for x in [-9,0]:
-				draw_polyline([Vector2(x,-7),Vector2(x+7,0),Vector2(x,7)],GOLD,3.5,true)
+				canvas.draw_polyline([Vector2(x,-7),Vector2(x+7,0),Vector2(x,7)],GOLD,3.5,true)
 		"Медленное":
 			for side in [-1,1]:
-				draw_line(Vector2(-8,side*9),Vector2(8,side*9),GOLD,2,true)
-				draw_polyline([Vector2(-6,side*8),Vector2(-5,side*5),Vector2(0,0),Vector2(5,side*5),Vector2(6,side*8)],GOLD,2,true)
-			draw_colored_polygon([Vector2(-4,7),Vector2(0,3),Vector2(4,7)],GOLD)
-	draw_set_transform(Vector2.ZERO)
+				canvas.draw_line(Vector2(-8,side*9),Vector2(8,side*9),GOLD,2,true)
+				canvas.draw_polyline([Vector2(-6,side*8),Vector2(-5,side*5),Vector2(0,0),Vector2(5,side*5),Vector2(6,side*8)],GOLD,2,true)
+			canvas.draw_colored_polygon([Vector2(-4,7),Vector2(0,3),Vector2(4,7)],GOLD)
+	canvas.draw_set_transform(Vector2.ZERO)
 
-func speed_label(y):
-	var caption=data.speed.to_upper()
-	var width=ceilf(bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
-	var icon_width=22
-	var gap=6
-	var content=width+icon_width+gap
-	var half=content*.5+13
-	plate(-half,y-25,half*2,34,10,GOLD,.94)
-	speed_icon(Vector2(-content*.5+icon_width*.5,y-8))
-	text(caption,(icon_width+gap)*.5,y-1,17,GOLD,bold,width+1)
+func speed_label():
+	var p=speed_rect.position
+	plate(p.x,p.y,speed_rect.size.x,speed_rect.size.y,10,GOLD,.94)
+	speed_icon(self,p+Vector2(24,17),data.speed)
+	text(data.speed.to_upper(),14,p.y+24,17,GOLD,bold,speed_rect.size.x-53)
+
+const BADGE_SIZE=44
+
+func badge_center(index):
+	return (Vector2(113,-184) if spell else Vector2(141,-209))+Vector2(0,index*48)
+
+func faction_at(local_point):
+	for i in data.factions.size():
+		if local_point.distance_to(badge_center(i))<=BADGE_SIZE*.5:
+			return data.factions[i]
+	return ""
 
 func _draw():
 	if spell: spell_frame()
 	else: fighter_frame()
 
 	number(data.energy,Vector2(-113,-184) if spell else Vector2(-139,-207))
-	var count=1 if spell else data.factions.size()
-	var anchor=Vector2(113,-184) if spell else Vector2(141,-209)
+	var count=data.factions.size()
+	var anchor=badge_center(0)
 	draw_texture_rect(SHIELDS[count-1],Rect2(anchor-Vector2(200,280),Vector2(400,560)),false)
 	for i in count:
-		var id=data.factions[i]
-		var c=Color("81eee4") if id=="A" else Color("e3a7ff")
-		var offset_y=14+i*40 if count==2 else 10
-		text(id,anchor.x,anchor.y+offset_y,28,c,title)
+		var size=Vector2.ONE*BADGE_SIZE
+		draw_texture_rect(Catalog.Factions.icon(data.factions[i]),Rect2(badge_center(i)-size*.5,size),false)
 	var skills=data.get("keywords",[])
 	var tag="  •  ".join(skills)
 	var lines=data.get("description","").split("\n",false)
 	var y=82 if spell else 176-lines.size()*22-(37 if tag else 0)
 	text(data.name,0,y,31,WHITE,title,278)
 	if spell:
-		y+=42
-		speed_label(y)
-		y+=7
+		speed_label()
+		y=speed_rect.end.y-2
 	elif tag:
 		y+=34
 		plate(-115,y-24,230,32,12,GOLD,.935)

@@ -13,12 +13,18 @@ const SWITCH = Rect2(948,36,258,54)
 var close_rect:Rect2
 var screen:Rect2
 var gallery=false
-var viewing=-1
+var fan=preload("res://ui/menus/card_fan.gd").new()
+var full_art=false
+var viewing:
+	get: return inspected.card_id if inspected else -1
 var cards=[]
 var gallery_ids=CardView.Catalog.gallery_ids()
 var page=0
-var inspected=CardView.new()
+var inspected:
+	get: return fan.selected
 var viewer=Node2D.new()
+var faction_tip=Label.new()
+var speed_tip=preload("res://ui/cards/speed_tip.gd").new()
 
 var background=GradientTexture2D.new()
 
@@ -38,14 +44,72 @@ func _ready():
 		add_child(view)
 		cards.append(view)
 	show_page(0)
-	inspected.hide()
-	add_child(inspected)
+	add_child(fan)
+	fan.z_index=180
+	fan.hide()
+	fan.dismissed.connect(close_viewer)
+	fan.illustration_requested.connect(show_art)
 	add_child(viewer)
 	viewer.z_index=200
 	get_viewport().size_changed.connect(resize_table)
 	resize_table()
 	viewer.draw.connect(draw_viewer)
+	setup_faction_tip()
+	speed_tip.z_index=250
+	speed_tip.hide()
+	add_child(speed_tip)
 	layout_cards()
+
+func setup_faction_tip():
+	var panel=StyleBoxFlat.new()
+	panel.bg_color=INK
+	panel.border_color=GOLD
+	panel.set_border_width_all(1)
+	panel.set_corner_radius_all(7)
+	panel.set_content_margin_all(9)
+	faction_tip.add_theme_stylebox_override("normal",panel)
+	faction_tip.add_theme_font_size_override("font_size",17)
+	faction_tip.add_theme_color_override("font_color",MILK)
+	faction_tip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	faction_tip.z_index=250
+	faction_tip.hide()
+	add_child(faction_tip)
+
+func hovered_card(point):
+	if viewing>=0:
+		if full_art or fan.dragging: return null
+		return inspected
+	if !gallery and (field.drag!=null or field.game.ending or field.intro): return null
+	var top=null
+	for card in (cards if gallery else field.hand):
+		if !card.visible or (top!=null and card.z_index<top.z_index): continue
+		if Rect2(-173,-250,346,504).has_point(card.to_local(point)): top=card
+	return top
+
+func update_tips(point):
+	var card=hovered_card(point)
+	var id=""
+	if card:
+		var local=card.to_local(point)
+		if card.spell and card.speed_rect.has_point(local):
+			var anchor=card.to_global(Vector2(0,card.speed_rect.position.y))
+			speed_tip.display(card,to_local(anchor),screen)
+			faction_tip.hide()
+			return
+		id=card.faction_at(local)
+	elif viewing<0 and !gallery and field.drag==null and !field.game.ending and !field.intro:
+		id=field.deck_faction_at(field.to_local(point))
+	speed_tip.hide()
+	faction_tip.visible=id!=""
+	if !faction_tip.visible: return
+	var caption=CardView.Catalog.Factions.NAMES[id]
+	if faction_tip.text!=caption:
+		faction_tip.text=caption
+		faction_tip.reset_size()
+	var pos=to_local(point)+Vector2(20,-faction_tip.size.y-12)
+	if pos.x+faction_tip.size.x>screen.end.x-6:
+		pos.x=to_local(point).x-faction_tip.size.x-20
+	faction_tip.position=pos.clamp(screen.position+Vector2.ONE*6,screen.end-faction_tip.size-Vector2.ONE*6)
 
 func page_count():
 	return ceili(gallery_ids.size()/2.0)
@@ -61,9 +125,29 @@ func show_page(index):
 	queue_redraw()
 
 func open_viewer(card_id):
-	viewing=card_id
-	inspected.setup(card_id)
+	full_art=false
+	fan.open(CardView.Catalog.related_ids(card_id))
+	speed_tip.hide()
+	faction_tip.hide()
 	field.paused=true
+	viewer.queue_redraw()
+
+func show_art():
+	full_art=true
+	speed_tip.hide()
+	fan.hide()
+	faction_tip.hide()
+	viewer.queue_redraw()
+
+func close_viewer():
+	speed_tip.hide()
+	faction_tip.hide()
+	if full_art:
+		full_art=false
+		fan.show()
+	else:
+		fan.clear()
+		field.paused=gallery
 	viewer.queue_redraw()
 
 func layout_cards():
@@ -84,6 +168,7 @@ func resize_table():
 	field.area=screen
 	field.dirty=true
 	close_rect=Rect2(screen.end.x-90,screen.position.y+20,64,64)
+	fan.resize(screen)
 	viewer.queue_redraw()
 	queue_redraw()
 
@@ -97,6 +182,15 @@ func shade_edge(y,depth):
 
 func draw_viewer():
 	if viewing<0: return
+	if full_art: draw_full_art()
+	var close_center=close_rect.get_center()
+	viewer.draw_circle(close_center,27,INK)
+	viewer.draw_circle(close_center,27,GOLD,false,1.6,true)
+	for side in [-1,1]:
+		var d=Vector2(9,side*9)
+		viewer.draw_line(close_center-d,close_center+d,GOLD,3,true)
+
+func draw_full_art():
 	var view=inspected
 	var tex=view.full
 	var size=tex.get_size()
@@ -127,15 +221,10 @@ func draw_viewer():
 	panel.shadow_color=Color("00000088")
 	viewer.draw_style_box(panel,box)
 	viewer.draw_multiline_string(font,box.position+Vector2(34,20+font.get_ascent(23)),quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
-	var close_center=close_rect.get_center()
-	viewer.draw_circle(close_center,27,INK)
-	viewer.draw_circle(close_center,27,GOLD,false,1.6,true)
-	for side in [-1,1]:
-		var d=Vector2(9,side*9)
-		viewer.draw_line(close_center-d,close_center+d,GOLD,3,true)
 
 func _process(_delta):
 	if gallery: layout_cards()
+	update_tips(get_global_mouse_position())
 
 func label(s,x,y,size,color=MILK):
 	draw_string(ThemeDB.fallback_font,Vector2(x-300,y),s,HORIZONTAL_ALIGNMENT_CENTER,600,size,color)
@@ -166,7 +255,7 @@ func _draw():
 	if page_count()>1:
 		label("←  %d / %d  →     •     Колесо мыши или стрелки     •     ПКМ для просмотра"%[page+1,page_count()],640,758,16)
 	else:
-		label("ПКМ по карте     •     Открыть полную иллюстрацию",640,758,18)
+		label("ПКМ по карте     •     Просмотр карты и связанных карт",640,758,18)
 
 func _input(e):
 	if e is InputEventKey and e.pressed and !e.echo and e.keycode==KEY_F11:
@@ -181,10 +270,13 @@ func _input(e):
 		field.handle(e)
 		return
 	if viewing>=0:
-		if e.is_action_pressed("ui_cancel") or (click and (e.button_index==MOUSE_BUTTON_RIGHT or (e.button_index==MOUSE_BUTTON_LEFT and close_rect.has_point(to_local(e.position))))):
-			viewing=-1
-			field.paused=gallery
-			viewer.queue_redraw()
+		if e.is_action_pressed("ui_cancel") or (click and e.button_index==MOUSE_BUTTON_RIGHT):
+			close_viewer()
+		elif full_art:
+			if click and e.button_index==MOUSE_BUTTON_LEFT and close_rect.has_point(to_local(e.position)):
+				close_viewer()
+		else:
+			fan.handle(e,close_rect)
 		return
 	if field.busy and !gallery:
 		if field.waiting_for_opponent():

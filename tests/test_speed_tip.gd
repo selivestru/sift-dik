@@ -1,0 +1,58 @@
+extends SceneTree
+
+var failed=false
+var table
+
+func check(ok):
+	if !ok:
+		failed=true
+		push_error("Check failed ",get_stack())
+
+func _initialize():
+	call_deferred("run")
+
+func check_tip(card,speed):
+	var tip=table.speed_tip
+	var point=card.to_global(card.speed_rect.get_center())
+	table.update_tips(point)
+	check(tip.visible and tip.speed==speed and !table.faction_tip.visible)
+	check(tip.position.y-tip.height>=table.screen.position.y)
+	check(tip.position.y+10<table.to_local(point).y)
+	table.update_tips(card.to_global(Vector2(0,card.speed_rect.end.y+3)))
+	check(!tip.visible)
+
+func run():
+	table=load("res://table.tscn").instantiate()
+	root.add_child(table)
+	table.set_process_input(false)
+	var field=table.field
+	var speeds=["Взрывное","Быстрое","Медленное"]
+	for i in 3:
+		var slot=i*2+1
+		field.pointer=Vector2(field.hand_x(slot,false),field.area.end.y-20)
+		field.update_focus()
+		await create_timer(.4).timeout
+		var card=field.hand[slot]
+		field.pointer=field.to_local(card.to_global(card.speed_rect.get_center()))
+		field.update_focus()
+		check(field.hover==slot)
+		check_tip(card,speeds[i])
+		field.cancel()
+	table.gallery=true
+	table.layout_cards()
+	check_tip(table.cards[1],speeds[0])
+	table.update_tips(table.cards[0].to_global(Vector2(0,116)))
+	check(!table.speed_tip.visible)
+	table.open_viewer(1)
+	for i in 3:
+		table.fan.select(i)
+		await create_timer(.3).timeout
+		check_tip(table.inspected,speeds[i])
+	var point=table.inspected.to_global(table.inspected.speed_rect.get_center())
+	table.update_tips(point)
+	check(table.speed_tip.visible)
+	table.show_art()
+	table.update_tips(point)
+	check(!table.speed_tip.visible)
+	if !failed: print("PASS speed_tip")
+	quit(int(failed))

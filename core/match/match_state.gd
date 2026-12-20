@@ -10,6 +10,8 @@ signal card_removed(index)
 const MAX_HAND=10
 const MAX_UNITS=6
 var decks=[[],[]]
+# Выбор фракций не зависит от оставшихся после добора карт.
+var deck_factions=[["jocks","hots"],["jocks","purple_rose"]]
 var enemy_hand=[]
 var units=[]
 var stack=[]
@@ -59,6 +61,7 @@ func reset(example,first_side=-1):
 	for side in 2:
 		decks[side]=[]
 		for i in 40: decks[side].append([0,1,0,2,0,3][i%6])
+		assert(Catalog.deck_matches_factions(decks[side],deck_factions[side]))
 		for i in (6 if demo else 4): deal(side)
 		if demo:
 			for i in 2:
@@ -335,6 +338,7 @@ func forecast():
 	sim.hand=hand.duplicate()
 	sim.enemy_hand=enemy_hand.duplicate()
 	sim.decks=decks.duplicate(true)
+	sim.deck_factions=deck_factions.duplicate(true)
 	sim.round_owner=round_owner
 	sim.priority=priority
 	var battle=in_combat() or !group(round_owner,true).is_empty()
