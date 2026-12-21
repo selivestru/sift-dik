@@ -133,7 +133,7 @@ func handle(e):
 	return true
 
 func label_at(message,p):
-	var font=ThemeDB.fallback_font
+	var font=Card.Fonts.body
 	var w=font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+28
 	var style=StyleBoxFlat.new()
 	style.bg_color=INK
@@ -170,7 +170,7 @@ func draw_icon(p,entry,draft,active):
 	if active: draw_circle(p,27,GOLD,false,3,true)
 	var badge=p+Vector2(15,14)
 	draw_circle(badge,10,INK)
-	draw_string(ThemeDB.fallback_font,badge+Vector2(-9,5),entry.speed.left(1),HORIZONTAL_ALIGNMENT_CENTER,18,13,color)
+	draw_string(Card.Fonts.body,badge+Vector2(-9,5),entry.speed.left(1),HORIZONTAL_ALIGNMENT_CENTER,18,13,color)
 
 func _draw():
 	var entries=game.stack+game.pending

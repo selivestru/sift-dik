@@ -5,12 +5,29 @@ const GEMS = {"Обычная":Color("71d99e"),"Редкая":Color("42baff"),"�
 const GOLD=Color("f4cc84")
 const DARK=Color("101329")
 const WHITE=Color("fff5dc")
+const Skills=preload("res://ui/cards/skills.gd")
+var skill_rect=Rect2()
+var trigger_rect=Rect2()
+var term_rects=[]
+var name_bottom=0.0
+
+func skill_tip(point):
+	if skill_rect.has_point(point):
+		var keys=data.keywords
+		if keys.size()==1: return keys
+		for i in mini(keys.size(),MAX_SKILLS):
+			if skill_slot(i).has_point(point): return Skills.slot_keys(keys,MAX_SKILLS,i)
+	for item in term_rects:
+		if item.rect.has_point(point): return [item.key]
+	return []
+
 var card_id=-1
 var data:Dictionary
 var portrait:Texture2D
 var full:Texture2D
-var bold=FontVariation.new()
-var title=SystemFont.new()
+const Fonts=preload("res://ui/fonts.gd")
+var title=Fonts.display
+var bold=Fonts.display
 var buff=0
 var playable=false
 var aura=0.0
@@ -32,33 +49,45 @@ func setup(index):
 	assert(!spell or (data.speed in ["Взрывное","Быстрое","Медленное"] and !data.description.is_empty()))
 	portrait=load("res://art/"+data.art+"_short.webp")
 	full=load("res://art/"+data.art+".webp")
-	title.font_names=PackedStringArray(["Georgia","Times New Roman"])
-	title.font_weight=700
-	bold.base_font=ThemeDB.fallback_font
-	bold.variation_embolden=0.65
+	skill_rect=Rect2()
+	trigger_rect=Rect2()
+	term_rects.clear()
 	speed_rect=Rect2()
 	if spell:
 		var width=ceilf(bold.get_string_size(data.speed.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)+54
-		speed_rect=Rect2(-width*.5,99,width,34)
+		speed_rect=Rect2(-width*.5,94,width,34)
 
-func text(s,x,y,n,c=WHITE,font=null,width=300):
+func text(s,x,y,n,c=WHITE,font=null,width=300,outline=0):
 	if !font: font=bold
 	while n>11 and font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>width: n-=1
 	var p=Vector2(x-width*.5,y)
 	draw_string_outline(font,p+Vector2(0,1),s,HORIZONTAL_ALIGNMENT_CENTER,width,n,4,Color("a0000715"))
+	if outline>0:
+		draw_string_outline(font,p,s,HORIZONTAL_ALIGNMENT_CENTER,width,n,outline,Color.BLACK)
 	draw_string(font,p,s,HORIZONTAL_ALIGNMENT_CENTER,width,n,c)
 
 func metal(points,c,inner=.94):
 	var p=PackedVector2Array(points)
-	var center=Vector2.ZERO
-	for a in p: center+=a/p.size()
+	var min_y=p[0].y
+	var max_y=p[0].y
+	for a in p:
+		min_y=minf(min_y,a.y)
+		max_y=maxf(max_y,a.y)
+	var thickness=(max_y-min_y)*(1-inner)*.5
+	var inset=PackedVector2Array()
+	for i in p.size():
+		var previous=(p[i]-p[i-1]).normalized()
+		var next=(p[(i+1)%p.size()]-p[i]).normalized()
+		var n1=Vector2(-previous.y,previous.x)
+		var n2=Vector2(-next.y,next.x)
+		inset.append(p[i]+(n1+n2)*thickness/(1+n1.dot(n2)))
 	draw_colored_polygon(p,DARK)
 	for i in p.size():
 		var a=p[i-1]
 		var b=p[i]
 		var light=Vector2((b-a).y,a.x-b.x).normalized().dot(Vector2(-.4,-.91))
 		var tone=c.lightened(.5*light) if light>0 else c.darkened(-.65*light)
-		draw_colored_polygon([a,b,b.lerp(center,1-inner),a.lerp(center,1-inner)],tone)
+		draw_colored_polygon([a,b,inset[i],inset[(i-1+p.size())%p.size()]],tone)
 	p.append(p[0])
 	draw_polyline(p,c,1.6,true)
 
@@ -72,10 +101,10 @@ func diamond(p,r,c):
 	draw_polyline(pts+[pts[0]],c.lightened(.36),1.1,true)
 
 # Position the visible digit bounds, independent of the font baseline.
-func number(value,center):
+func number(value,center,size_factor=1.0):
 	var ts=TextServerManager.get_primary_interface()
 	var rid=bold.get_rids()[0]
-	var n=36 if value<10 else 30
+	var n=roundi((36 if value<10 else 30)*size_factor)
 	var digits=str(value)
 	var bounds=Rect2()
 	var pen=Vector2.ZERO
@@ -94,8 +123,12 @@ func fighter_frame():
 	var size=portrait.get_size()
 	var crop=area.size*minf(size.x/area.size.x,size.y/area.size.y)
 	draw_texture_rect_region(portrait,area,Rect2((size-crop)*.5,crop))
-	var shade=Color("111728ce")
-	draw_polygon([Vector2(-151,42),Vector2(151,42),area.end,Vector2(-151,226)],[Color(DARK,0),Color(DARK,0),shade,shade])
+	var shade=Color("090f20e0")
+	var top=clampf(name_bottom-98,-222,42)
+	var mid=name_bottom-22
+	var tint=Color("080f207c")
+	draw_polygon([Vector2(-151,top),Vector2(151,top),Vector2(151,mid),Vector2(-151,mid)],[Color(DARK,0),Color(DARK,0),tint,tint])
+	draw_polygon([Vector2(-151,mid),Vector2(151,mid),area.end,Vector2(-151,226)],[tint,tint,shade,shade])
 	draw_texture_rect(frame,Rect2(-200,-280,400,560),false)
 	number(data.attack+buff,Vector2(-123,211))
 	number(data.health,Vector2(123,211))
@@ -148,34 +181,113 @@ func faction_at(local_point):
 			return data.factions[i]
 	return ""
 
+const ICON=26
+const GAP=8
+const PAD=5
+const MAX_SKILLS=6
+const TEXT_BOTTOM=165
+const BLOCK_GAP=5
+const SKILL_HEIGHT=ICON+2*PAD
+
+func skill_slot(i):
+	var origin=skill_rect.position+Vector2(PAD+i*(ICON+GAP),PAD)
+	var width=skill_rect.end.x-PAD-origin.x if i==MAX_SKILLS-1 else ICON
+	return Rect2(origin,Vector2(width,ICON))
+
+func draw_skills(keys,bottom):
+	var count=Skills.visible_count(keys.size(),MAX_SKILLS)
+	var caption=Skills.caption(keys,MAX_SKILLS)
+	var n=17
+	var label_width=ceilf(bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x)
+	var icons_width=count*ICON+(count-1)*GAP
+	var width=icons_width+PAD*2
+	if caption:
+		label_width=minf(label_width,278-width-GAP)
+		width+=label_width+GAP
+	skill_rect=Rect2(-width*.5,bottom-SKILL_HEIGHT,width,SKILL_HEIGHT)
+	plate(skill_rect.position.x,skill_rect.position.y,width,SKILL_HEIGHT,8,GOLD,.935)
+	var center=skill_rect.get_center().y
+	for i in count:
+		Skills.draw_icon(self,keys[i],skill_slot(i))
+	if caption:
+		var x=skill_rect.end.x-PAD-label_width
+		text(caption,x+label_width*.5,center+6,n,GOLD,bold,label_width)
+
+func draw_copy(lines,line_height):
+	term_rects.clear()
+	var keys=data.get("keywords",[])
+	var y=TEXT_BOTTOM
+	if spell:
+		text(data.name,0,speed_rect.position.y-BLOCK_GAP-title.get_descent(31),31,WHITE,title,278,3)
+		speed_label()
+		y=speed_rect.end.y+BLOCK_GAP
+	else:
+		# Выстраиваем блоки снизу вверх, оставляя свободную полосу над характеристиками.
+		if lines:
+			y-=line_height*lines.size()
+			trigger_rect=Rect2(-142,y,284,line_height*lines.size())
+		var bottom=y-(BLOCK_GAP if lines else 0)
+		if keys:
+			draw_skills(keys,bottom)
+		text(data.name,0,name_bottom-title.get_descent(31),31,WHITE,title,278,3)
+	for line in lines:
+		draw_description_line(line,y)
+		y+=line_height
+
+# Измеряем отдельные слова в той же строке и тем же размером, что и описание.
+static var glossary_pattern=make_glossary_pattern()
+
+static func make_glossary_pattern():
+	var pattern=RegEx.new()
+	pattern.compile("(?i)(?<![\\p{L}])("+"|".join(Skills.TIPS.keys())+")(?![\\p{L}])")
+	return pattern
+
+func description_parts(line,y):
+	var font=Fonts.body
+	var n=19
+	while n>11 and font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>283: n-=1
+	var width=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+	var parts=[]
+	for found in glossary_pattern.search_all(line):
+		var key=""
+		for candidate in Skills.TIPS:
+			if candidate.to_lower()==found.get_string().to_lower(): key=candidate
+		var start=font.get_string_size(line.substr(0,found.get_start()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+		var end=font.get_string_size(line.substr(0,found.get_end()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+		parts.append({"key":key,"start":found.get_start(),"end":found.get_end(),"rect":Rect2(-width*.5+start,y,end-start,font.get_height(n))})
+	return {"parts":parts,"size":n,"width":width}
+
+func draw_description_line(line,y):
+	var layout=description_parts(line,y)
+	var font=Fonts.body
+	var n=layout.size
+	var baseline=y+font.get_ascent(n)
+	# Основная строка сохраняет исходное центрирование и межбуквенный интервал.
+	text(line,0,baseline,n,WHITE,font,283)
+	for item in layout.parts:
+		term_rects.append(item)
+		var word=line.substr(item.start,item.end-item.start)
+		var pos=Vector2(item.rect.position.x,baseline)
+		draw_string_outline(font,pos+Vector2(0,1),word,HORIZONTAL_ALIGNMENT_LEFT,-1,n,4,Color("a0000715"))
+		draw_string(font,pos,word,HORIZONTAL_ALIGNMENT_LEFT,-1,n,GOLD)
+
 func _draw():
+	var lines=data.get("description","").split("\n",false)
+	var line_height=maxf(23,Fonts.body.get_height(19))
+	name_bottom=TEXT_BOTTOM
+	if lines: name_bottom-=line_height*lines.size()+BLOCK_GAP
+	if data.get("keywords",[]): name_bottom-=SKILL_HEIGHT+BLOCK_GAP
 	if spell: spell_frame()
 	else: fighter_frame()
 
-	number(data.energy,Vector2(-113,-184) if spell else Vector2(-139,-207))
+	number(data.energy,Vector2(-113,-184) if spell else Vector2(-139,-207),1.2)
 	var count=data.factions.size()
 	var anchor=badge_center(0)
 	draw_texture_rect(SHIELDS[count-1],Rect2(anchor-Vector2(200,280),Vector2(400,560)),false)
 	for i in count:
 		var size=Vector2.ONE*BADGE_SIZE
 		draw_texture_rect(Catalog.Factions.icon(data.factions[i]),Rect2(badge_center(i)-size*.5,size),false)
-	var skills=data.get("keywords",[])
-	var tag="  •  ".join(skills)
-	var lines=data.get("description","").split("\n",false)
-	var y=82 if spell else 176-lines.size()*22-(37 if tag else 0)
-	text(data.name,0,y,31,WHITE,title,278)
-	if spell:
-		speed_label()
-		y=speed_rect.end.y-2
-	elif tag:
-		y+=34
-		plate(-115,y-24,230,32,12,GOLD,.935)
-		for side in [-1,1]:
-			diamond(Vector2(side*94,y-8),5,GOLD)
-		text(tag.to_upper(),0,y,17,GOLD,bold,174)
-	for line in lines:
-		y+=30 if line==lines[0] else 22
-		text(line,0,y,19,WHITE,ThemeDB.fallback_font,283)
+	draw_copy(lines,line_height)
 	var gem=GEMS[data.rarity]
 	diamond(Vector2(0,232),20,DARK)
 	diamond(Vector2(0,232),16,gem)

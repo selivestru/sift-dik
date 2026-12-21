@@ -23,9 +23,7 @@ var page=0
 var inspected:
 	get: return fan.selected
 var viewer=Node2D.new()
-var faction_tip=Label.new()
-var speed_tip=preload("res://ui/cards/speed_tip.gd").new()
-
+var tooltip=preload("res://ui/cards/hover_tip.gd").new()
 var background=GradientTexture2D.new()
 
 func _ready():
@@ -54,31 +52,14 @@ func _ready():
 	get_viewport().size_changed.connect(resize_table)
 	resize_table()
 	viewer.draw.connect(draw_viewer)
-	setup_faction_tip()
-	speed_tip.z_index=250
-	speed_tip.hide()
-	add_child(speed_tip)
+	add_child(tooltip)
 	layout_cards()
-
-func setup_faction_tip():
-	var panel=StyleBoxFlat.new()
-	panel.bg_color=INK
-	panel.border_color=GOLD
-	panel.set_border_width_all(1)
-	panel.set_corner_radius_all(7)
-	panel.set_content_margin_all(9)
-	faction_tip.add_theme_stylebox_override("normal",panel)
-	faction_tip.add_theme_font_size_override("font_size",17)
-	faction_tip.add_theme_color_override("font_color",MILK)
-	faction_tip.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	faction_tip.z_index=250
-	faction_tip.hide()
-	add_child(faction_tip)
 
 func hovered_card(point):
 	if viewing>=0:
 		if full_art or fan.dragging: return null
 		return inspected
+	if !gallery and field.choice.visible: return field.choice.card_at(point)
 	if !gallery and (field.drag!=null or field.game.ending or field.intro): return null
 	var top=null
 	for card in (cards if gallery else field.hand):
@@ -89,27 +70,21 @@ func hovered_card(point):
 func update_tips(point):
 	var card=hovered_card(point)
 	var id=""
+	var skills=[]
+	var cursor=to_local(point)
 	if card:
 		var local=card.to_local(point)
 		if card.spell and card.speed_rect.has_point(local):
-			var anchor=card.to_global(Vector2(0,card.speed_rect.position.y))
-			speed_tip.display(card,to_local(anchor),screen)
-			faction_tip.hide()
+			tooltip.display([card.data.speed],cursor,screen)
 			return
+		skills=card.skill_tip(local)
 		id=card.faction_at(local)
-	elif viewing<0 and !gallery and field.drag==null and !field.game.ending and !field.intro:
+	elif viewing<0 and !gallery and !field.choice.visible and field.drag==null and !field.game.ending and !field.intro:
+		skills=field.skill_tip(field.to_local(point))
 		id=field.deck_faction_at(field.to_local(point))
-	speed_tip.hide()
-	faction_tip.visible=id!=""
-	if !faction_tip.visible: return
-	var caption=CardView.Catalog.Factions.NAMES[id]
-	if faction_tip.text!=caption:
-		faction_tip.text=caption
-		faction_tip.reset_size()
-	var pos=to_local(point)+Vector2(20,-faction_tip.size.y-12)
-	if pos.x+faction_tip.size.x>screen.end.x-6:
-		pos.x=to_local(point).x-faction_tip.size.x-20
-	faction_tip.position=pos.clamp(screen.position+Vector2.ONE*6,screen.end-faction_tip.size-Vector2.ONE*6)
+	if id!="": tooltip.display([id],cursor,screen)
+	elif skills: tooltip.display(skills,cursor,screen)
+	else: tooltip.hide()
 
 func page_count():
 	return ceili(gallery_ids.size()/2.0)
@@ -127,21 +102,18 @@ func show_page(index):
 func open_viewer(card_id):
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))
-	speed_tip.hide()
-	faction_tip.hide()
+	tooltip.hide()
 	field.paused=true
 	viewer.queue_redraw()
 
 func show_art():
 	full_art=true
-	speed_tip.hide()
+	tooltip.hide()
 	fan.hide()
-	faction_tip.hide()
 	viewer.queue_redraw()
 
 func close_viewer():
-	speed_tip.hide()
-	faction_tip.hide()
+	tooltip.hide()
 	if full_art:
 		full_art=false
 		fan.show()
@@ -150,7 +122,7 @@ func close_viewer():
 		field.paused=gallery
 	viewer.queue_redraw()
 
-func layout_cards():
+func layout_cards(delta=0.0):
 	field.visible=!gallery
 	field.paused=gallery or viewing>=0
 	for i in 2:
@@ -159,13 +131,15 @@ func layout_cards():
 		if !view.visible: continue
 		view.position=Vector2(640 if page*2+1>=gallery_ids.size() else 398+i*484,387)
 		var mouse=view.get_local_mouse_position().abs()
-		view.scale=Vector2.ONE*(1.04 if mouse.x<169 and mouse.y<240 and viewing<0 else 1.0)
+		var zoom=1.04 if mouse.x<169 and mouse.y<240 and viewing<0 else 1.0
+		view.scale=view.scale.lerp(Vector2.ONE*zoom,1.0-exp(-16.0*delta))
 
 func resize_table():
 	var size=get_viewport_rect().size
 	position=(size-Vector2(1280,800))*.5
 	screen=Rect2(-position,size)
 	field.area=screen
+	field.choice.queue_redraw()
 	field.dirty=true
 	close_rect=Rect2(screen.end.x-90,screen.position.y+20,64,64)
 	fan.resize(screen)
@@ -207,7 +181,7 @@ func draw_full_art():
 	for side in [-1,1]:
 		viewer.draw_line(mark+Vector2(14*side,0),mark+Vector2(157*side,0),GOLD,1.4,true)
 	viewer.draw_colored_polygon([mark+Vector2.UP*6,mark+Vector2.RIGHT*6,mark+Vector2.DOWN*6,mark+Vector2.LEFT*6],GOLD)
-	var font=ThemeDB.fallback_font
+	var font=CardView.Fonts.body
 	var quote="«"+view.data.quote+"»"
 	var width=clampf(font.get_string_size(quote,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+6,390,650)
 	var height=font.get_multiline_string_size(quote,HORIZONTAL_ALIGNMENT_CENTER,width,23).y
@@ -222,12 +196,12 @@ func draw_full_art():
 	viewer.draw_style_box(panel,box)
 	viewer.draw_multiline_string(font,box.position+Vector2(34,20+font.get_ascent(23)),quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
 
-func _process(_delta):
-	if gallery: layout_cards()
+func _process(delta):
+	if gallery: layout_cards(delta)
 	update_tips(get_global_mouse_position())
 
-func label(s,x,y,size,color=MILK):
-	draw_string(ThemeDB.fallback_font,Vector2(x-300,y),s,HORIZONTAL_ALIGNMENT_CENTER,600,size,color)
+func label(s,x,y,size,color=MILK,accent=false):
+	draw_string(CardView.Fonts.display if accent else CardView.Fonts.body,Vector2(x-300,y),s,HORIZONTAL_ALIGNMENT_CENTER,600,size,color)
 
 func shape(points,color):
 	draw_colored_polygon(PackedVector2Array(points),color)
@@ -243,10 +217,10 @@ func _draw():
 	draw_texture_rect(background,Rect2(-128,-377,1536,1536),false)
 	if !gallery: return
 	plaque(screen.position.x+22,screen.position.y+20,screen.size.x-44,screen.size.y-40,Color.TRANSPARENT,Color(GOLD,.4),28)
-	label("S I F T  /  D I K",158,70,23,GOLD)
+	label("S I F T  /  D I K",158,70,23,GOLD,true)
 	plaque(948,36,258,54,INK,GOLD)
-	label("К полю   →",1077,70,20,GOLD)
-	label("К А Р Т Ы",640,74,28)
+	label("К полю   →",1077,70,20,GOLD,true)
+	label("К А Р Т Ы",640,74,28,MILK,true)
 	for card in cards:
 		if !card.visible: continue
 		var x=card.position.x
@@ -261,6 +235,9 @@ func _input(e):
 	if e is InputEventKey and e.pressed and !e.echo and e.keycode==KEY_F11:
 		var window=get_window()
 		window.mode=Window.MODE_WINDOWED if window.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		return
+	if field.choice.visible:
+		field.handle(e)
 		return
 	var click=e is InputEventMouseButton and e.pressed
 	if click and !gallery and viewing<0 and e.button_index==MOUSE_BUTTON_LEFT and field.AUTO_BUTTON.has_point(field.to_local(e.position)):

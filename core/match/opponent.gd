@@ -1,0 +1,34 @@
+extends RefCounted
+
+const Catalog=preload("res://cards/catalog.gd")
+const Abilities=preload("res://core/match/abilities.gd")
+
+static func prey(game,power,life):
+	var best=null
+	for foe in game.group(0):
+		var damage=power-int(Abilities.has_skill(foe,"Стойкость"))
+		if foe.barrier or foe.life>damage or foe.power>=life: continue
+		if best==null or foe.power>best.power: best=foe
+	return best
+
+static func choose(game,options):
+	if Catalog.NEUTRAL in options:
+		var neutral=Catalog.lookup(Catalog.NEUTRAL)
+		if prey(game,neutral.attack,neutral.health)!=null: return Catalog.NEUTRAL
+	if Catalog.CHICK in options and (game.hp[1]<=8 or game.group(1).any(func(u): return u.power>=4 and !u.barrier)):
+		return Catalog.CHICK
+	return Catalog.DIK if Catalog.DIK in options else options.front()
+
+static func arrange(game):
+	var row=game.group(1)
+	# Ставим поддержку слева от сильного союзника.
+	var supports=row.filter(Abilities.supports)
+	if supports:
+		row=row.filter(func(u): return !Abilities.supports(u))
+		row.sort_custom(func(a,b): return a.power>b.power)
+		for i in supports.size(): row.insert(mini(i*2,row.size()),supports[i])
+	for unit in row:
+		game.enter_combat(unit)
+		if game.can_challenge(unit):
+			var target=prey(game,unit.power,unit.life)
+			if target!=null: game.challenge(unit,target)

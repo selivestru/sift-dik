@@ -8,6 +8,7 @@ const GOLD=Color("e5bc76")
 const IVORY=Color("fff2d6")
 const INK=Color("101528")
 const BAR_HEIGHT=78
+const FAN_SCALE=0.8
 const STEP=195.0
 const DRAG_DISTANCE=150.0
 const CLICK_SLOP=6.0
@@ -64,8 +65,8 @@ func arrange(cursor):
 		card.visible=distance<4
 		if !card.visible: continue
 		var rest=maxf(0,distance-1)
-		card.position=Vector2(640+side*(STEP*first+92*rest),365+22*first+17*rest)
-		card.scale=Vector2.ONE*(1.16-.25*first-.05*rest)
+		card.position=Vector2(640,365)+Vector2(side*(STEP*first+92*rest),22*first+17*rest)*FAN_SCALE
+		card.scale=Vector2.ONE*(1.16-.25*first-.05*rest)*FAN_SCALE
 		card.rotation=side*(.085*first+.07*rest)
 		card.modulate=Color.WHITE.darkened(.18*first+.1*rest)
 		card.z_index=50-roundi(distance*10)
@@ -86,7 +87,7 @@ func card_at(point):
 		if !card.visible or (hit>=0 and cards[hit].z_index>card.z_index): continue
 		var p=card.transform.affine_inverse()*point
 		if card.spell and p.y<0:
-			if p.distance_to(Vector2(0,-99))>134 and p.distance_to(Vector2(-113,-184))>40 and card.faction_at(p)=="": continue
+			if p.distance_to(Vector2(0,-99))>134 and p.distance_to(Vector2(-113,-184))>40.8 and card.faction_at(p)=="": continue
 		if Rect2(-174,-248,348,500).has_point(p): hit=i
 	return hit
 
@@ -155,7 +156,7 @@ func _draw():
 	var y=screen.end.y-BAR_HEIGHT
 	draw_rect(Rect2(screen.position.x,y,screen.size.x,BAR_HEIGHT),Color("070d1aec"))
 	draw_line(Vector2(screen.position.x,y),Vector2(screen.end.x,y),GOLD,1.5)
-	var name_text=selected.data.name
+	var name_text=selected.data.name.to_upper()
 	var font=selected.title
 	var n=26
 	while n>14 and font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>900: n-=1

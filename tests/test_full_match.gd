@@ -44,7 +44,7 @@ func check_start():
 
 func check_demo():
 	check(game.demo and game.turn==6 and game.hp==[18,20] and !game.ending)
-	check(game.hand==[0,1,0,2,0,3] and game.enemy_hand==game.hand)
+	check(game.hand==[0,1,0,2,4,3] and game.enemy_hand==game.hand)
 	check(game.decks[0].size()==32 and game.decks[1].size()==32)
 	check(game.mana==[6,4] and game.reserve==[2,1])
 	check(game.group(0).size()==2 and game.group(1).size()==2)
@@ -62,14 +62,21 @@ func decide(goal):
 		return
 	var allies=game.group(0)
 	if game.phase==game.Phase.BLOCK:
-		for i in mini(allies.size(),game.group(1,true).size()):
-			check(game.enter_combat(allies[i],i))
+		for i in game.group(1,true).size():
+			if !allies or game.unit_at_lane(0,i)!=null: continue
+			var defender=allies.pop_front()
+			check(game.enter_combat(defender,i))
 		key(KEY_SPACE)
 		return
 	if game.phase==game.Phase.RESPONSE:
 		key(KEY_SPACE)
 		return
 	var enemies=game.group(1)
+	# Перехватываем бойца с Быстрой атакой, пока он сам защищается.
+	if goal=="Ничья" and game.can_attack(0) and enemies and allies and game.Abilities.has_skill(enemies[0],"Быстрая атака"):
+		for i in mini(enemies.size(),allies.size()): check(game.enter_combat(allies[i]))
+		key(KEY_SPACE)
+		return
 	if goal=="Победа" and game.can_attack(0) and allies.size()>enemies.size():
 		key(KEY_A)
 		var striker=allies.back()
@@ -78,6 +85,11 @@ func decide(goal):
 				if game.hand[i]==kind and game.can_play(game.card_data(kind)):
 					check(game.play(i,striker))
 		key(KEY_SPACE)
+		return
+	var choice=game.hand.find(game.Catalog.TREMOLO)
+	if choice>=0 and (game.turn>3 or goal=="Победа") and !game.needs_replacement(0) and game.can_play(game.card_data(game.Catalog.TREMOLO)):
+		field.commit_card(field.hand[choice],null)
+		field.choice.finish(game.Catalog.DIK)
 		return
 	var index=game.hand.find(0)
 	if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(0)):

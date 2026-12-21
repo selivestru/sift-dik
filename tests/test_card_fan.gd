@@ -46,6 +46,8 @@ func run():
 	var center=Vector2(640,365)
 	mouse(Vector2(field.hand_x(3,false),field.area.end.y-20),MOUSE_BUTTON_RIGHT)
 	check(table.viewing==2 and fan.cards.size()==3 and field.paused and !table.full_art)
+	check(fan.selected.scale.is_equal_approx(Vector2.ONE*.928))
+	check(fan.cards[1].scale.is_equal_approx(Vector2.ONE*.728))
 	key(KEY_R)
 	key(KEY_SPACE)
 	key(KEY_A)
@@ -93,7 +95,7 @@ func run():
 	check(table.viewing==1)
 	mouse(center+Vector2(280,80),MOUSE_BUTTON_LEFT,false)
 	await create_timer(.3).timeout
-	click(center+Vector2(280,80))
+	click(center+Vector2(224,64))
 	check(table.viewing==3)
 	click(fan.eye)
 	check(table.full_art and !fan.visible and table.inspected.data.speed=="Медленное")

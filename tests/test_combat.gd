@@ -66,6 +66,8 @@ func run():
 	await f.confirm()
 	check(hits.back()==[0,0,true] and f.game.hp[0]==0 and f.game.ending=="Поражение")
 	check(f.game.displayed_hp(0)==-5)
+	# Начинаем со стороны игрока, чтобы длительность сценария не зависела от жеребьёвки.
+	seed(2)
 	f.reset(false)
 	check(f.game.displayed_hp(0)==20)
 	check(f.busy and !f.hand.back().visible)
@@ -95,6 +97,7 @@ func run():
 	check(f.hand.size()==5 and f.game.hand.size()==5)
 	check(f.action()=="Завершить раунд")
 	f.auto_pass=false
+	seed(2)
 	f.reset(false)
 	await create_timer(3.6).timeout
 	check(f.game.turn==1 and !f.busy and !f.auto_wait)

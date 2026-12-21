@@ -29,7 +29,6 @@ func run():
 	field.auto_pass=false
 	var g=field.game
 	var a=g.group(0)
-	a[0].mark=false
 	check(g.play(3,a[1]))
 	var before=snapshot(g)
 	var result=g.forecast()

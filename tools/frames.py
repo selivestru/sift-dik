@@ -74,8 +74,10 @@ for spell in [False,True]:
             relief(side([(78,231),(93,190),(154,190),(161,197),(161,231)]),tone,4)
     relief(mask([(0,210),(25,232),(0,254),(-25,232)]))
     radius=np.hypot(X+113,Y+184) if spell else np.hypot(X+139,Y+207)
-    relief(radius<40)
-    put(radius<34,'o',.31-.003*(Y+207)-.11*(radius/34)**4)
+    energy_radius=40.8
+    blue_radius=energy_radius*.85
+    relief(radius<energy_radius)
+    put(radius<blue_radius,'o',.31-.003*(Y+207)-.11*(radius/blue_radius)**4)
     save('spell' if spell else 'fighter')
 for extra in [0,48]:
     base=Image.new('RGBA',size)

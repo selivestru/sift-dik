@@ -82,9 +82,9 @@ func run():
 	click(table.MENU.get_center(),MOUSE_BUTTON_LEFT)
 	check(table.gallery and table.page_count()==2)
 	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
-	check(table.cards[0].card_id==TEST_ID and !table.cards[1].visible)
+	check(table.cards[0].card_id==Catalog.TREMOLO and table.cards[1].card_id==TEST_ID)
 	await process_frame
-	click(table.cards[0].position,MOUSE_BUTTON_RIGHT)
+	click(table.cards[1].position,MOUSE_BUTTON_RIGHT)
 	check(table.viewing==TEST_ID)
 	click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
 	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_UP)

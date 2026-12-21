@@ -1,0 +1,37 @@
+extends RefCounted
+
+const ICONS={
+	"Стойкость":preload("res://art/skills/tough.webp"),
+	"Быстрая атака":preload("res://art/skills/quick.webp"),
+	"Выбор противника":preload("res://art/skills/challenge.webp"),
+	"Щит":preload("res://art/skills/barrier.webp")
+}
+const TIPS={
+	"Стойкость":"Получает на 1 ед. урона меньше из всех источников.",
+	"Быстрая атака":"Атакуя, наносит удар прежде блокирующего бойца.",
+	"Выбор противника":"Может выбирать, какой вражеский боец блокирует.",
+	"Щит":"Блокирует следующий урон, получаемый целью. Действует до конца раунда.",
+	"Поддержка":"Если атакует боец поддержки, боец справа от него получает усиление.",
+	"Розыгрыш":"Срабатывает при розыгрыше карты из руки.",
+	"Атака":"Этот эффект сработает, когда боец пойдет в атаку."
+}
+
+static func visible_count(total,limit):
+	return total if total<=limit else limit-1
+
+static func slot_keys(keys,limit,index):
+	var count=visible_count(keys.size(),limit)
+	if index==count: return keys.slice(count)
+	return [keys[index]]
+
+static func caption(keys,limit):
+	if keys.size()==1: return keys[0].to_upper()
+	if keys.size()>limit: return "+"+str(keys.size()-visible_count(keys.size(),limit))
+	return ""
+
+static func draw_icon(canvas,key,rect):
+	if ICONS.has(key):
+		canvas.draw_texture_rect(ICONS[key],rect,false)
+	else:
+		canvas.draw_circle(rect.get_center(),rect.size.x*.47,Color("101929"))
+		canvas.draw_string(preload("res://ui/fonts.gd").display,rect.position+Vector2(0,rect.size.y*.72),key.left(1),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,15,Color("f4cc84"))

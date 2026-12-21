@@ -12,9 +12,24 @@ static func prepare(game):
 		pairs.append([u,blocker])
 	return pairs
 
+const Abilities=preload("res://core/match/abilities.gd")
+
+# Каждый шаг соответствует одному столкновению в анимации и прогнозе.
+static func steps(striker,victim):
+	if victim==null: return [[striker,null,false]]
+	if Abilities.has_skill(striker,"Быстрая атака"):
+		return [[striker,victim,false],[victim,striker,false]]
+	return [[striker,victim,true]]
+
+static func impact(game,source,target,mutual):
+	if target==null:
+		game.damage_reputation(1-source.side,source.power)
+		return [source.power]
+	var counter=target.power
+	var amounts=[Abilities.damage(target,source.power)]
+	if mutual: amounts.append(Abilities.damage(source,counter))
+	return amounts
+
 static func hit(game,striker,victim):
-	if victim==null:
-		game.damage_reputation(1-striker.side,striker.power)
-	else:
-		striker.life=maxi(0,striker.life-victim.power)
-		victim.life=maxi(0,victim.life-striker.power)
+	for step in steps(striker,victim):
+		if step[0].life>0: impact(game,step[0],step[1],step[2])

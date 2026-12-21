@@ -26,7 +26,7 @@ void fragment() {
 		} else {
 			d=rounded(p,vec2(165,238),10.0);
 		}
-		d=min(d,length(p-(spell ? vec2(-113,-184) : vec2(-139,-207)))-40.0);
+		d=min(d,length(p-(spell ? vec2(-113,-184) : vec2(-139,-207)))-40.8);
 		vec2 q=abs(p-(spell ? vec2(113,-184) : vec2(141,-209.0+extra)));
 		d=min(d,max(q.x-31.0,(q.y+q.x*0.516-34.0-extra)*0.889));
 		radius=mix(20.0,33.0,wave);
