@@ -25,7 +25,7 @@ func check_catalog():
 	check(!Catalog.deck_matches_factions([0,1],["hots","purple_rose"]))
 	check(!Catalog.deck_matches_factions([999],["hots"]))
 	check(Catalog.deck_matches_factions([1,2,3],["diks"]))
-	check(Catalog.lookup(0).factions==["hots","purple_rose"])
+	check(Catalog.lookup(0).factions==["purple_rose","hots"])
 	for id in [1,2,3]:
 		check(Catalog.lookup(id).factions==["diks"])
 	var spell=Catalog.lookup(2)
@@ -80,9 +80,13 @@ func run():
 	table.layout_cards()
 	var lily=table.cards[0]
 	var snow=table.cards[1]
-	tip(lily.to_global(lily.badge_center(0)),"СЕКСи")
-	tip(lily.to_global(lily.badge_center(1)),"Пурпурная роза")
+	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
+	tip(lily.to_global(lily.badge_center(1)),"СЕКСи")
 	tip(snow.to_global(snow.badge_center(0)),"ДИКи")
+	tip(snow.to_global(snow.badge_center(0)+Vector2(24,0)),"ДИКи")
+	tip(lily.to_global(lily.badge_center(0)+Vector2(0,24)),"Пурпурная роза")
+	tip(lily.to_global(lily.badge_center(0).lerp(lily.badge_center(1),.5)),"")
+	tip(lily.to_global(lily.badge_center(1)-Vector2(0,24)),"СЕКСи")
 	tip(f.to_global(f.deck_badge_center(0,0)),"")
 	table.open_viewer(0)
 	tip(lily.to_global(lily.badge_center(0)),"")

@@ -34,12 +34,12 @@ func _initialize():
 	check(!g.play(5,ally) and !g.play(0) and !g.pass_turn(0))
 	check(g.play(3,ally) and !g.move_spell(0,1))
 	check(g.mana[0]==4 and g.reserve[0]==0 and g.hand.size()==6)
-	check(g.play(1,ally) and ally.power==8)
+	check(g.play(1,ally) and ally.power==5)
 	check(g.pending[0].index==4 and g.pending[1].index==2)
 	check(!g.retarget(1,[foe]) and g.retarget(1,[g.group(0)[1]]))
 	check(g.cancel_spell(1) and g.cancel_spell(0))
 	check(g.mana[0]==4 and g.reserve[0]==2 and g.hand.size()==5)
-	check(g.can_attack(0) and ally.power==8)
+	check(g.can_attack(0) and ally.power==5)
 
 	reset()
 	g.hand=[3,2,2,1]
@@ -51,11 +51,11 @@ func _initialize():
 	check(!g.play(5,foe,1) and !g.play(0,null,1))
 	check(g.play(3,foe,1) and !g.skip_response(1) and g.confirm_spells(1))
 	check(g.play(0,ally) and g.priority==0 and g.skip_response(0))
-	check(g.resolve_next() and foe.power==8 and ally.power==8)
-	check(g.resolve_next() and ally.power==11 and second.power==5)
+	check(g.resolve_next() and foe.power==5 and ally.power==5)
+	check(g.resolve_next() and ally.power==8 and second.power==1)
 	second.life=0
-	check(g.resolve_next() and second.power==5)
-	check(g.resolve_next() and ally.power==14 and g.can_act(1) and !g.passed)
+	check(g.resolve_next() and second.power==1)
+	check(g.resolve_next() and ally.power==11 and g.can_act(1) and !g.passed)
 
 	reset()
 	g.hand=[2,2,2,2,2,1]
@@ -73,14 +73,14 @@ func _initialize():
 	check(!g.return_to_bench(ally) and !g.confirm_blocks(1))
 	check(g.skip_response(0) and g.prepare_combat().is_empty())
 	for i in 10: check(g.resolve_next())
-	check(ally.power==23 and foe.power==20 and g.prepare_combat().size()==1)
+	check(ally.power==21 and foe.power==17 and g.prepare_combat().size()==1)
 
 	reset()
 	check(g.enter_combat(ally) and !g.play(5,ally))
 	check(g.play(3,ally) and g.declare_attack(0))
 	check(g.play(1,foe,1) and g.confirm_blocks(1))
 	check(g.phase==Phase.RESOLVING and g.resolve_next() and g.phase==Phase.LOCKED)
-	check(g.prepare_combat().size()==1 and ally.power==8)
+	check(g.prepare_combat().size()==1 and ally.power==6)
 
 	reset()
 	check(g.enter_combat(ally) and g.declare_attack(0))
@@ -112,14 +112,14 @@ func _initialize():
 	check(g.play(0,ally) and g.play(1) and g.confirm_spells(0) and g.skip_response(1))
 	g.decks[0]=[]
 	var preview=g.forecast()
-	check(preview.ending=="Поражение" and preview.units[0].power==5 and !g.ending)
-	check(g.resolve_next() and g.ending=="Поражение" and !g.resolve_next() and ally.power==5)
+	check(preview.ending=="Поражение" and preview.units[0].power==2 and !g.ending)
+	check(g.resolve_next() and g.ending=="Поражение" and !g.resolve_next() and ally.power==2)
 	reset()
 	g.hand=[14]
 	second=g.group(0)[1]
 	check(!g.play(0,[ally,ally]) and g.play(0,[ally,second]))
 	check(g.confirm_spells(0) and g.skip_response(1))
 	second.life=0
-	check(g.resolve_next() and ally.power==7 and second.power==5)
+	check(g.resolve_next() and ally.power==4 and second.power==1)
 	if !failed: print("PASS spells")
 	quit(int(failed))

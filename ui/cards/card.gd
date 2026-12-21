@@ -6,6 +6,12 @@ const GOLD=Color("f4cc84")
 const DARK=Color("101329")
 const WHITE=Color("fff5dc")
 const Skills=preload("res://ui/cards/skills.gd")
+const SPEED_ICONS={
+	"Взрывное":preload("res://art/skills/burst.webp"),
+	"Быстрое":preload("res://art/skills/fast.webp"),
+	"Медленное":preload("res://art/skills/slow.webp"),
+}
+
 var skill_rect=Rect2()
 var trigger_rect=Rect2()
 var term_rects=[]
@@ -46,7 +52,7 @@ func setup(index):
 	spell=data.has("speed")
 	frame=load("res://art/frames/spell.png" if spell else "res://art/frames/fighter.png")
 	assert(!data.name.is_empty() and Catalog.valid_factions(data) and GEMS.has(data.rarity))
-	assert(!spell or (data.speed in ["Взрывное","Быстрое","Медленное"] and !data.description.is_empty()))
+	assert(!spell or (SPEED_ICONS.has(data.speed) and !data.description.is_empty()))
 	portrait=load("res://art/"+data.art+"_short.webp")
 	full=load("res://art/"+data.art+".webp")
 	skill_rect=Rect2()
@@ -144,25 +150,9 @@ func spell_frame():
 	draw_polygon(pts,[Color.WHITE],uv,portrait)
 	draw_texture_rect(frame,Rect2(-200,-280,400,560),false)
 
-static func speed_icon(canvas,center,speed):
-	canvas.draw_set_transform(center)
-	match speed:
-		"Взрывное":
-			var rays=PackedVector2Array()
-			for i in 16:
-				var radius=4.0 if i%2 else (11.0 if i%4==0 else 8.0)
-				rays.append(Vector2.from_angle(i*PI/8)*radius)
-			canvas.draw_colored_polygon(rays,GOLD)
-			canvas.draw_circle(Vector2.ZERO,2.5,WHITE)
-		"Быстрое":
-			for x in [-9,0]:
-				canvas.draw_polyline([Vector2(x,-7),Vector2(x+7,0),Vector2(x,7)],GOLD,3.5,true)
-		"Медленное":
-			for side in [-1,1]:
-				canvas.draw_line(Vector2(-8,side*9),Vector2(8,side*9),GOLD,2,true)
-				canvas.draw_polyline([Vector2(-6,side*8),Vector2(-5,side*5),Vector2(0,0),Vector2(5,side*5),Vector2(6,side*8)],GOLD,2,true)
-			canvas.draw_colored_polygon([Vector2(-4,7),Vector2(0,3),Vector2(4,7)],GOLD)
-	canvas.draw_set_transform(Vector2.ZERO)
+static func speed_icon(canvas,center,speed,size=32):
+	var extent=Vector2.ONE*size
+	canvas.draw_texture_rect(SPEED_ICONS[speed],Rect2(center-extent*.5,extent),false)
 
 func speed_label():
 	var p=speed_rect.position
@@ -170,10 +160,11 @@ func speed_label():
 	speed_icon(self,p+Vector2(24,17),data.speed)
 	text(data.speed.to_upper(),14,p.y+24,17,GOLD,bold,speed_rect.size.x-53)
 
-const BADGE_SIZE=44
+const BADGE_SIZE=50.6
+const BADGE_STEP=56
 
 func badge_center(index):
-	return (Vector2(113,-184) if spell else Vector2(141,-209))+Vector2(0,index*48)
+	return (Vector2(113,-176) if spell else Vector2(141,-199))+Vector2(0,index*BADGE_STEP)
 
 func faction_at(local_point):
 	for i in data.factions.size():

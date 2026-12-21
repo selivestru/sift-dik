@@ -24,24 +24,52 @@ func run():
 	table.set_process(false)
 	var field=table.field
 	for side in 2:
-		check(field.skill_icons(field.game.group(side)[0]).is_empty())
+		var lily=field.game.group(side)[0]
+		check(field.skill_icons(lily)==["Изворотливость"] and field.status_layer(lily)==field.mist)
+		lily.barrier=true
+		for wide in [0.0,1.0]:
+			lily.wide=wide
+			var eye=field.icon_rect(lily,lily.pos,0,2,"Изворотливость")
+			var shield=field.icon_rect(lily,lily.pos,1,2,"Щит")
+			check(shield.size.x<eye.size.x and eye.size.x<21)
+			check(eye.get_center().y==shield.get_center().y and !eye.intersects(shield))
+		lily.wide=0.0
+		check(field.status_layer(lily)==field.shield and field.skill_icons(lily)==["Изворотливость","Щит"])
+		check(field.game.Abilities.damage(lily,1)==0 and field.status_layer(lily)==field.mist)
 		var unit=field.game.spawn(side,Card.Catalog.DIK)
-		unit.pos=Vector2(640,132 if side else 668)
+		unit.pos=Vector2(410,132 if side else 668)
 		var badge=field.icon_rect(unit,unit.pos,0,1).get_center()
-		check(badge.x==unit.pos.x and (badge.y<unit.pos.y if side else badge.y>unit.pos.y))
+		var edge=field.unit_height(unit)*.5+field.RIM
+		check(badge==unit.pos+Vector2(0,-edge if side else edge))
+		check(field.badge_rect(unit,unit.pos,1).size.y==26)
 		check(field.skill_tip(badge)==["Быстрая атака"])
+		var outward=Vector2.UP if side else Vector2.DOWN
+		var outside=unit.pos+outward*(field.unit_height(unit)*.5+6)
+		check(field.skill_tip(outside)==["Быстрая атака"] and is_same(field.at(outside),unit))
+		check(field.skill_tip(badge+Vector2(18,13)).is_empty())
+		unit.granted=["Уязвимость"]
+		var pair=field.badge_rect(unit,unit.pos,2)
+		check(pair.size.x<field.card_width(unit))
+		check(field.skill_tip(pair.get_center()-Vector2(2,0))==["Быстрая атака"])
+		check(field.skill_tip(pair.get_center()+Vector2(2,0))==["Уязвимость"])
+		unit.granted.append("Стойкость")
+		check(field.badge_rect(unit,unit.pos,3).size.x<=field.card_width(unit))
+		check(field.skill_tip(field.icon_rect(unit,unit.pos,2,3).get_center())==["Стойкость"])
+		unit.barrier=true
+		var last=field.icon_rect(unit,unit.pos,2,3).get_center()
+		check(field.skill_tip(last)==["Стойкость","Щит"])
 	field.commit_card(field.hand[4],null)
 	field.choice.advance(field.choice.arrival())
 	var choices=field.choice.cards
 	var card=choices[0]
-	var keys=Card.Skills.TIPS.keys()
+	var keys=Card.Skills.TIPS.keys().slice(0,7)
 	# Headless не рисует CanvasItem, поэтому геометрию проверяем через сигнал draw отдельно при наличии экрана.
 	check(Card.Skills.caption(["Стойкость"],6)=="СТОЙКОСТЬ")
 	check(Card.Skills.caption(keys.slice(0,2),6)=="")
 	check(Card.Skills.visible_count(6,6)==6 and Card.Skills.caption(keys.slice(0,6),6)=="")
 	check(Card.Skills.visible_count(7,6)==5 and Card.Skills.caption(keys.slice(0,7),6)=="+2")
 	card.data=card.data.duplicate(true)
-	card.data.keywords=keys.slice(0,7)
+	card.data.keywords=keys
 	check(Card.Skills.slot_keys(keys,3,2)==keys.slice(2))
 	check(Card.Skills.slot_keys(keys,6,4)==[keys[4]])
 	check(Card.Skills.slot_keys(keys,6,5)==keys.slice(5))

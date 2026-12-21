@@ -62,16 +62,31 @@ func decide(goal):
 		return
 	var allies=game.group(0)
 	if game.phase==game.Phase.BLOCK:
-		for i in game.group(1,true).size():
-			if !allies or game.unit_at_lane(0,i)!=null: continue
-			var defender=allies.pop_front()
-			check(game.enter_combat(defender,i))
+		for elusive in [true,false]:
+			for i in game.group(1,true).size():
+				var enemy=game.unit_at_lane(1,i)
+				if game.unit_at_lane(0,i)!=null or game.Abilities.has_skill(enemy,"Изворотливость")!=elusive: continue
+				for defender in game.group(0):
+					if game.enter_combat(defender,i): break
+		for unit in game.group(0,true):
+			var foe=game.unit_at_lane(1,unit.lane)
+			if unit.power<foe.life and !foe.barrier:
+				for kind in [1,2]:
+					if game.play(game.hand.find(kind),unit): break
 		key(KEY_SPACE)
 		return
 	if game.phase==game.Phase.RESPONSE:
 		key(KEY_SPACE)
 		return
 	var enemies=game.group(1)
+	if goal=="Ничья" and game.can_attack(0):
+		for unit in allies:
+			if !game.Abilities.has_skill(unit,"Выбор противника"): continue
+			for enemy in enemies:
+				if enemy.card_id==game.Catalog.LILY:
+					check(game.enter_combat(unit) and game.challenge(unit,enemy))
+					key(KEY_SPACE)
+					return
 	# Перехватываем бойца с Быстрой атакой, пока он сам защищается.
 	if goal=="Ничья" and game.can_attack(0) and enemies and allies and game.Abilities.has_skill(enemies[0],"Быстрая атака"):
 		for i in mini(enemies.size(),allies.size()): check(game.enter_combat(allies[i]))
@@ -87,14 +102,23 @@ func decide(goal):
 		key(KEY_SPACE)
 		return
 	var choice=game.hand.find(game.Catalog.TREMOLO)
-	if choice>=0 and (game.turn>3 or goal=="Победа") and !game.needs_replacement(0) and game.can_play(game.card_data(game.Catalog.TREMOLO)):
+	if choice>=0 and game.turn>=3 and !game.needs_replacement(0) and game.can_play(game.card_data(game.Catalog.TREMOLO)):
 		field.commit_card(field.hand[choice],null)
-		field.choice.finish(game.Catalog.DIK)
+		field.choice.finish(game.Catalog.NEUTRAL if goal=="Ничья" else game.Catalog.CHICK)
 		return
 	var index=game.hand.find(0)
 	if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(0)):
 		field.commit_card(field.hand[index],null)
 		return
+	index=game.hand.find(game.Catalog.DEREK)
+	if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(game.Catalog.DEREK)):
+		field.commit_card(field.hand[index],null)
+		return
+	if goal=="Победа" and !game.needs_replacement(0):
+		index=game.hand.find(game.Catalog.MAYA)
+		if index>=0 and game.can_play(game.card_data(game.Catalog.MAYA)):
+			field.commit_card(field.hand[index],null)
+			return
 	if allies and game.hand.size()>=8:
 		for kind in [1,2,3]:
 			index=game.hand.find(kind)
@@ -113,8 +137,9 @@ func play_to_end(goal):
 		check_hand()
 		check(field.hand.all(func(c): return c.visible))
 		check(game.enemy_hand.size()<=10)
-		for deck in game.decks:
-			check(deck.size()==maxi(0,36-game.turn))
+		check(game.decks[1].size()==maxi(0,36-game.turn))
+		var drawn=game.history.filter(func(e): return e.side==0 and e.event in ["draw","overflow"]).size()
+		check(game.decks[0].size()==40-drawn)
 		if game.ending: break
 		check(game.priority==0)
 		decide(goal)

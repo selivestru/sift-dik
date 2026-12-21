@@ -170,7 +170,7 @@ func draw_icon(p,entry,draft,active):
 	if active: draw_circle(p,27,GOLD,false,3,true)
 	var badge=p+Vector2(15,14)
 	draw_circle(badge,10,INK)
-	draw_string(Card.Fonts.body,badge+Vector2(-9,5),entry.speed.left(1),HORIZONTAL_ALIGNMENT_CENTER,18,13,color)
+	Card.speed_icon(self,badge,entry.speed,20)
 
 func _draw():
 	var entries=game.stack+game.pending

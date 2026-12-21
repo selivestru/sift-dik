@@ -21,10 +21,10 @@ func record(lane,side,direct):
 	else:
 		check(f.contact.y==400)
 		check(f.victim.life==0)
-		check(f.striker.life==(3 if lane==0 else 0))
+		check(f.striker.life==(3 if lane==1 else 0))
 	if side==1:
 		check(f.game.group(0,true).size()==3)
-		if direct: check(f.game.hp[1]==15)
+		if direct: check(f.game.hp[1]==16)
 		else: check(f.game.hp[1]==20)
 func run():
 	b=load("res://table.tscn").instantiate()
@@ -33,10 +33,12 @@ func run():
 	f=b.field
 	f.struck.connect(record)
 	var a=f.game.group(0)
-	a[0].lane=1
-	a[1].lane=0
-	a[1].life=8
-	f.game.spawn(0).lane=2
+	a[0].lane=0
+	f.game.group(1)[0].power=3
+	a[1].lane=1
+	a[1].power=3
+	a[1].life=4
+	f.game.spawn(0,f.game.Catalog.NEUTRAL).lane=2
 	await create_timer(.4).timeout
 	f.confirm()
 	check(f.game.phase==f.game.Phase.RESPONSE and f.action()=="Начать бой")
@@ -60,7 +62,7 @@ func run():
 	check(f.intro.energy(0,f.game.mana[0])==7)
 	while f.busy: await process_frame
 	check(f.game.turn==7 and f.game.defending)
-	check(f.game.group(1,true)[0].power==8 and f.game.history.back().event=="attack")
+	check(f.game.group(1,true)[0].card_id==f.game.Catalog.DIK and f.game.group(1,true)[0].power==8 and f.game.history.back().event=="attack")
 	check(f.hand.size()==f.game.hand.size())
 	f.game.hp[0]=3
 	await f.confirm()

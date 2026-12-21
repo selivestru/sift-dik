@@ -65,6 +65,7 @@ func challenge():
 	var ally=g.spawn(0)
 	var x=g.spawn(1)
 	var y=g.spawn(1)
+	y.life=5
 	for u in [a,b,ally]: check(g.enter_combat(u))
 	check(!g.challenge(ally,x) and !g.challenge(a,x.duplicate()))
 	check(g.challenge(a,x) and !g.challenge(b,x))
@@ -140,18 +141,23 @@ func ui():
 	f.choice.advance(.15)
 	check(f.choice.flight_progress(0)>0.0 and f.choice.flight_progress(2)==0.0)
 	f.update_turn(2)
-	check(!f.choice.visible and g.group(1).back().card_id==5 and g.mana[1]==1)
+	check(!f.choice.visible and g.group(1).back().card_id==6 and g.mana[1]==1)
 	var neutral=g.group(0).back()
+	check(f.parts.attack_strength(neutral,0)>0 and f.parts.attack_strength(neutral,0)<1)
 	check(g.enter_combat(neutral))
+	check(f.parts.attack_strength(neutral,0)==1 and f.parts.attack_strength(neutral,1)==0)
 	await create_timer(.4).timeout
 	var foe=g.group(1)[0]
 	mouse(foe.pos,true)
 	mouse(f.FOE_FIGHT.get_center(),false)
 	check(foe.forced and foe.lane==0)
+	check(f.parts.catch_progress(foe)==0)
 	await create_timer(.4).timeout
 	mouse(foe.pos,true)
 	mouse(f.FOE_BENCH.get_center(),false)
 	check(!foe.forced and foe.lane==-1)
+	await create_timer(.06).timeout
+	check(f.parts.catches.is_empty())
 
 	# Два отдельных контакта только при выжившем защитнике.
 	var impacts=[]
@@ -160,14 +166,24 @@ func ui():
 		f.reset(true)
 		g.mana[1]=0
 		var d=g.spawn(0,7)
+		check(f.parts.attack_strength(d,0)<1)
 		g.group(1)[0].barrier=shield
 		check(g.enter_combat(d))
 		f.confirm()
-		check(g.phase==g.Phase.RESPONSE)
+		check(g.phase==g.Phase.RESPONSE and f.parts.attack_strength(d,0)==1)
 		f.confirm()
 		while f.busy: await process_frame
 		check(impacts==([1,0] if shield else [1]))
 		impacts.clear()
+	f.reset(true)
+	var armor=g.spawn(0,C.CHICK)
+	var foe_dik=g.spawn(1,C.DIK)
+	check(f.hits_armor(foe_dik,armor))
+	armor.barrier=true
+	check(!f.hits_armor(foe_dik,armor))
+	armor.granted.append("Уязвимость")
+	check(f.skill_icons(armor)==["Стойкость","Уязвимость","Щит"])
+	check(f.status_layer(armor)==f.shield)
 
 func _initialize(): call_deferred("run")
 

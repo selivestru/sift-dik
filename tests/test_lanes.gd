@@ -55,7 +55,7 @@ func check_combat(side):
 	check(is_same(pairs[0][0],attackers[3]) and pairs[0][1]==null)
 	check(is_same(pairs[1][0],attackers[1]) and is_same(pairs[1][1],defenders[0]))
 	for pair in pairs: game.hit(pair[0],pair[1])
-	check(game.hp[other]==15 and attackers[2].life==4 and defenders[1].lane==1)
+	check(game.hp[other]==17 and attackers[2].life==3 and defenders[1].lane==1)
 	game.finish_combat()
 	for i in 4: check(is_same(game.group(side)[i],attackers[i]))
 	check(is_same(game.group(other)[1],defenders[2]) and game.priority==other)
@@ -69,5 +69,5 @@ func check_combat(side):
 	attacker.life=0
 	check(game.prepare_combat().is_empty())
 	game.finish_combat()
-	check(game.can_act(other) and !game.attack_available and blocker.life==4)
+	check(game.can_act(other) and !game.attack_available and blocker.life==3)
 	check(game.hp==[20,20] and game.group(side).is_empty())

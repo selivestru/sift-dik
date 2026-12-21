@@ -55,6 +55,11 @@ const INNER_RADIUS=maxi(0,UNIT_RADIUS-UNIT_BORDER)
 const BENCH_HEIGHT=BENCH.size.y-2*(ZONE_PAD+RIM)
 const BATTLE_HEIGHT=FIGHT.size.y-2*(ZONE_PAD+RIM)
 var halos=Node2D.new()
+var mist=Node2D.new()
+var shield=Node2D.new()
+var parts=preload("res://ui/board/skill_effects.gd").new()
+var badges=Node2D.new()
+var armor_hit=false
 var zone_light=ColorRect.new()
 var zone_shader=ShaderMaterial.new()
 var zone_age=0.0
@@ -148,6 +153,17 @@ func _ready():
 	halos.show_behind_parent=true
 	halos.draw.connect(draw_halos)
 	add_child(halos)
+	mist.material=ShaderMaterial.new()
+	mist.material.shader=preload("res://shaders/elusive.gdshader")
+	mist.draw.connect(draw_status_effects.bind(mist))
+	add_child(mist)
+	shield.material=ShaderMaterial.new()
+	shield.material.shader=preload("res://shaders/barrier.gdshader")
+	shield.draw.connect(draw_status_effects.bind(shield))
+	add_child(shield)
+	add_child(parts)
+	badges.draw.connect(draw_badges)
+	add_child(badges)
 	warning.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	warning.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	warning.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -173,6 +189,7 @@ func _ready():
 	reset(true)
 
 func reset(example):
+	parts.catches.clear()
 	if choice.visible: choice.finish(-1)
 	prediction=null
 	active_side=-1
@@ -276,6 +293,8 @@ func opponent_action():
 			schedule_turn()
 			return
 		Opponent.arrange(game)
+		for defender in game.group(0,true):
+			if defender.forced: parts.capture(defender)
 		game.declare_attack(1)
 		tell("Поставьте защитников напротив атакующих")
 		return
@@ -284,7 +303,7 @@ func opponent_action():
 		if game.needs_replacement(1):
 			var most_damage=0
 			for unit in enemies:
-				var damage=game.card_data(unit.card_id).health-unit.life
+				var damage=game.card_data(unit.card_id).health+unit.granted_health+unit.round_health-unit.life
 				if damage>most_damage:
 					most_damage=damage
 					target=unit
@@ -396,6 +415,7 @@ func at(p,side=-1):
 		if side!=-1 and side!=u.side: continue
 		var d=(p-u.pos).abs()
 		if d.x<card_width(u)*.5+2 and d.y<unit_height(u)*.5+3: return u
+		if badge_at(u,u,p)>=0: return u
 	return null
 
 func hand_x(i,open,count=hand.size()):
@@ -411,7 +431,7 @@ func pick_hand(p):
 		var height=area.end.y-189-p.y
 		if dx>=maxf(12,height*.45-18) and dx<=badge.x+18 and height<=-badge.y+18:
 			return hover
-	if p.y<area.end.y-(161 if hover>=0 else 76): return -1
+	if p.y<area.end.y-(161 if hover>=0 else 56): return -1
 	var nearest=-1
 	var dist=130.0 if hover>=0 else 69.0
 	for i in hand.size():
@@ -479,7 +499,7 @@ func _process(delta):
 			if i>=count: continue
 		var a=(i-(count-1)*.5)/maxf(1,count*.5)
 		var shift=signi(i-hover)*53 if opened else 0
-		var dest=Vector2(hand_x(i,opened,count)+shift,area.end.y+18+a*a*10)
+		var dest=Vector2(hand_x(i,opened,count)+shift,area.end.y+38+a*a*10)
 		var angle=a*.068
 		var zoom=.38
 		c.z_index=i+1
@@ -521,6 +541,10 @@ func _process(delta):
 		u.wide=lerpf(u.wide,wide,k)
 	if dirty:
 		queue_redraw()
+		mist.queue_redraw()
+		shield.queue_redraw()
+		parts.queue_redraw()
+		badges.queue_redraw()
 		spells.queue_redraw()
 		halos.queue_redraw()
 		dirty=false
@@ -579,13 +603,14 @@ func place(u):
 		if FOE_BENCH.has_point(pointer) and u.forced:
 			game.challenge(game.unit_at_lane(0,u.lane),null)
 		elif fight_slot>=0 and !u.forced:
-			if !game.challenge(game.unit_at_lane(0,fight_slot),u): reject("Нужен атакующий с выбором противника")
+			if game.challenge(game.unit_at_lane(0,fight_slot),u): parts.capture(u)
+			else: reject("Нужна Уязвимость или Выбор противника")
 		return
 	if BENCH.has_point(pointer) and u.lane>=0:
 		game.return_to_bench(u)
 	elif fight_slot>=0:
 		if !game.enter_combat(u,fight_slot):
-			reject("Здесь уже есть защитник")
+			reject("Этот боец не может занять выбранную позицию")
 
 func action():
 	if busy: return "Ход соперника" if waiting_for_opponent() else "…"
@@ -609,14 +634,20 @@ func status_text():
 	if hover>=0 and hand[hover].spell and !game.group(0) and !game.group(0,true):
 		return "Нет подходящих целей"
 	if game.phase==MatchState.Phase.RESPONSE: return "Ход соперника" if busy else "Можно ответить быстрым или взрывным заклинанием"
-	if drag is Dictionary and drag.side: return "Поставьте врага напротив бойца с выбором противника"
+	if drag is Dictionary and drag.side:
+		if drag.forced: return "Верните врага на скамейку, чтобы снять блок"
+		if game.Abilities.has_skill(drag,"Уязвимость"): return "Поставьте уязвимого врага напротив любого атакующего"
+		return "Поставьте врага напротив бойца с выбором противника"
 	if fight_slot>=0 and drag is Dictionary:
+		if game.defending and !game.valid_block_slot(drag,fight_slot): return "Этот блок недоступен"
 		var occupant=game.unit_at_lane(0,fight_slot)
 		if occupant!=null and !is_same(occupant,drag):
 			return "Поменять местами" if drag.lane>=0 else "Позиция уже занята"
 		if game.defending: return "Блок против атакующего № "+str(fight_slot+1)
 	if replacement!=null: return "Выберите бойца для замены   •   Esc — отмена"
 	if striker!=null: return "Бой"
+	if game.can_attack(0) and game.group(0,true) and game.group(1).any(func(u): return game.Abilities.has_skill(u,"Уязвимость")):
+		return "Перетащите уязвимого врага напротив любого атакующего"
 	if game.group(0,true).any(game.can_challenge): return "Перетащите врага напротив бойца с выбором противника"
 	if timeout>0: return hint
 	if game.defending: return "Атака соперника"
@@ -630,10 +661,14 @@ func recoil():
 	var decay=exp(-impact_age*16.0)
 	return strike_direction*(12.0*sin(impact_age*39.0)*decay)+strike_direction.orthogonal()*(5.0*sin(impact_age*117.0)*decay)
 
+func hits_armor(source,target):
+	return source.power>0 and !target.barrier and game.Abilities.has_skill(target,"Стойкость")
+
 func apply_hit():
 	impact_age=0.0
 	trail=0
 	var target_side=1-striker.side
+	armor_hit=victim!=null and (hits_armor(striker,victim) or (mutual and hits_armor(victim,striker)))
 	amounts=game.Combat.impact(game,striker,victim,mutual)
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
@@ -674,6 +709,12 @@ func draw_impact():
 		var axis=Vector2.from_angle(i*2.39996+strike_direction.angle())
 		var pos=contact+axis*(10+radius*(40+i%5*13))+Vector2.DOWN*24*t*t
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
+	if armor_hit:
+		for i in 14:
+			var dir=Vector2.from_angle(i*2.4)
+			var spark=contact+dir*(12+radius*(48+i%4*17))+Vector2.DOWN*68*t*t
+			draw_line(spark,spark+dir*fade*14,Color("ffad35",fade),2*fade,true)
+			draw_circle(spark,1.6*fade,Color("fff4bb",fade),true,-1,true)
 	var number_color=Color(WHITE,minf(1,fade*3))
 	var offset=-strike_direction*(30+40*t) if victim==null else Vector2(44,(-1 if victim.side else 1)*(26+37*t))
 	for i in amounts.size():
@@ -703,9 +744,7 @@ func confirm():
 			game.confirm_spells(0)
 		else:
 			if !game.declare_attack(0): return
-			var blockers=game.group(1)
-			for i in game.group(0,true).size():
-				if blockers and game.unit_at_lane(1,i)==null: game.enter_combat(blockers.pop_front(),i)
+			Opponent.block(game)
 			enemy_spell_response()
 			game.confirm_blocks(1)
 	await continue_exchange()
@@ -845,7 +884,7 @@ func handle(e):
 				reject("Сначала завершите текущее действие")
 				return
 			drag=c
-		elif focus!=null and focus.side==1 and game.group(0,true).any(game.can_challenge):
+		elif focus!=null and focus.side==1 and game.can_attack(0) and (focus.forced or game.group(0,true).any(func(a): return game.can_force(a,focus))):
 			drag=focus
 		elif focus!=null and focus.side==0:
 			if game.phase==MatchState.Phase.RESPONSE:
@@ -859,7 +898,7 @@ func handle(e):
 				if !game.defending and !game.can_attack(0):
 					reject("Жетон атаки недоступен")
 					return
-				reject("Все атакующие уже заблокированы" if game.defending else "Зона боя заполнена")
+				reject("Нет доступных позиций для блока" if game.defending else "Зона боя заполнена")
 				return
 			drag=focus
 	else:
@@ -965,23 +1004,32 @@ func resources(side):
 	for i in 3: ring(Vector2(1132+i*19,y+dir*27),6,(WHITE if i>=reserve-saved else GOLD) if i<reserve else INK,GOLD,1)
 	txt("ЭНЕРГИЯ",1150,y+dir*50,12,WHITE)
 
-func draw_stat_rail(rect,side,wide,power,life,boosted=false):
-	var direction=-1 if side else 1
-	var edge=rect.end.y if side else rect.position.y
-	var y=edge+direction*13
-	var width=lerpf(rect.size.x*.5,42,wide)
-	var center=rect.get_center().x
-	# One continuous backing, flush with the stat boxes on either side.
-	var inner=rect.grow(RIM-UNIT_BORDER)
-	var rail=Rect2(inner.position.x,y-14,inner.size.x,28)
-	box(rail,Color("987348"),GOLD,INNER_RADIUS,UNIT_BORDER)
-	var stripe=edge+direction*5
-	draw_line(Vector2(rail.position.x+2,stripe),Vector2(rail.end.x-2,stripe),Color("ceab71"),3)
+func stat_height(wide):
+	return 26.0-2*wide
+
+func draw_stat_rail(inner,side,wide,power,life,boosted=false):
+	var height=stat_height(wide)
+	var top=inner.end.y-height if side else inner.position.y
+	var rail=Rect2(inner.position.x,top,inner.size.x,height)
+	var center=rail.get_center()
+	var width=lerpf(inner.size.x*.5,42,wide)
+	if wide>0:
+		draw_colored_polygon(unit_panel_points(rail,1-side),Color("987348"))
+		var stripe=top+(height-6 if side else 6)
+		draw_line(Vector2(rail.position.x,stripe),Vector2(rail.end.x,stripe),Color("ceab71"),3)
 	for i in 2:
-		var x=center+(1 if i else -1)*width*.5
+		var x=center.x+(1 if i else -1)*width*.5
 		var fill=Color("9f263e") if i else Color("bc6013")
-		box(Rect2(x-width*.5,y-14,width,28),fill,GOLD,INNER_RADIUS,UNIT_BORDER)
-		txt(life if i else power,x,y,21,Color("93ffaf") if boosted and !i else WHITE)
+		var stat=Rect2(x-width*.5,top,width,height)
+		var radius=maxf(0,INNER_RADIUS-(inner.size.x*.5-width))
+		if radius>0:
+			draw_colored_polygon(unit_panel_points(stat,1-side,radius,i),fill)
+		else:
+			draw_rect(stat,fill)
+		txt(life if i else power,x,center.y,21,Color("93ffaf") if boosted and !i else WHITE)
+	draw_rect(Rect2(center.x-UNIT_BORDER*.5,top,UNIT_BORDER,height),GOLD)
+	var seam=rail.position.y if side else rail.end.y
+	draw_rect(Rect2(rail.position.x,seam-UNIT_BORDER*.5,rail.size.x,UNIT_BORDER),GOLD)
 
 # One textured quad per active halo. The shader animates even on idle frames.
 func draw_halos():
@@ -991,8 +1039,11 @@ func draw_halos():
 		var kind=1.0 if c.spell else (.66 if c.data.factions.size()==2 else .33)
 		halos.draw_texture_rect(white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,c.aura))
 	halos.draw_set_transform_matrix(Transform2D.IDENTITY)
-	for u in game.units:
-		var strength=maxf(u.aura,.9 if u.barrier and prediction==null and !is_same(u,striker) else 0.0)
+	for i in game.units.size():
+		var u=game.units[i]
+		var result=prediction.units[i] if prediction!=null else u
+		if result.barrier: continue
+		var strength=u.aura
 		if strength<=0: continue
 		var size=Vector2(card_width(u),unit_height(u))+Vector2.ONE*2*RIM
 		var rect=Rect2(u.pos-size*.5,size).grow(16)
@@ -1018,27 +1069,27 @@ func draw_unit_effect(frame,rect,color):
 	unit_effect.bg_color=color
 	draw_style_box(unit_effect,rect)
 
-func draw_unit_portrait(art,source,side,portrait):
-	# Со стороны характеристик стык прямой. Две внешние дуги
-	# имеют общие центры с углами рамки.
-	if INNER_RADIUS==0:
-		draw_texture_rect_region(portrait,art,source)
-		return
+# Скругляем только внешние углы, оставляя прямой стык портрета и характеристик.
+func unit_panel_points(art,side,radius=INNER_RADIUS,column=-1):
 	var points=PackedVector2Array()
-	var uv=PackedVector2Array()
 	var corners=[art.position,Vector2(art.end.x,art.position.y),
 		art.end,Vector2(art.position.x,art.end.y)]
-	var steps=ceili(PI*.5*INNER_RADIUS)
+	var steps=ceili(PI*.5*radius)
 	for i in 4:
 		var corner=corners[i]
 		var touches_rail=i<2 if side==0 else i>=2
-		if touches_rail:
+		if touches_rail or (column==0 and i in [1,2]) or (column==1 and i in [0,3]):
 			points.append(corner)
 			continue
-		var center=corner+(art.get_center()-corner).sign()*INNER_RADIUS
+		var center=corner+(art.get_center()-corner).sign()*radius
 		for j in steps+1:
 			var angle=PI+PI*.5*(i+float(j)/steps)
-			points.append(center+Vector2.from_angle(angle)*INNER_RADIUS)
+			points.append(center+Vector2.from_angle(angle)*radius)
+	return points
+
+func draw_unit_portrait(art,source,side,portrait):
+	var points=unit_panel_points(art,side)
+	var uv=PackedVector2Array()
 	var texture_size=portrait.get_size()
 	for point in points:
 		var pixel=source.position+(point-art.position)/art.size*source.size
@@ -1047,28 +1098,103 @@ func draw_unit_portrait(art,source,side,portrait):
 
 func skill_icons(u):
 	var keys=game.card_data(u.card_id).get("keywords",[]).duplicate()
+	keys.append_array(u.granted)
 	if u.barrier: keys.append("Щит")
 	return keys
 
-func icon_rect(u,p,i,slots):
-	var center=p+Vector2((i-(slots-1)*.5)*25,(-1 if u.side else 1)*(unit_height(u)*.5-12))
-	return Rect2(center-Vector2.ONE*12,Vector2.ONE*24)
+const BADGE_WIDTH=40.0
+const BADGE_HEIGHT=26.0
+const SKILL_STEP=26.0
+# Плотные силуэты при одинаковом размере выглядят крупнее тонких.
+const FIELD_ICON_SIZE={"Щит":17.0,"Выбор противника":17.5,"Стойкость":18.0}
+
+func badge_rect(u,p,slots):
+	var size=Vector2(BADGE_WIDTH+(slots-1)*SKILL_STEP,BADGE_HEIGHT)
+	var edge=unit_height(u)*.5+RIM
+	var center=p+Vector2(0,-edge if u.side else edge)
+	return Rect2(center-size*.5,size)
+
+func icon_rect(u,p,i,slots,key=""):
+	var center=badge_rect(u,p,slots).get_center()+Vector2((i-(slots-1)*.5)*SKILL_STEP,0)
+	var size=Vector2.ONE*FIELD_ICON_SIZE.get(key,19.0)
+	return Rect2(center-size*.5,size)
 
 func skill_slots(u):
-	return floori((card_width(u)-3)/25)
+	return 1+floori((card_width(u)-BADGE_WIDTH)/SKILL_STEP)
+
+func badge_points(rect):
+	var c=rect.get_center()
+	var r=rect.size*.5
+	var x=r.x-10
+	return PackedVector2Array([c+Vector2(-x,-r.y),c+Vector2(x,-r.y),c+Vector2(r.x,0),
+		c+Vector2(x,r.y),c+Vector2(-x,r.y),c-Vector2(r.x,0)])
+
+# Общая плашка всегда выше свечения, цепей и накладок.
+func draw_badges():
+	for i in game.units.size():
+		var u=game.units[i]
+		var result=prediction.units[i] if prediction!=null else u
+		if result.life>0: draw_skill_badge(u,unit_center(u),skill_icons(result))
+
+func draw_skill_badge(u,p,keys):
+	if !keys: return
+	var limit=skill_slots(u)
+	var slots=mini(keys.size(),limit)
+	var rect=badge_rect(u,p,slots)
+	var points=badge_points(rect)
+	badges.draw_colored_polygon(badge_points(Rect2(rect.position+Vector2(0,2),rect.size)),Color("050818ae"))
+	badges.draw_colored_polygon(points,Color("0b101b"))
+	points.append(points[0])
+	badges.draw_polyline(points,Color("cca963"),1.25,true)
+	for i in slots:
+		var icon=icon_rect(u,p,i,slots,keys[i])
+		if i==slots-1 and keys.size()>limit:
+			badges.draw_string(Card.Fonts.display,icon.position+Vector2(0,15),Card.Skills.caption(keys,limit),HORIZONTAL_ALIGNMENT_CENTER,icon.size.x,13,GOLD)
+		else:
+			Card.Skills.draw_icon(badges,keys[i],icon)
+
+func badge_at(u,result,point):
+	var d=(point-u.pos).abs()
+	if d.x>card_width(u)*.5 or d.y>unit_height(u)*.5+BADGE_HEIGHT*.5+RIM: return -1
+	if result.life<=0: return -1
+	var slots=mini(skill_icons(result).size(),skill_slots(u))
+	if !slots: return -1
+	var rect=badge_rect(u,u.pos,slots)
+	if !Geometry2D.is_point_in_polygon(point,badge_points(rect)): return -1
+	return clampi(floori((point.x-u.pos.x)/SKILL_STEP+slots*.5),0,slots-1)
 
 func skill_tip(point):
 	for j in game.units.size():
 		var u=game.units[j]
-		if absf(point.x-u.pos.x)>card_width(u)*.5 or absf(point.y-u.pos.y)>unit_height(u)*.5: continue
 		var result=prediction.units[j] if prediction!=null else u
-		if result.life<=0: continue
-		var keys=skill_icons(result)
-		var limit=skill_slots(u)
-		var slots=mini(keys.size(),limit)
-		for i in slots:
-			if icon_rect(u,u.pos,i,slots).has_point(point): return Card.Skills.slot_keys(keys,limit,i)
+		var i=badge_at(u,result,point)
+		if i>=0: return Card.Skills.slot_keys(skill_icons(result),skill_slots(u),i)
 	return []
+
+func unit_center(u):
+	if is_same(u,striker): return u.pos+strike_offset-recoil()
+	if is_same(u,victim): return u.pos+recoil()-(strike_offset if mutual else Vector2.ZERO)
+	return u.pos
+
+func status_layer(unit):
+	if unit.life<=0: return null
+	if unit.barrier: return shield
+	if game.Abilities.has_skill(unit,"Изворотливость"): return mist
+	return null
+
+# Геометрия обновляется вместе с полем. Движением управляет TIME в шейдерах.
+func draw_status_effects(layer):
+	if game.ending or intro: return
+	for i in game.units.size():
+		var u=game.units[i]
+		var result=prediction.units[i] if prediction!=null else u
+		if status_layer(result)!=layer: continue
+		var size=Vector2(card_width(u),unit_height(u))+Vector2.ONE*2*RIM
+		var center=unit_center(u)
+		var slots=mini(skill_icons(result).size(),skill_slots(u))
+		var width=badge_rect(u,center,slots).size.x
+		var data=Color(size.x/255,size.y/255,width/255,1.0 if u.side else .5)
+		layer.draw_texture_rect(white_pixel,Rect2(center-size*.5,size).grow(12),false,data)
 
 func draw_unit(u):
 	var active=is_same(u,striker)
@@ -1076,9 +1202,7 @@ func draw_unit(u):
 	if u.life<=0 and (!(active or hit) or impact_age>.24):
 		draw_defeated(u)
 		return
-	var p=u.pos
-	if active: p+=strike_offset-recoil()
-	if hit: p+=recoil()-(strike_offset if mutual else Vector2.ZERO)
+	var p=unit_center(u)
 	var w=card_width(u)
 	var h=unit_height(u)
 	var rect=Rect2(p.x-w*.5,p.y-h*.5,w,h)
@@ -1093,7 +1217,7 @@ func draw_unit(u):
 	var rim_color=SKY if aimed else GOLD
 	box(frame,rim_color,rim_color,UNIT_RADIUS,UNIT_BORDER)
 	var art=frame.grow(-UNIT_BORDER)
-	var inset=26.0-2*u.wide
+	var inset=stat_height(u.wide)
 	if !u.side: art.position.y+=inset
 	art.size.y-=inset
 	var data=game.card_data(u.card_id)
@@ -1115,19 +1239,7 @@ func draw_unit(u):
 				draw_line(art.get_center()-d,art.get_center()+d,ROSE,5,true)
 		if result.life!=u.life or result.power!=u.power:
 			box(frame.grow(2),Color.TRANSPARENT,ROSE if result.life<u.life else SKY,6,3)
-	draw_stat_rail(rect,u.side,u.wide,result.power,result.life,result.power>data.attack)
-	if result.barrier:
-		box(frame.grow(3),Color.TRANSPARENT,SKY,7,3)
-	var keys=skill_icons(result)
-	var limit=skill_slots(u)
-	var count=Card.Skills.visible_count(keys.size(),limit)
-	var slots=mini(keys.size(),limit)
-	for i in count:
-		Card.Skills.draw_icon(self,keys[i],icon_rect(u,p,i,slots))
-	if keys.size()>limit:
-		var badge=icon_rect(u,p,count,slots)
-		box(badge,INK,GOLD,6)
-		txt(Card.Skills.caption(keys,limit),badge.get_center().x,badge.get_center().y,12,GOLD,true)
+	draw_stat_rail(frame.grow(-UNIT_BORDER),u.side,u.wide,result.power,result.life,result.power>data.attack)
 	if u.forced: box(frame.grow(2),Color.TRANSPARENT,ROSE,7,2)
 	if (active or hit) and impact_age<.24:
 		draw_unit_effect(frame,rect,Color(ROSE if hit else WHITE,.55*pow(1-impact_age/.24,2)))
@@ -1147,6 +1259,7 @@ func draw_combat_slots():
 	var width=spacing(n)-12
 	if game.phase==MatchState.Phase.BLOCK and !busy:
 		for i in n:
+			if drag is Dictionary and !game.valid_block_slot(drag,i): continue
 			var center=Vector2(lane_x(i),FIGHT.get_center().y)
 			var occupant=game.unit_at_lane(0,i)
 			if occupant==null or is_same(occupant,drag):
@@ -1158,9 +1271,13 @@ func draw_combat_slots():
 	var target=game.unit_at_lane(0,fight_slot)
 	if drag is Dictionary and drag.side:
 		p.y=FOE_FIGHT.get_center().y
-		var valid=game.can_challenge(target) and !drag.forced
+		var valid=game.can_force(target,drag)
 		var extent=Vector2(width,BATTLE_HEIGHT)
 		box(Rect2(p-extent*.5,extent),Color.TRANSPARENT,SKY if valid else ROSE,7,3)
+		return
+	if game.defending and drag is Dictionary and !game.valid_block_slot(drag,fight_slot):
+		var extent=Vector2(width,BATTLE_HEIGHT)
+		box(Rect2(p-extent*.5,extent),Color.TRANSPARENT,ROSE,7,3)
 		return
 	if target==null or is_same(target,drag):
 		placeholder(p,width,BATTLE_HEIGHT)

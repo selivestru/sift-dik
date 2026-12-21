@@ -62,7 +62,7 @@ func run():
 	check(f.bench_slot==2)
 	await create_timer(.35).timeout
 	mouse(Vector2(305,262),1,false)
-	check(f.hand.size()==5 and f.game.mana[0]==3)
+	check(f.hand.size()==5 and f.game.mana[0]==2)
 	check(f.game.group(0).size()==3)
 	while f.busy: await process_frame
 	await create_timer(.35).timeout
@@ -160,14 +160,14 @@ func run():
 	mouse(old.pos,1)
 	mouse(old.pos,1,false)
 	check(f.hand.size()==5 and f.hand[0]==kept and f.game.hand[0]==1)
-	check(f.game.mana[0]==3 and f.busy and f.game.priority==1)
+	check(f.game.mana[0]==2 and f.busy and f.game.priority==1)
 	check(!is_same(f.game.group(0)[3],old) and is_same(f.game.group(0)[4],neighbor))
 	check(f.game.group(0).size()==6 and f.game.history.back().event=="replace")
 	while f.busy: await process_frame
 	f.reset(true)
 	f.game.round_owner=1
 	f.game.priority=1
-	f.game.spawn(1)
+	f.game.spawn(1,f.game.Catalog.NEUTRAL)
 	for enemy in f.game.group(1): f.game.enter_combat(enemy)
 	check(f.game.declare_attack(1))
 	await create_timer(.4).timeout
@@ -187,7 +187,21 @@ func run():
 	await create_timer(.3).timeout
 	await f.confirm()
 	while f.busy: await process_frame
-	check(f.game.hp[0]==13 and f.game.group(0).is_empty())
+	check(f.game.hp[0]==15 and f.game.group(0).size()==1)
 	check(f.game.turn==6 and f.game.can_act(0))
+	# Уязвимого врага можно перетащить к обычному атакующему и освободить.
+	f.reset(true)
+	f.game.mana[1]=0
+	check(f.game.play(0) and f.game.pass_turn(1))
+	var target=f.game.group(1)[0]
+	var derek=f.game.group(0)[1]
+	check(f.game.enter_combat(derek))
+	await create_timer(.4).timeout
+	check(f.skill_icons(target)==["Изворотливость","Уязвимость"])
+	drop(target.pos,f.FOE_FIGHT.get_center())
+	check(target.forced and target.lane==0)
+	await create_timer(.4).timeout
+	drop(target.pos,f.FOE_BENCH.get_center())
+	check(!target.forced and target.lane==-1)
 	if !failed: print("PASS drag")
 	quit(int(failed))

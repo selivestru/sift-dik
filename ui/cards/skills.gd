@@ -1,12 +1,16 @@
 extends RefCounted
 
 const ICONS={
+	"Изворотливость":preload("res://art/skills/elusive.webp"),
+	"Уязвимость":preload("res://art/skills/vulnerable.webp"),
 	"Стойкость":preload("res://art/skills/tough.webp"),
 	"Быстрая атака":preload("res://art/skills/quick.webp"),
 	"Выбор противника":preload("res://art/skills/challenge.webp"),
 	"Щит":preload("res://art/skills/barrier.webp")
 }
 const TIPS={
+	"Изворотливость":"Можно заблокировать только бойцом с навыком \"Изворотливость\".",
+	"Уязвимость":"Атакующий враг может выбрать этого бойца, и тому придется блокировать.",
 	"Стойкость":"Получает на 1 ед. урона меньше из всех источников.",
 	"Быстрая атака":"Атакуя, наносит удар прежде блокирующего бойца.",
 	"Выбор противника":"Может выбирать, какой вражеский боец блокирует.",

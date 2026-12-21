@@ -10,10 +10,13 @@ const TREMOLO = 4
 const CHICK = 5
 const NEUTRAL = 6
 const DIK = 7
+const DEREK = 8
+const MAYA = 9
+const TOGETHER = 10
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
-const RELATED_GROUPS = [[SNOW, FAST_SNOW, SLOW_SNOW], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK]]
+const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [SNOW, FAST_SNOW, SLOW_SNOW], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -25,9 +28,12 @@ static func related_ids(id,groups=RELATED_GROUPS):
 
 # Ключ — постоянный ID. Варианты снежка 2 и 3 создаются только в lookup.
 static var _cards = {
-	LILY: {"name":"Лили","portrait_x":0.39,"art":"lily","energy":3,"factions":["hots","purple_rose"],"rarity":"Эпическая",
-	"quote":"Я просила поставить одну песню. Кто знал, что все останутся до утра?",
-	"attack":5,"health":4,"keywords":[],"description":""},
+	LILY: {"name":"Лили","portrait_x":0.55,"art":"lily","energy":4,"factions":["purple_rose","hots"],"rarity":"Легендарная",
+	"quote":"Можешь думать обо мне что угодно, я всё равно буду делать всё по-своему",
+	"attack":2,"health":3,"keywords":["Изворотливость"],
+	"description":"Розыгрыш: даруйте сильнейшему\nврагу Уязвимость.\nАтака: дайте мне +1|+0\nв этом раунде.",
+	"triggers":{"play":[{"target":"strongest_enemy","effect":"grant","skill":"Уязвимость"}],
+		"attack":[{"target":"self","effect":"round_power","amount":1}]}},
 	SNOW: {"name":"Кинуть снежком","art":"snow","energy":2,"factions":["diks"],"rarity":"Редкая",
 	"quote":"Ты же сам сказал, что я не попаду.",
 	"speed":"Взрывное","targets":1,"power_bonus":3,"description":"Дайте союзнику +3 к атаке\nдо конца раунда."},
@@ -36,7 +42,22 @@ static var _cards = {
 		"base":TREMOLO,"triggers":{"attack":[{"target":"right","effect":"barrier"}]}}),
 	NEUTRAL: tremolo("Тремоло Neutral",3,3,["Выбор противника"],"",{"base":TREMOLO}),
 	DIK: tremolo("Тремоло DIK",4,2,["Быстрая атака"],"Атака: дайте мне +1|+0\nв этом раунде.",{
-		"base":TREMOLO,"triggers":{"attack":[{"target":"self","effect":"round_power","amount":1}]}})
+		"base":TREMOLO,"triggers":{"attack":[{"target":"self","effect":"round_power","amount":1}]}}),
+	DEREK: {"name":"Дерек","portrait_x":0.45,"art":"derek","energy":3,"factions":["diks"],"rarity":"Эпическая",
+	"quote":"Куда бы Майя ни пошла, я последую за ней",
+	"attack":1,"health":3,"keywords":[],
+	"description":"Поддержка: дайте союзнику\n+1|+1 до конца раунда. Майе\nвместо этого дайте Щит.\nКогда погибает союзная Майя,\nдаруйте мне +2|+1 и Стойкость.",
+	"triggers":{"attack":[{"target":"right","effect":"round_stats","power_bonus":1,"health_bonus":1,"barrier_instead":MAYA}],
+		"ally_death":[{"target":"self","fallen":MAYA,"effect":"grant","power":2,"health":1,"skill":"Стойкость"}]}},
+	MAYA: {"name":"Майя","portrait_x":0.39,"art":"maya","energy":3,"factions":["hots"],"rarity":"Редкая",
+	"quote":"Мне всё ещё страшно думать о будущем, но теперь я хотя бы чувствую, что оно принадлежит мне",
+	"attack":2,"health":2,"keywords":[],
+	"description":"Розыгрыш: вытяните Дерека\nиз колоды и восстановите\n2 ед. вашей Репутации.",
+	"triggers":{"play":[{"target":"self","effect":"draw_card","card":DEREK},{"target":"self","effect":"heal","amount":2}]}},
+	TOGETHER: {"name":"Вместе и навсегда","art":"always_and_ever","energy":4,"factions":["diks"],"rarity":"Эпическая",
+	"quote":"Я здесь, в колледже, на самом деле ради Майи. Куда бы она ни пошла, я пойду за ней.",
+	"speed":"Медленное","targets":2,"power_bonus":2,"health_bonus":2,"barrier":true,
+	"description":"Дайте двум союзникам +2|+2\nи Щит до конца раунда."}
 }
 
 static func tremolo(title,power,life,skills,description,extra):

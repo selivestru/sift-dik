@@ -3,9 +3,10 @@ extends RefCounted
 const Catalog=preload("res://cards/catalog.gd")
 const Abilities=preload("res://core/match/abilities.gd")
 
-static func prey(game,power,life):
+static func prey(game,power,life,attacker=null):
 	var best=null
 	for foe in game.group(0):
+		if attacker!=null and !game.can_force(attacker,foe): continue
 		var damage=power-int(Abilities.has_skill(foe,"Стойкость"))
 		if foe.barrier or foe.life>damage or foe.power>=life: continue
 		if best==null or foe.power>best.power: best=foe
@@ -29,6 +30,14 @@ static func arrange(game):
 		for i in supports.size(): row.insert(mini(i*2,row.size()),supports[i])
 	for unit in row:
 		game.enter_combat(unit)
-		if game.can_challenge(unit):
-			var target=prey(game,unit.power,unit.life)
-			if target!=null: game.challenge(unit,target)
+		var target=prey(game,unit.power,unit.life,unit)
+		if target!=null: game.challenge(unit,target)
+
+static func block(game):
+	# Сначала оставляем подходящих защитников для изворотливых атакующих.
+	for elusive in [true,false]:
+		for lane in game.group(0,true).size():
+			var attacker=game.unit_at_lane(0,lane)
+			if game.unit_at_lane(1,lane)!=null or Abilities.has_skill(attacker,"Изворотливость")!=elusive: continue
+			for defender in game.group(1):
+				if game.enter_combat(defender,lane): break

@@ -64,13 +64,26 @@ func reset(example,first_side=-1):
 	reserve=[2,1] if demo else [0,0]
 	for side in 2:
 		decks[side]=[]
-		for i in 40: decks[side].append(Catalog.TREMOLO if i in [4,16,28] else [0,1,0,2,0,3][i%6])
+		var lily_slots=[0,2,6] if demo else [0,12,24]
+		var pattern=[Catalog.DEREK,Catalog.SNOW,Catalog.DEREK,Catalog.FAST_SNOW,Catalog.DEREK,Catalog.SLOW_SNOW]
+		for i in 40:
+			var kind=pattern[i%pattern.size()]
+			if i in lily_slots: kind=Catalog.LILY
+			elif i in [4,16,28]: kind=Catalog.TREMOLO
+			elif side==0 and i in [14,26]: kind=Catalog.MAYA
+			decks[side].append(kind)
+		if side==0:
+			# В демо Майя приходит первым добором, в партии заменяем три медленных снежка.
+			var slots=[7,9,11] if demo else [11,17,23]
+			decks[side][slots[0]]=Catalog.MAYA
+			decks[side][slots[1]]=Catalog.TOGETHER
+			decks[side][slots[2]]=Catalog.DEREK
 		assert(Catalog.deck_matches_factions(decks[side],deck_factions[side]))
 		for i in (6 if demo else 4): deal(side)
 		if demo:
-			for i in 2:
-				decks[side].erase(Catalog.LILY)
-				spawn(side,Catalog.LILY)
+			for kind in [Catalog.LILY,Catalog.DEREK]:
+				decks[side].erase(kind)
+				spawn(side,kind)
 
 	if !demo: draw_round()
 
@@ -78,6 +91,7 @@ func spawn(side,card_id=Catalog.LILY,slot=-1):
 	var data=card_data(card_id)
 	if data.has("speed"): return null
 	var u={"side":side,"card_id":card_id,"lane":-1,"power":data.attack,
+		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"barrier":false,"forced":false,"life":data.health}
 	if slot<0: units.append(u)
 	else: units[slot]=u
@@ -105,6 +119,16 @@ func deal(side):
 		finish("Победа" if side else "Поражение")
 		return
 	add_to_hand(side,decks[side].pop_front(),"draw")
+
+func draw_card(side,kind):
+	var i=decks[side].find(kind)
+	if i<0: return
+	decks[side].remove_at(i)
+	add_to_hand(side,kind,"draw")
+
+func heal_reputation(side,amount):
+	hp[side]=mini(20,hp[side]+amount)
+	if hp[side]>0: excess_damage[side]=0
 
 func add_to_hand(side,kind,event):
 	kind=Catalog.base_id(kind)
@@ -170,10 +194,22 @@ func can_arrange(u):
 	if !units.any(func(unit): return is_same(unit,u)): return false
 	return can_attack(u.side) or (phase==Phase.BLOCK and u.side!=round_owner)
 
+func can_block(u,lane):
+	var attacker_unit=unit_at_lane(round_owner,lane)
+	if attacker_unit==null: return false
+	return !Abilities.has_skill(attacker_unit,"Изворотливость") or Abilities.has_skill(u,"Изворотливость")
+
+func valid_block_slot(u,lane):
+	if !can_block(u,lane): return false
+	var other=unit_at_lane(u.side,lane)
+	if other==null or is_same(other,u): return true
+	return u.lane>=0 and !other.forced and can_block(other,u.lane)
+
 func can_enter(u):
 	if u.lane>=0 or !can_arrange(u): return false
-	var limit=group(round_owner,true).size() if phase==Phase.BLOCK else MAX_UNITS
-	return group(u.side,true).size()<limit
+	if phase==Phase.BLOCK:
+		return group(round_owner,true).any(func(a): return valid_block_slot(u,a.lane))
+	return group(u.side,true).size()<MAX_UNITS
 
 func unit_at_lane(side,lane):
 	for unit in units:
@@ -262,13 +298,14 @@ func play(index,target=null,side=0,choice=-1):
 		elif target!=null:
 			return false
 		var unit=spawn(side,choice if options else kind,slot)
+		# Разыгранный боец освобождает место в руке до добора.
+		mana[side]-=cost
+		remove_card(index,side)
 		Abilities.trigger(self,"play",unit,data)
 		passed=false
 		priority=1-side
 		record("replace" if slot>=0 else "summon",side)
-	mana[side]-=cost
-	remove_card(index,side)
-	return true
+		return true
 
 func cancel_spell(i):
 	if ending or i<0 or i>=pending.size(): return false
@@ -332,12 +369,10 @@ func apply_spell(entry):
 	var live=entry.targets.filter(func(u): return valid_target(u,entry.side))
 	if data.targets>0 and !live: return
 	if data.get("require_all",false) and live.size()!=data.targets: return
-	for u in live: u.power+=data.get("power_bonus",0)
+	for u in live: Abilities.round_stats(u,data)
 	if data.has("damage"):
 		damage_reputation(1-entry.side,data.damage)
-	if data.has("heal"):
-		hp[entry.side]=mini(20,hp[entry.side]+data.heal)
-		if hp[entry.side]>0: excess_damage[entry.side]=0
+	if data.has("heal"): heal_reputation(entry.side,data.heal)
 	for i in data.get("draw",0):
 		deal(entry.side)
 		if ending: return
@@ -404,10 +439,15 @@ func forecast():
 func can_challenge(u):
 	return u!=null and u.lane>=0 and can_attack(u.side) and can_arrange(u) and Abilities.has_skill(u,"Выбор противника")
 
+func can_force(u,enemy):
+	if u==null or u.lane<0 or !can_attack(u.side) or !can_arrange(u): return false
+	if enemy==null: return unit_at_lane(1-u.side,u.lane)!=null
+	if enemy.side==u.side or enemy.life<=0 or enemy.lane>=0: return false
+	if !units.any(func(v): return is_same(v,enemy)): return false
+	return can_challenge(u) or Abilities.has_skill(enemy,"Уязвимость")
+
 func challenge(u,enemy):
-	if !can_challenge(u): return false
-	if enemy!=null and (enemy.side==u.side or enemy.life<=0 or enemy.lane>=0 or !units.any(func(v): return is_same(v,enemy))):
-		return false
+	if !can_force(u,enemy): return false
 	var old=unit_at_lane(1-u.side,u.lane)
 	if old!=null:
 		old.lane=-1
@@ -420,7 +460,7 @@ func challenge(u,enemy):
 func return_to_bench(u):
 	if u.lane<0 or !can_arrange(u): return false
 	var previous=u.lane
-	if can_challenge(u): challenge(u,null)
+	if phase==Phase.ACTION: challenge(u,null)
 	u.lane=-1
 	# Только атакующие смыкают ряд. Блок остаётся напротив своей цели.
 	if phase==Phase.ACTION:
@@ -435,7 +475,7 @@ func enter_combat(u,lane=-1):
 		if !can_enter(u): return false
 		if phase==Phase.ACTION: lane=row.size()
 	if lane<0 or lane>=MAX_UNITS: return false
-	if phase==Phase.BLOCK and unit_at_lane(round_owner,lane)==null: return false
+	if phase==Phase.BLOCK and !valid_block_slot(u,lane): return false
 	var other=unit_at_lane(u.side,lane)
 	if other!=null:
 		if u.lane<0 or other.forced: return false
@@ -501,7 +541,9 @@ func check_result():
 func _next_round():
 	for u in units:
 		u.barrier=false
-		u.power=card_data(u.card_id).attack
+		u.power=card_data(u.card_id).attack+u.granted_power
+		if u.life>0: u.life=maxi(1,u.life-u.round_health)
+		u.round_health=0
 	for side in 2:
 		reserve[side]=mini(3,reserve[side]+mana[side])
 	turn+=1

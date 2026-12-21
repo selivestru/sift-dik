@@ -79,13 +79,13 @@ for spell in [False,True]:
     relief(radius<energy_radius)
     put(radius<blue_radius,'o',.31-.003*(Y+207)-.11*(radius/blue_radius)**4)
     save('spell' if spell else 'fighter')
-for extra in [0,48]:
+for extra in [0,56]:
     base=Image.new('RGBA',size)
     # Offset all six edges by the same perpendicular distance.
-    slope=16/31
+    slope=27/35
     def shield(inset):
-        w=31-inset
-        h=34-inset*np.hypot(1,slope)
+        w=35-inset
+        h=49-inset*np.hypot(1,slope)
         return (abs(X)<=w)&(abs(Y-extra/2)+slope*abs(X)<=h+extra/2)
     relief(shield(0))
     put(shield(6),'t',.28+grain*.2)

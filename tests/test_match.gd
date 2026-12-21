@@ -20,13 +20,13 @@ func _initialize():
 	game.reset(true)
 	var ally = game.group(0)[0]
 	check(!game.play(1, game.group(1)[0]))
-	check(game.play(1, ally) and ally.power == 8)
+	check(game.play(1, ally) and ally.power == 5)
 	check(game.reserve[0] == 0 and game.mana[0] == 6)
-	check(game.play(2, ally) and game.pending.size() == 1 and ally.power == 8)
+	check(game.play(2, ally) and game.pending.size() == 1 and ally.power == 5)
 	check(game.confirm_spells(0) and game.skip_response(1) and game.resolve_next())
-	check(ally.power == 11 and game.mana[0] == 4)
+	check(ally.power == 8 and game.mana[0] == 4)
 	check(game.priority==1 and game.pass_turn(1) and game.pass_turn(0))
-	check(ally.power == 5 and game.turn == 7)
+	check(ally.power == 2 and game.turn == 7)
 	check(game.mana[0] == 7 and game.reserve[0] == 3)
 	for i in 8: game.deal(0)
 	check(game.hand.size() == 10)
@@ -50,13 +50,13 @@ func _initialize():
 	game.reset(true)
 	check(game.pass_turn(0) and !game.play(0))
 	check(game.play(0,null,1) and !game.passed and game.can_attack(0))
-	check(game.mana[1]==1 and game.enemy_hand.size()==5)
+	check(game.mana[1]==0 and game.enemy_hand.size()==5)
 	check(game.play(0) and game.pass_turn(1))
 	ally=game.group(0)[0]
 	check(!game.play(0,null) and game.passed)
 	check(game.play(0,ally) and !game.passed and game.priority==0)
 	check(game.pass_turn(0) and game.turn==6 and game.priority==1)
-	check(game.pass_turn(1) and game.turn==7 and ally.power==5)
+	check(game.pass_turn(1) and game.turn==7 and ally.power==2)
 
 	game.reset(true)
 	ally=game.group(0)[0]
@@ -91,7 +91,7 @@ func _initialize():
 		game.reserve[side]=1
 		check(!game.should_auto_pass(side))
 		game.reserve[side]=0
-		game.mana[side]=3
+		game.mana[side]=4
 		for i in 5: game.spawn(side)
 		var cards=game.enemy_hand if side else game.hand
 		cards.assign([0])
@@ -99,7 +99,7 @@ func _initialize():
 		check(!game.play(0,null,side))
 		check(!game.play(0,game.spawn(1-side),side))
 		check(!game.play(0,unit.duplicate(),side))
-		check(game.mana[side]==3 and cards.size()==1)
+		check(game.mana[side]==4 and cards.size()==1)
 		var before=game.history.size()
 		var next=game.group(side)[1]
 		check(game.play(0,unit,side))
