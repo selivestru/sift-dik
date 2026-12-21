@@ -18,7 +18,7 @@ func _initialize():
 	call_deferred("run")
 
 func snapshot(g):
-	return [g.units,g.hand,g.enemy_hand,g.decks,g.mana,g.reserve,g.history,g.hp,
+	return [g.units,g.hand,g.enemy_hand,g.decks,g.mana,g.reserve,g.history,g.hp,g.excess_damage,
 		g.priority,g.phase,g.attack_available,g.stack,g.pending,g.passed].duplicate(true)
 
 func run():
@@ -37,15 +37,22 @@ func run():
 	check(snapshot(g)==before and is_same(g.pending[0].targets[0],a[1]))
 	check(g.enter_combat(a[0]) and g.enter_combat(a[1]))
 	check(g.forecast().hp[1]==7 and field.token_position().y>400)
+	g.hp[1]=3
+	before=snapshot(g)
+	check(g.forecast().displayed_hp[1]==-10 and snapshot(g)==before)
+	g.hp[1]=20
 	check(g.declare_attack(0) and !g.attack_available)
 	var foe=g.group(1)[0]
 	check(g.enter_combat(foe,0) and g.play(3,foe,1) and g.confirm_blocks(1))
 	g.hp[1]=8
+	check(g.forecast().displayed_hp[1]==0)
+	g.hp[1]=6
 	before=snapshot(g)
 	key(KEY_TAB)
 	field.update_indicators(0)
 	result=field.prediction
 	check(result.ending=="Победа" and result.hp[1]==0)
+	check(result.displayed_hp[1]==-2)
 	check(result.units[0].life==0 and result.units[2].life==0 and result.units[2].power==8)
 	check(snapshot(g)==before)
 	key(KEY_TAB,false)
@@ -62,6 +69,7 @@ func run():
 	check(snapshot(g)==before)
 	while field.busy: await process_frame
 	check(g.ending==result.ending and g.hp==result.hp and field.action()=="Новая партия")
+	check(g.displayed_hp(1)==result.displayed_hp[1])
 	key(KEY_SPACE)
 	check(field.intro!=null and g.turn==1)
 	before=snapshot(g)

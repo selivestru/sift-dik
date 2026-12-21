@@ -871,9 +871,10 @@ func resources(side):
 	if active_side==side: draw_light(p,50,color)
 	ring(p,49,Color("122235"),color if active_side==side else EDGE,2)
 	ring(p,43,INK,EDGE,1)
-	var health=prediction.hp[side] if prediction!=null else game.hp[side]
-	txt(health,p.x,p.y,36,color if health else ROSE)
-	var change=health-game.hp[side]
+	var current=game.displayed_hp(side)
+	var health=prediction.displayed_hp[side] if prediction!=null else current
+	txt(health,p.x,p.y,30 if health<=-100 else 36,color if health>0 else ROSE)
+	var change=health-current
 	if change:
 		var tint=SKY if change>0 else ROSE
 		box(Rect2(166,y-16,49,32),INK,tint,10)

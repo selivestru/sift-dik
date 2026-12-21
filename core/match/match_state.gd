@@ -19,6 +19,8 @@ const MAX_STACK=10
 var pending=[]
 var initiator=-1
 var hp=[18,20]
+# Избыточный урон нужен только счётчику и прогнозу. Лечение начинается с нуля.
+var excess_damage=[0,0]
 var mana=[6,4]
 var reserve=[2,1]
 var turn=6
@@ -56,6 +58,7 @@ func reset(example,first_side=-1):
 	passed=false
 	record("round",round_owner)
 	hp=[18 if demo else 20,20]
+	excess_damage.fill(0)
 	mana=[6,4] if demo else [1,1]
 	reserve=[2,1] if demo else [0,0]
 	for side in 2:
@@ -299,6 +302,14 @@ func skip_response(side):
 	phase=Phase.RESOLVING if stack else Phase.LOCKED
 	return true
 
+func displayed_hp(side):
+	return hp[side]-excess_damage[side]
+
+func damage_reputation(side,amount):
+	var remaining=hp[side]-amount
+	excess_damage[side]+=maxi(0,-remaining)
+	hp[side]=maxi(0,remaining)
+
 func apply_spell(entry):
 	var data=card_data(entry.kind)
 	var live=entry.targets.filter(func(u): return valid_target(u,entry.side))
@@ -306,10 +317,10 @@ func apply_spell(entry):
 	if data.get("require_all",false) and live.size()!=data.targets: return
 	for u in live: u.power+=data.get("power_bonus",0)
 	if data.has("damage"):
-		var other=1-entry.side
-		hp[other]=maxi(0,hp[other]-data.damage)
+		damage_reputation(1-entry.side,data.damage)
 	if data.has("heal"):
 		hp[entry.side]=mini(20,hp[entry.side]+data.heal)
+		if hp[entry.side]>0: excess_damage[entry.side]=0
 	for i in data.get("draw",0):
 		deal(entry.side)
 		if ending: return
@@ -334,6 +345,7 @@ func resolve_next():
 func forecast():
 	var sim=get_script().new()
 	sim.hp=hp.duplicate()
+	sim.excess_damage=excess_damage.duplicate()
 	sim.units=units.duplicate(true)
 	sim.hand=hand.duplicate()
 	sim.enemy_hand=enemy_hand.duplicate()
@@ -364,7 +376,8 @@ func forecast():
 			sim.hit(pair[0],pair[1])
 		sim.check_result()
 	# Оставляем погибших на местах для показа результата.
-	return {"hp":sim.hp,"units":sim.units,"ending":sim.ending}
+	return {"hp":sim.hp,"displayed_hp":[sim.displayed_hp(0),sim.displayed_hp(1)],
+		"units":sim.units,"ending":sim.ending}
 
 func return_to_bench(u):
 	if u.lane<0 or !can_arrange(u): return false
@@ -421,7 +434,7 @@ func prepare_combat():
 	return Combat.prepare(self)
 
 func hit(striker,victim):
-	Combat.hit(hp,striker,victim)
+	Combat.hit(self,striker,victim)
 
 func finish_combat():
 	if ending or phase!=Phase.STRIKES: return

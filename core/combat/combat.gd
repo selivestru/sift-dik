@@ -12,10 +12,9 @@ static func prepare(game):
 		pairs.append([u,blocker])
 	return pairs
 
-static func hit(hp,striker,victim):
-	var target_side=1-striker.side
+static func hit(game,striker,victim):
 	if victim==null:
-		hp[target_side]=maxi(0,hp[target_side]-striker.power)
+		game.damage_reputation(1-striker.side,striker.power)
 	else:
 		striker.life=maxi(0,striker.life-victim.power)
 		victim.life=maxi(0,victim.life-striker.power)

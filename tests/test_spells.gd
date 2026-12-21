@@ -95,6 +95,7 @@ func _initialize():
 	g.enemy_hand=[11]
 	check(g.play(0) and g.confirm_spells(0))
 	check(g.play(0,null,1) and g.ending=="Поражение")
+	check(g.displayed_hp(0)==-2)
 	check(!g.skip_response(1) and !g.resolve_next())
 	reset()
 	g.hand=[12]
@@ -103,7 +104,9 @@ func _initialize():
 	check(g.play(0,null,1) and g.confirm_spells(1) and g.skip_response(0))
 	check(g.forecast().hp[0]==5 and g.hp[0]==18)
 	check(g.resolve_next() and !g.ending and g.hp[0]==0)
+	check(g.displayed_hp(0)==-2 and g.forecast().displayed_hp[0]==5)
 	check(g.resolve_next() and !g.ending and g.hp[0]==5)
+	check(g.displayed_hp(0)==5)
 	reset()
 	g.hand=[2,10]
 	check(g.play(0,ally) and g.play(1) and g.confirm_spells(0) and g.skip_response(1))

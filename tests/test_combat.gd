@@ -65,7 +65,9 @@ func run():
 	f.game.hp[0]=3
 	await f.confirm()
 	check(hits.back()==[0,0,true] and f.game.hp[0]==0 and f.game.ending=="Поражение")
+	check(f.game.displayed_hp(0)==-5)
 	f.reset(false)
+	check(f.game.displayed_hp(0)==20)
 	check(f.busy and !f.hand.back().visible)
 	var click=InputEventMouseButton.new()
 	click.pressed=true
