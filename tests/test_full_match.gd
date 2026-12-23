@@ -44,8 +44,8 @@ func check_start():
 
 func check_demo():
 	check(game.demo and game.turn==6 and game.hp==[18,20] and !game.ending)
-	check(game.hand==[0,1,0,2,4,3] and game.enemy_hand==game.hand)
-	check(game.decks[0].size()==32 and game.decks[1].size()==32)
+	check(game.enemy_hand==[0,1,0,2,4,3] and game.hand==game.enemy_hand+[game.Catalog.JOSY,game.Catalog.MAYA])
+	check(game.decks[0].size()==30 and game.decks[1].size()==32)
 	check(game.mana==[6,4] and game.reserve==[2,1])
 	check(game.group(0).size()==2 and game.group(1).size()==2)
 	check(game.can_attack(0) and !game.passed and !game.pending and !game.stack)
@@ -106,14 +106,12 @@ func decide(goal):
 		field.commit_card(field.hand[choice],null)
 		field.choice.finish(game.Catalog.NEUTRAL if goal=="Ничья" else game.Catalog.CHICK)
 		return
-	var index=game.hand.find(0)
-	if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(0)):
-		field.commit_card(field.hand[index],null)
-		return
-	index=game.hand.find(game.Catalog.DEREK)
-	if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(game.Catalog.DEREK)):
-		field.commit_card(field.hand[index],null)
-		return
+	var index=-1
+	for kind in [game.Catalog.LILY,game.Catalog.JOSY,game.Catalog.DEREK]:
+		index=game.hand.find(kind)
+		if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(kind)):
+			field.commit_card(field.hand[index],null)
+			return
 	if goal=="Победа" and !game.needs_replacement(0):
 		index=game.hand.find(game.Catalog.MAYA)
 		if index>=0 and game.can_play(game.card_data(game.Catalog.MAYA)):

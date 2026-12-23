@@ -174,15 +174,16 @@ func faction_at(local_point):
 
 const ICON=26
 const GAP=8
-const PAD=5
+const PAD_X=9
+const PAD_Y=5
 const MAX_SKILLS=6
 const TEXT_BOTTOM=165
 const BLOCK_GAP=5
-const SKILL_HEIGHT=ICON+2*PAD
+const SKILL_HEIGHT=ICON+2*PAD_Y
 
 func skill_slot(i):
-	var origin=skill_rect.position+Vector2(PAD+i*(ICON+GAP),PAD)
-	var width=skill_rect.end.x-PAD-origin.x if i==MAX_SKILLS-1 else ICON
+	var origin=skill_rect.position+Vector2(PAD_X+i*(ICON+GAP),PAD_Y)
+	var width=skill_rect.end.x-PAD_X-origin.x if i==MAX_SKILLS-1 else ICON
 	return Rect2(origin,Vector2(width,ICON))
 
 func draw_skills(keys,bottom):
@@ -191,7 +192,7 @@ func draw_skills(keys,bottom):
 	var n=17
 	var label_width=ceilf(bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x)
 	var icons_width=count*ICON+(count-1)*GAP
-	var width=icons_width+PAD*2
+	var width=icons_width+PAD_X*2
 	if caption:
 		label_width=minf(label_width,278-width-GAP)
 		width+=label_width+GAP
@@ -201,7 +202,7 @@ func draw_skills(keys,bottom):
 	for i in count:
 		Skills.draw_icon(self,keys[i],skill_slot(i))
 	if caption:
-		var x=skill_rect.end.x-PAD-label_width
+		var x=skill_rect.end.x-PAD_X-label_width
 		text(caption,x+label_width*.5,center+6,n,GOLD,bold,label_width)
 
 func draw_copy(lines,line_height):
@@ -230,7 +231,7 @@ static var glossary_pattern=make_glossary_pattern()
 
 static func make_glossary_pattern():
 	var pattern=RegEx.new()
-	pattern.compile("(?i)(?<![\\p{L}])("+"|".join(Skills.TIPS.keys())+")(?![\\p{L}])")
+	pattern.compile("(?<![\\p{L}])("+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
 	return pattern
 
 func description_parts(line,y):
@@ -239,7 +240,7 @@ func description_parts(line,y):
 	while n>11 and font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>283: n-=1
 	var width=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
 	var parts=[]
-	for found in glossary_pattern.search_all(line):
+	for found in glossary_pattern.search_all(line.to_lower()):
 		var key=""
 		for candidate in Skills.TIPS:
 			if candidate.to_lower()==found.get_string().to_lower(): key=candidate

@@ -34,24 +34,38 @@ vec4 bolt(vec2 uv, float power, float seed) {
 	return vec4(color,fade * power * min(1.0,(pulse + flash*.39)*(glow*.64+core+fork*.8)));
 }
 
-// Накладка с фаской, стальным бликом и круглой заклёпкой.
-vec4 plate(vec2 uv, float seed) {
-	vec2 p = uv * 32.0 - 12.0;
-	float lo = min(p.x,p.y);
-	float hi = max(p.x,p.y);
-	float d = max(max(-lo,hi-22.0),max(4.0-p.x-p.y, min(lo-6.5,p.x+p.y-16.0)));
-	d = max(d,hi+lo*.8-22.0);
-	float bevel = 1.0-smoothstep(0.35,1.9,abs(d+1.9));
-	float band = 0.5+0.5*cos((p.x+p.y)*.46);
-	float sweep = fract(TIME*.31+seed)*70.0-14.0;
-	float sheen = exp(-0.055*pow(abs(p.x+p.y-sweep),2.0));
-	vec3 steel = mix(vec3(.19,.26,.36),vec3(.76,.84,.94),.23+band*.65);
-	steel += vec3(.5)*bevel + vec3(.62)*sheen;
-	float r = length(p-vec2(5.7));
-	steel = mix(steel,vec3(.045,.065,.11),1.0-smoothstep(3.15,3.9,r));
-	steel = mix(steel,mix(vec3(.24,.32,.43),vec3(1.0),clamp((14.2-p.x-p.y)*.2,0.0,1.0)),1.0-smoothstep(2.0,2.9,r));
-	steel = mix(steel,vec3(.055,.08,.145),smoothstep(-1.1,-.22,d));
-	return vec4(steel,1.0-smoothstep(-.6,.6,d));
+// Две половины сходятся над здоровьем, затем герб сжимается до размера ячейки.
+vec4 armor(vec2 uv, float t) {
+	vec2 p=(uv-.5)*vec2(160.,118.);
+	float join= smoothstep(.13,.34,t);
+	float shrink=smoothstep(.62,.81,t);
+	float gap=36.*(1.-join);
+	vec2 q=vec2(abs(p.x)-gap,p.y)/mix(1.,.4,shrink);
+	float edge=min(1.,q.x);
+	float bottom=35.-q.x*.60;
+	float outer=23.+8.*(1.-smoothstep(-22.,-13.,q.y));
+	float notch=step(5.,q.x)*step(q.x,14.);
+	float top=-34.+notch*10.;
+	float d=min(min(outer-q.x,edge),min(q.y-top,bottom-q.y));
+	float mask=smoothstep(-.65,.65,d)*smoothstep(.08,.17,t)*(1.-smoothstep(.73,.82,t));
+	float shade=clamp(.58-q.y*.016+.12*sign(p.x),0.,1.);
+	vec3 col=mix(vec3(.39,.17,.015),vec3(1.,.81,.16),shade);
+	col+=.17*(1.-smoothstep(0.,2.,outer-q.x));
+	float sweep=q.y-.33*p.x-mix(55.,-58.,smoothstep(.36,.65,t));
+	col+=vec3(.95,.79,.34)*(1.-smoothstep(4.,8.,abs(sweep)));
+	float pulse=1.-smoothstep(.0,.095,abs(t-.34));
+	float seam=exp(-.14*abs(q.x))*pulse*(1.-smoothstep(29.,53.,abs(p.y)));
+	float halo=exp(-dot(p,p)*.00085)*smoothstep(.1,.3,t)*(1.-smoothstep(.64,.85,t));
+	float flare=exp(-dot(p,p)*.002)*max(0.,1.-abs(t-.78)*14.);
+	float sparks=0.;
+	for(int i=0;i<12;i++){
+		float angle=float(i)*.523599;
+		vec2 dir=vec2(cos(angle),sin(angle));
+		vec2 spark=p-dir*vec2(21.,11.)*(1.+max(0.,t-.75)*(5.+hash(float(i))*5.));
+		sparks+=exp(-dot(spark,spark)*.42)*smoothstep(.74,.8,t)*(1.-smoothstep(.81,1.,t));
+	}
+	vec3 light=mix(vec3(1.,.72,.17),vec3(1.,1.,.86),clamp(seam+sparks+flare,0.,1.));
+	return vec4(mix(light,col,mask)+seam+flare,clamp(mask+seam+halo*.47+flare+sparks,0.,1.));
 }
 
 vec4 links(vec2 uv, float span, float power, bool gold) {
@@ -86,6 +100,6 @@ void fragment() {
 	int kind=int(round(COLOR.r*10.0));
 	vec4 data=COLOR;
 	if(kind==0) { COLOR=bolt(UV,data.g,data.b); }
-	else if(kind==1) { COLOR=plate(UV,data.b); }
+	else if(kind==1) { COLOR=armor(UV,data.g); }
 	else { COLOR=links(UV,data.a*512.0,data.g,kind==3); }
 }

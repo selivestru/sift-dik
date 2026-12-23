@@ -4,6 +4,13 @@ const Catalog = preload("res://cards/catalog.gd")
 const Abilities=preload("res://core/match/abilities.gd")
 const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
+signal toughness_gained(unit)
+signal toughness_blocked(unit)
+signal barrier_broken(unit)
+signal unit_boosted(source,target,bonus,barrier,had_barrier)
+signal reputation_restored(source,amount,previous_display)
+signal attuned(source,previous)
+signal vulnerability_applied(source,target,already_present)
 signal drawn(kind)
 signal hand_full
 signal card_removed(index)
@@ -70,10 +77,11 @@ func reset(example,first_side=-1):
 			var kind=pattern[i%pattern.size()]
 			if i in lily_slots: kind=Catalog.LILY
 			elif i in [4,16,28]: kind=Catalog.TREMOLO
+			elif side==0 and i==(10 if demo else 7): kind=Catalog.JOSY
 			elif side==0 and i in [14,26]: kind=Catalog.MAYA
 			decks[side].append(kind)
 		if side==0:
-			# В демо Майя приходит первым добором, в партии заменяем три медленных снежка.
+			# В новой партии заменяем три медленных снежка.
 			var slots=[7,9,11] if demo else [11,17,23]
 			decks[side][slots[0]]=Catalog.MAYA
 			decks[side][slots[1]]=Catalog.TOGETHER
@@ -85,7 +93,11 @@ func reset(example,first_side=-1):
 				decks[side].erase(kind)
 				spawn(side,kind)
 
-	if !demo: draw_round()
+	if demo:
+		draw_card(0,Catalog.JOSY)
+		draw_card(0,Catalog.MAYA)
+	else:
+		draw_round()
 
 func spawn(side,card_id=Catalog.LILY,slot=-1):
 	var data=card_data(card_id)
@@ -126,9 +138,13 @@ func draw_card(side,kind):
 	decks[side].remove_at(i)
 	add_to_hand(side,kind,"draw")
 
-func heal_reputation(side,amount):
+func heal_reputation(side,amount,source=null):
+	var previous=hp[side]
+	var previous_display=displayed_hp(side)
 	hp[side]=mini(20,hp[side]+amount)
 	if hp[side]>0: excess_damage[side]=0
+	if source!=null and hp[side]>previous:
+		reputation_restored.emit(source,hp[side]-previous,previous_display)
 
 func add_to_hand(side,kind,event):
 	kind=Catalog.base_id(kind)
@@ -229,13 +245,20 @@ func affordable(data,side=0):
 func card_data(kind):
 	return Catalog.lookup(kind)
 
+func target_side(data,side):
+	return 1-side if data.get("target_side","ally")=="enemy" else side
+
+func enough_targets(data,side):
+	var team=target_side(data,side)
+	return units.filter(func(u): return u.side==team and u.life>0).size()>=data.targets
+
 func can_play(data,side=0):
 	if ending or priority!=side or phase not in [Phase.ACTION,Phase.BLOCK,Phase.RESPONSE] or !affordable(data,side): return false
 	var allies=group(side).size()+group(side,true).size()
 	if data.has("speed"):
 		if data.speed=="Медленное" and (phase!=Phase.ACTION or pending or group(side,true)): return false
 		if data.speed!="Взрывное" and pending.size()+stack.size()>=MAX_STACK: return false
-		return units.filter(func(u): return u.side==side and u.life>0).size()>=data.targets
+		return enough_targets(data,side)
 	return !data.has("base") and phase==Phase.ACTION and !pending and !group(side,true) and allies<=MAX_UNITS
 
 func reserved(index,side=0):
@@ -251,9 +274,10 @@ func remove_card(index,side):
 func valid_target(unit,side):
 	return units.any(func(u): return is_same(u,unit) and u.side==side and u.life>0)
 
-func valid_targets(targets,count,side):
-	if targets.size()!=count: return false
-	for i in count:
+func valid_targets(targets,data,caster):
+	if targets.size()!=data.targets: return false
+	var side=target_side(data,caster)
+	for i in data.targets:
 		if !valid_target(targets[i],side): return false
 		for j in i:
 			if is_same(targets[i],targets[j]): return false
@@ -270,7 +294,7 @@ func play(index,target=null,side=0,choice=-1):
 	var cost=data.energy
 	if data.has("speed"):
 		var targets=target if target is Array else ([] if target==null else [target])
-		if !valid_targets(targets,data.targets,side): return false
+		if !valid_targets(targets,data,side): return false
 		var used=mini(cost,reserve[side])
 		reserve[side]-=used
 		cost-=used
@@ -317,7 +341,7 @@ func cancel_spell(i):
 func retarget(i,targets):
 	if ending or i<0 or i>=pending.size(): return false
 	var entry=pending[i]
-	if !valid_targets(targets,entry.targets.size(),entry.side): return false
+	if !valid_targets(targets,card_data(entry.kind),entry.side): return false
 	entry.targets=targets.duplicate()
 	return true
 
@@ -366,13 +390,16 @@ func damage_reputation(side,amount):
 
 func apply_spell(entry):
 	var data=card_data(entry.kind)
-	var live=entry.targets.filter(func(u): return valid_target(u,entry.side))
+	var team=target_side(data,entry.side)
+	var live=entry.targets.filter(func(u): return valid_target(u,team))
 	if data.targets>0 and !live: return
 	if data.get("require_all",false) and live.size()!=data.targets: return
-	for u in live: Abilities.round_stats(u,data)
+	for u in live:
+		Abilities.round_stats(self,entry,u,data)
+		if data.has("grant_skill"): Abilities.grant_skill(self,entry,u,data.grant_skill)
 	if data.has("damage"):
 		damage_reputation(1-entry.side,data.damage)
-	if data.has("heal"): heal_reputation(entry.side,data.heal)
+	if data.has("heal"): heal_reputation(entry.side,data.heal,entry)
 	for i in data.get("draw",0):
 		deal(entry.side)
 		if ending: return
@@ -554,3 +581,6 @@ func _next_round():
 	record("round",round_owner)
 	mana.fill(mini(10,turn))
 	draw_round()
+	if ending: return
+	for u in units:
+		if u.life>0: Abilities.trigger(self,"round_start",u)

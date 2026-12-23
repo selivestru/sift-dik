@@ -96,7 +96,7 @@ func run():
 	f.play(f.hand[0])
 	f.cancel()
 	while f.busy: await process_frame
-	check(f.hand.size()==5 and f.game.hand.size()==5)
+	check(f.hand.size()==7 and f.game.hand.size()==7)
 	check(f.action()=="Завершить раунд")
 	f.auto_pass=false
 	seed(2)

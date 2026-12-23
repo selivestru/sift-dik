@@ -1,0 +1,64 @@
+extends SceneTree
+
+var failed=false
+
+func check(ok):
+	if !ok:
+		failed=true
+		push_error("Усиление ",get_stack())
+
+func _initialize():
+	call_deferred("run")
+
+func run():
+	var table=load("res://table.tscn").instantiate()
+	root.add_child(table)
+	var field=table.field
+	var g=field.game
+	var fx=field.flights
+	var c=g.Catalog
+	field.auto_pass=false
+	for side in 2:
+		field.reset(true)
+		var josy=g.spawn(side,c.JOSY)
+		var derek=g.group(side)[1]
+		check(g.pass_turn(0))
+		field.pass_side(1)
+		check(field.intro!=null and fx.active.size()==1)
+		var flight=fx.active[0]
+		check(is_same(flight.source,josy) and is_same(flight.target,derek))
+		check(derek.power==2 and derek.life==4)
+		fx.advance(1)
+		check(flight.age==0 and fx.visible_stats(derek,Vector2i(2,4))==Vector2i(1,3))
+		field.intro.speed=4
+		field.update_turn(.6)
+		check(field.intro==null)
+		fx.advance(.56)
+		check(fx.visible_stats(derek,Vector2i(2,4))==Vector2i(2,4))
+		var cell=field.unit_stat_cell(derek,0)
+		check(cell.end.x==derek.pos.x and (cell.get_center().y>derek.pos.y)==bool(side))
+		fx.advance(.7)
+		g.Abilities.trigger(g,"round_start",josy)
+		check(is_same(fx.active[0].target,josy) and fx.active[0].age==fx.SPLIT)
+		fx.advance(.15)
+		check(fx.visible_stats(josy,Vector2i(3,3))==Vector2i(3,3))
+	field.reset(true)
+	var allies=g.group(0)
+	check(g.play(1,allies[0]))
+	check(fx.active[0].bonus==Vector2i(3,0) and fx.charging_spell()!=null)
+	fx.advance(1.2)
+	g.add_to_hand(0,c.TOGETHER,"draw")
+	check(g.play(g.hand.size()-1,allies))
+	check(g.forecast().units[0].power==7 and !fx.active)
+	check(g.confirm_spells(0) and g.skip_response(1) and g.resolve_next())
+	check(fx.active.size()==2)
+	for i in 2:
+		var flight=fx.active[i]
+		check(flight.start==Vector2(640,400) and flight.bonus==Vector2i(2,2))
+		check(is_same(flight.target,allies[i]))
+		allies[i].pos+=Vector2(80,0)
+		check(fx.endpoint(flight)==allies[i].pos)
+	field.reset(true)
+	check(!fx.active)
+	if !failed: print("PASS boost_flight")
+	quit(int(failed))

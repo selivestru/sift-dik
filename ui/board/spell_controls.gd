@@ -41,6 +41,12 @@ func escape():
 	field.dirty=true
 	return true
 
+func selected_side():
+	return game.target_side(field.hand[selected].data,0)
+
+func accepts(unit):
+	return game.valid_target(unit,selected_side())
+
 func select_card(index,edit=-1):
 	var data=field.hand[index].data
 	if edit<0:
@@ -49,7 +55,7 @@ func select_card(index,edit=-1):
 			return
 		if !game.can_play(data):
 			if !game.affordable(data): field.reject("Недостаточно Энергии")
-			elif game.group(0).size()+game.group(0,true).size()<data.targets: field.reject("Нет подходящих целей")
+			elif !game.enough_targets(data,0): field.reject("Нет подходящих целей")
 			elif game.stack.size()+game.pending.size()>=game.MAX_STACK: field.reject("Очередь заполнена")
 			else: field.reject("Медленное заклинание должно идти первым вне боя")
 			return
@@ -67,12 +73,17 @@ func complete():
 	clear_selection()
 	if !ok: return
 	if burst:
-		field.flash=1
 		field.tell("Взрывное заклинание применено")
 	field.schedule_turn()
 
-func icon_pos(index):
-	var count=game.stack.size()+game.pending.size()
+func flight_origin(entry):
+	if entry.speed=="Взрывное":
+		return Vector2(640,345 if game.stack or game.pending else 400)
+	# resolve_next уже снял верхнюю карту. Восстанавливаем её место до сдвига очереди.
+	var index=game.stack.size()
+	return icon_pos(index,index+1)
+
+func icon_pos(index,count=game.stack.size()+game.pending.size()):
 	return Vector2(640+((count-1)*.5-index)*58,400)
 
 func icon_at(point):
@@ -91,7 +102,7 @@ func handle(e):
 			var u=field.at(point)
 			if u==null:
 				escape()
-			elif game.valid_target(u,0) and !targets.any(func(t): return is_same(t,u)):
+			elif accepts(u) and !targets.any(func(t): return is_same(t,u)):
 				targets.append(u)
 				if targets.size()==field.hand[selected].data.targets: complete()
 		return true
@@ -173,21 +184,24 @@ func draw_icon(p,entry,draft,active):
 	Card.speed_icon(self,badge,entry.speed,20)
 
 func _draw():
+	var burst=field.flights.charging_spell()
+	if burst: draw_icon(burst.start,burst.source,false,true)
 	var entries=game.stack+game.pending
 	var left=Vector2((183+640-entries.size()*29)*.5,400)
 	var right=Vector2((1077+640+entries.size()*29)*.5,400)
 	if selected>=0:
 		for u in game.units:
-			if !game.valid_target(u,0): continue
+			if !accepts(u): continue
 			var size=Vector2(field.card_width(u),field.unit_height(u))+Vector2.ONE*10
 			draw_rect(Rect2(u.pos-size*.5,size),SKY,false,2)
 		for i in targets.size(): label_at(str(i+1),targets[i].pos)
-		var unit=field.at(field.pointer,0)
+		var unit=field.at(field.pointer,selected_side())
 		var end=unit.pos if unit!=null else field.pointer
 		var start=icon_pos(game.stack.size()+editing) if editing>=0 else Vector2(field.hand_x(selected,false),field.area.end.y-125)
 		if start.distance_to(end)>10: arrow(start,end)
 		var count=field.hand[selected].data.targets
-		var prompt="Выберите союзника" if count==1 else "Выберите союзника %d из %d"%[targets.size()+1,count]
+		var prompt="Выберите врага" if selected_side()==1 else "Выберите союзника"
+		if count>1: prompt+=" %d из %d"%[targets.size()+1,count]
 		label_at(prompt,Vector2(640,400) if !entries else left)
 	if hovered>=0 and hovered<entries.size():
 		for u in entries[hovered].targets: draw_line(icon_pos(hovered),u.pos,GOLD,3,true)

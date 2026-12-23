@@ -64,7 +64,7 @@ func run():
 	game.decks[0].push_front(TEST_ID)
 	game.deal(0)
 	check(field.hand.back().card_id==TEST_ID)
-	click(Vector2(field.hand_x(6,false),field.area.end.y-15),MOUSE_BUTTON_RIGHT)
+	click(Vector2(field.hand_x(field.hand.size()-1,false),field.area.end.y-15),MOUSE_BUTTON_RIGHT)
 	check(table.viewing==TEST_ID and table.inspected.data.name=="Проверка")
 	click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
 	game.enemy_hand=[1,0,TEST_ID]
@@ -86,9 +86,9 @@ func run():
 	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
 	check(table.cards[0].card_id==Catalog.MAYA and table.cards[1].card_id==Catalog.TOGETHER)
 	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
-	check(table.cards[0].card_id==TEST_ID and !table.cards[1].visible)
+	check(table.cards[0].card_id==Catalog.JOSY and table.cards[1].card_id==TEST_ID)
 	await process_frame
-	click(table.cards[0].position,MOUSE_BUTTON_RIGHT)
+	click(table.cards[1].position,MOUSE_BUTTON_RIGHT)
 	check(table.viewing==TEST_ID)
 	click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
 	for i in 3: click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_UP)

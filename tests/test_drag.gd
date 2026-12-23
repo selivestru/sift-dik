@@ -47,7 +47,7 @@ func run():
 	b._input(key)
 	check(f.game.group(0,true).is_empty() and f.game.attack_available)
 	await create_timer(.35).timeout
-	mouse(Vector2(365,777),1)
+	mouse(Vector2(f.hand_x(0,false),777),1)
 	var c=f.hand[0]
 	for y in [755,700,661,610,598,597,560,498,441,566,599]:
 		mouse(Vector2(305,y))
@@ -56,13 +56,13 @@ func run():
 		check(absf(c.position.y-y)<2)
 		check(f.game.group(0).size()==2 and f.game.mana[0]==6)
 	mouse(Vector2(305,661),1,false)
-	check(f.hand.size()==6 and f.game.mana[0]==6)
-	mouse(Vector2(365,777),1)
+	check(f.hand.size()==8 and f.game.mana[0]==6)
+	mouse(Vector2(f.hand_x(0,false),777),1)
 	mouse(Vector2(305,262))
 	check(f.bench_slot==2)
 	await create_timer(.35).timeout
 	mouse(Vector2(305,262),1,false)
-	check(f.hand.size()==5 and f.game.mana[0]==2)
+	check(f.hand.size()==7 and f.game.mana[0]==2)
 	check(f.game.group(0).size()==3)
 	while f.busy: await process_frame
 	await create_timer(.35).timeout
@@ -93,8 +93,8 @@ func run():
 	for i in 3: f.game.spawn(0)
 	mouse(Vector2.ZERO)
 	await create_timer(.35).timeout
-	mouse(Vector2(530,780),1)
-	check(f.drag==null and f.warning.modulate.a==1 and f.hand.size()==5)
+	mouse(Vector2(f.hand_x(1,false),780),1)
+	check(f.drag==null and f.warning.modulate.a==1 and f.hand.size()==7)
 	await create_timer(.35).timeout
 	mouse(Vector2(0,0))
 	await create_timer(.35).timeout
@@ -150,16 +150,16 @@ func run():
 	var neighbor=f.game.group(0)[4]
 	var card=f.hand[0]
 	var kept=f.hand[1]
-	drop(Vector2(365,777),Vector2(630,400))
+	drop(Vector2(f.hand_x(0,false),777),Vector2(630,400))
 	check(f.replacement==card and f.game.mana[0]==6 and f.game.priority==0)
 	mouse(old.pos,2)
-	check(f.replacement==null and f.hand.size()==6 and f.game.mana[0]==6)
+	check(f.replacement==null and f.hand.size()==8 and f.game.mana[0]==6)
 	check(is_same(old,f.game.group(0)[3]))
 	await create_timer(.35).timeout
-	drop(Vector2(365,777),Vector2(630,400))
+	drop(Vector2(f.hand_x(0,false),777),Vector2(630,400))
 	mouse(old.pos,1)
 	mouse(old.pos,1,false)
-	check(f.hand.size()==5 and f.hand[0]==kept and f.game.hand[0]==1)
+	check(f.hand.size()==7 and f.hand[0]==kept and f.game.hand[0]==1)
 	check(f.game.mana[0]==2 and f.busy and f.game.priority==1)
 	check(!is_same(f.game.group(0)[3],old) and is_same(f.game.group(0)[4],neighbor))
 	check(f.game.group(0).size()==6 and f.game.history.back().event=="replace")
@@ -196,7 +196,7 @@ func run():
 	var target=f.game.group(1)[0]
 	var derek=f.game.group(0)[1]
 	check(f.game.enter_combat(derek))
-	await create_timer(.4).timeout
+	await create_timer(.6).timeout
 	check(f.skill_icons(target)==["Изворотливость","Уязвимость"])
 	drop(target.pos,f.FOE_FIGHT.get_center())
 	check(target.forced and target.lane==0)

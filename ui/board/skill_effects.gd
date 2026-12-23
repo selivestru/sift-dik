@@ -2,10 +2,70 @@ extends Node2D
 
 const Abilities=preload("res://core/match/abilities.gd")
 # Номера совпадают с ветвями шейдера. Один прямоугольник на деталь.
-enum Part { BOLT, PLATE, CHAIN, GOLD_CHAIN }
+enum Part { BOLT, ARMOR, CHAIN, GOLD_CHAIN }
 @onready var field=get_parent()
 const CATCH_TIME=.48
 var catches=[]
+const ARMOR_TIME=1.12
+const LOCK=.76
+var armor_effects=[]
+const BLOCK_TIME=.60
+const Fonts=preload("res://ui/fonts.gd")
+var impact_layer=Node2D.new()
+var blocks=[]
+
+func block_damage(unit):
+	# Стойкость может сработать ещё до конца анимации её получения.
+	armor_effects=armor_effects.filter(func(effect): return !is_same(effect.unit,unit))
+	blocks.append({"unit":unit,"age":0.0})
+	field.dirty=true
+	impact_layer.queue_redraw()
+
+func advance_blocks(delta):
+	for i in range(blocks.size()-1,-1,-1):
+		var effect=blocks[i]
+		effect.age+=delta
+		if effect.age>=BLOCK_TIME or !field.game.units.any(func(u): return is_same(u,effect.unit)):
+			blocks.remove_at(i)
+	impact_layer.queue_redraw()
+
+func draw_blocks():
+	if field.prediction!=null or field.intro: return
+	for effect in blocks:
+		var u=effect.unit
+		var t=effect.age/BLOCK_TIME
+		var fade=1.0-smoothstep(.53,1.0,t)
+		var rect=field.unit_stat_cell(u,1).grow(-1.5)
+		var center=rect.get_center()
+		var direction=-1 if u.side else 1
+		var gold=Color("ffd465")
+		if u.life>0 or effect.age<.24:
+			var pulse=1.0-smoothstep(.05,.58,t)
+			impact_layer.draw_rect(rect,Color(gold,.3*pulse))
+			impact_layer.draw_rect(rect,Color(Color("fff5ba"),pulse),false,2,true)
+			var x=lerpf(rect.position.x+4,rect.end.x-4,smoothstep(0,.48,t))
+			impact_layer.draw_line(Vector2(x+3,rect.position.y),Vector2(x-3,rect.end.y),Color(Color.WHITE,.75*pulse),3,true)
+		for i in 10:
+			var ray=Vector2.from_angle(i*2.4)
+			var tip=center+ray*(9+(1.0-(1.0-t)*(1.0-t))*(17+5*(i%4)))
+			impact_layer.draw_line(tip-ray*7*fade,tip,Color(gold,fade),2*fade,true)
+		var pos=field.unit_center(u)+Vector2(-44,direction*(field.unit_height(u)*.5-32+5*t)-10)
+		var box=Rect2(pos,Vector2(88,21))
+		impact_layer.draw_rect(box,Color(Color("19140e"),.92*fade))
+		impact_layer.draw_rect(box,Color(gold,fade),false,1)
+		impact_layer.draw_string(Fonts.display,pos+Vector2(0,15),"−1 к урону",HORIZONTAL_ALIGNMENT_CENTER,88,15,Color(gold,fade))
+
+func armor(unit,delay=0.0):
+	armor_effects.append({"unit":unit,"age":-delay})
+	field.dirty=true
+
+func armor_progress(unit):
+	for effect in armor_effects:
+		if is_same(effect.unit,unit): return effect.age/ARMOR_TIME
+	return 1.0
+
+func armored(unit):
+	return Abilities.has_skill(unit,"Стойкость") and armor_progress(unit)>=LOCK
 
 func capture(target):
 	for effect in catches:
@@ -16,7 +76,15 @@ func capture(target):
 	queue_redraw()
 
 func _process(delta):
-	if !catches or field.paused: return
+	if field.paused: return
+	if blocks: advance_blocks(delta)
+	if !catches and !armor_effects: return
+	for i in range(armor_effects.size()-1,-1,-1):
+		var effect=armor_effects[i]
+		var before=effect.age
+		effect.age+=delta
+		if before<LOCK*ARMOR_TIME and effect.age>=LOCK*ARMOR_TIME: field.dirty=true
+		if effect.age>=ARMOR_TIME or effect.unit.life<=0: armor_effects.remove_at(i)
 	for i in range(catches.size()-1,-1,-1):
 		var effect=catches[i]
 		effect.age+=delta
@@ -29,6 +97,9 @@ func catch_progress(target):
 	return 1.0
 
 func _ready():
+	impact_layer.z_index=11
+	impact_layer.draw.connect(draw_blocks)
+	add_child(impact_layer)
 	material=ShaderMaterial.new()
 	material.shader=preload("res://shaders/skill_parts.gdshader")
 
@@ -58,9 +129,12 @@ func _draw():
 		var strength=attack_strength(u,game.round_owner)
 		var phase=i*.317
 		var quick=Abilities.has_skill(result,"Быстрая атака")
-		var tough=Abilities.has_skill(result,"Стойкость")
+		var progress_armor=armor_progress(result)
+		if progress_armor>=0 and progress_armor<1.0:
+			var health=field.unit_stat_cell(u,1)
+			part(Part.ARMOR,health.get_center(),Vector2(160,118),progress_armor,0)
 		var challenge=Abilities.has_skill(result,"Выбор противника")
-		var vulnerable=Abilities.has_skill(result,"Уязвимость")
+		var vulnerable=Abilities.has_skill(result,"Уязвимость") and !field.flights.pending_mark(result)
 		var forward=1 if u.side else -1
 		var target=null
 		var pulling=false
@@ -80,11 +154,9 @@ func _draw():
 				part(Part.BOLT,edge+shift,Vector2(30,length),1.0 if moving else strength,phase+x*.19,Vector2(x,forward))
 			for y in [-1,1]:
 				var corner=center+half*Vector2(x,y)
-				if tough:
-					part(Part.PLATE,corner-Vector2(x,y)*2,Vector2(32,32),1,phase,Vector2(-x,-y))
 				if vulnerable:
 					# Цепь проходит через угол, вдали от цифр и подписи навыка.
-					var offset=17 if tough else 13
+					var offset=13
 					chain(corner+Vector2(-x*offset,y*3),corner+Vector2(x*3,-y*offset),false,1.0)
 		if target!=null and (pulling or progress<1.0):
 			var reach=1.0 if pulling else smoothstep(0.0,.32,progress)

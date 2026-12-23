@@ -121,7 +121,7 @@ func ui():
 	key.keycode=KEY_ESCAPE
 	key.pressed=true
 	table._input(key)
-	check(!f.busy and !f.choice.visible and g.mana[0]==6 and g.hand.size()==6)
+	check(!f.busy and !f.choice.visible and g.mana[0]==6 and g.hand.size()==8)
 	f.commit_card(f.hand[4],null)
 	check(f.choice.cards[0].position==f.DECK_POS[0] and !f.choice.cards[1].visible)
 	mouse(f.choice.center(1),true)
@@ -178,9 +178,10 @@ func ui():
 	f.reset(true)
 	var armor=g.spawn(0,C.CHICK)
 	var foe_dik=g.spawn(1,C.DIK)
-	check(f.hits_armor(foe_dik,armor))
+	check(g.Combat.impact(g,foe_dik,armor,false)==[foe_dik.power-1] and f.parts.blocks.size()==1)
 	armor.barrier=true
-	check(!f.hits_armor(foe_dik,armor))
+	check(g.Combat.impact(g,foe_dik,armor,false)==[0] and f.parts.blocks.size()==1)
+	armor.barrier=true
 	armor.granted.append("Уязвимость")
 	check(f.skill_icons(armor)==["Стойкость","Уязвимость","Щит"])
 	check(f.status_layer(armor)==f.shield)

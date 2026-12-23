@@ -22,6 +22,9 @@ func _initialize():
 		check(card.skill_tip(Vector2(0,100)).is_empty())
 	check(card.description_parts("щиток и атаке",0).parts.is_empty())
 	check(card.description_parts("Розыгрыш: Атака",0).parts.size()==2)
+	card.setup(Card.Catalog.JOSY)
+	for line in card.data.description.split("\n"):
+		check(card.description_parts(line,0).parts.size()==1)
 	card.free()
 	if !failed: print("PASS terms")
 	quit(int(failed))

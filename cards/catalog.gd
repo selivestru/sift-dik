@@ -13,6 +13,7 @@ const DIK = 7
 const DEREK = 8
 const MAYA = 9
 const TOGETHER = 10
+const JOSY = 11
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
@@ -57,7 +58,12 @@ static var _cards = {
 	TOGETHER: {"name":"Вместе и навсегда","art":"always_and_ever","energy":4,"factions":["diks"],"rarity":"Эпическая",
 	"quote":"Я здесь, в колледже, на самом деле ради Майи. Куда бы она ни пошла, я пойду за ней.",
 	"speed":"Медленное","targets":2,"power_bonus":2,"health_bonus":2,"barrier":true,
-	"description":"Дайте двум союзникам +2|+2\nи Щит до конца раунда."}
+	"description":"Дайте двум союзникам +2|+2\nи Щит до конца раунда."},
+	JOSY: {"name":"Джози","art":"josy","energy":2,"factions":["hots"],"rarity":"Редкая",
+	"quote":"Я так долго думала о том, чего хотят другие… Может, пора спросить себя, чего хочу я?",
+	"attack":2,"health":2,"keywords":["Эзотерика"],
+	"description":"Начало раунда: даруйте\nсамому слабому союзнику +1|+1.",
+	"triggers":{"round_start":[{"target":"weakest_ally","effect":"grant","power":1,"health":1}]}}
 }
 
 static func tremolo(title,power,life,skills,description,extra):

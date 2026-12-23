@@ -80,8 +80,8 @@ func run():
 		check(is_equal_approx(card.skill_rect.position.y-card.name_bottom,5))
 		check(is_equal_approx(card.trigger_rect.position.y-card.skill_rect.end.y,5))
 		check(card.trigger_rect.end.y<=165)
-		check(card.skill_slot(0).position-card.skill_rect.position==Vector2.ONE*Card.PAD)
-		check(card.skill_rect.end-card.skill_slot(5).end==Vector2.ONE*Card.PAD)
+		check(card.skill_slot(0).position-card.skill_rect.position==Vector2(9,5))
+		check(card.skill_rect.end-card.skill_slot(5).end==Vector2(9,5))
 		for i in 5:
 			table.update_tips(card.to_global(card.skill_slot(i).get_center()))
 			check(table.tooltip.visible and table.tooltip.keys==[keys[i]])

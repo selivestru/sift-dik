@@ -28,8 +28,8 @@ static func impact(game,source,target,mutual):
 	var victim_alive=target.life>0
 	var striker_alive=source.life>0
 	var counter=target.power
-	var amounts=[Abilities.damage(target,source.power)]
-	if mutual: amounts.append(Abilities.damage(source,counter))
+	var amounts=[Abilities.damage(target,source.power,game)]
+	if mutual: amounts.append(Abilities.damage(source,counter,game))
 	# Оба участника обычного обмена наносят урон до реакций на гибель.
 	if victim_alive and target.life<=0: Abilities.on_death(game,target)
 	if mutual and striker_alive and source.life<=0: Abilities.on_death(game,source)

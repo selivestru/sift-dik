@@ -12,12 +12,29 @@ static func supports(unit):
 	var rules=Catalog.lookup(unit.card_id).get("triggers",{}).get("attack",[])
 	return rules.any(func(rule): return rule.get("target")=="right")
 
-static func round_stats(unit,effect):
-	unit.power+=effect.get("power_bonus",0)
-	var health=effect.get("health_bonus",0)
+static func grant_skill(game,source,target,skill):
+	var present=has_skill(target,skill)
+	if !present:
+		target.granted.append(skill)
+		if skill=="Стойкость": game.toughness_gained.emit(target)
+	if skill=="Уязвимость": game.vulnerability_applied.emit(source,target,present)
+
+static func boost(game,source,unit,power,health,permanent=false,barrier=false):
+	unit.power+=power
 	unit.life+=health
-	unit.round_health+=health
-	if effect.get("barrier",false): unit.barrier=true
+	if permanent:
+		unit.granted_power+=power
+		unit.granted_health+=health
+	else:
+		unit.round_health+=health
+	var had_barrier=unit.barrier
+	if barrier: unit.barrier=true
+	if power>0 or health>0 or barrier:
+		var bonus=Vector2i(maxi(power,0),maxi(health,0))
+		game.unit_boosted.emit(source,unit,bonus,barrier,had_barrier)
+
+static func round_stats(game,source,unit,effect):
+	boost(game,source,unit,effect.get("power_bonus",0),effect.get("health_bonus",0),false,effect.get("barrier",false))
 
 static func on_death(game,fallen):
 	for unit in game.units:
@@ -36,7 +53,22 @@ static func strongest_enemy(game,side):
 				best=u
 	return best
 
+static func weakest_ally(game,side):
+	var best=null
+	for u in game.units:
+		if u.side!=side or u.life<=0: continue
+		if best==null or u.power<best.power:
+			best=u
+		elif u.power==best.power:
+			if u.life<best.life or (u.life==best.life and game.card_data(u.card_id).energy<game.card_data(best.card_id).energy):
+				best=u
+	return best
+
 static func trigger(game,event,source,data=null,fallen=null):
+	if event=="summon" and has_skill(source,"Эзотерика"):
+		var previous=game.reserve[source.side]
+		game.reserve[source.side]=mini(3,previous+1)
+		game.attuned.emit(source,previous)
 	if data==null: data=Catalog.lookup(source.card_id)
 	for rule in data.get("triggers",{}).get(event,[]):
 		if rule.has("fallen") and (fallen==null or fallen.card_id!=rule.fallen): continue
@@ -48,26 +80,22 @@ static func trigger(game,event,source,data=null,fallen=null):
 		match rule.target:
 			"right": target=game.unit_at_lane(source.side,source.lane+1)
 			"strongest_enemy": target=strongest_enemy(game,source.side)
+			"weakest_ally": target=weakest_ally(game,source.side)
 			"self": pass
 			_: assert(false,"Неизвестная цель"); continue
 		if target==null or target.life<=0: continue
 		if rule.has("condition") and !rule.condition.matches(game,source,target): continue
 		match rule.effect:
-			"barrier": target.barrier=true
+			"barrier": boost(game,source,target,0,0,false,true)
 			"round_stats":
-				if target.card_id==rule.get("barrier_instead",-1): target.barrier=true
-				else: round_stats(target,rule)
+				if target.card_id==rule.get("barrier_instead",-1): boost(game,source,target,0,0,false,true)
+				else: round_stats(game,source,target,rule)
 			"grant":
-				var power=rule.get("power",0)
-				var health=rule.get("health",0)
-				target.power+=power
-				target.granted_power+=power
-				target.life+=health
-				target.granted_health+=health
-				if !has_skill(target,rule.skill): target.granted.append(rule.skill)
+				boost(game,source,target,rule.get("power",0),rule.get("health",0),true)
+				if rule.has("skill"): grant_skill(game,source,target,rule.skill)
 			"draw_card": game.draw_card(source.side,rule.card)
-			"heal": game.heal_reputation(source.side,rule.amount)
-			"round_power": target.power+=rule.amount
+			"heal": game.heal_reputation(source.side,rule.amount,source)
+			"round_power": boost(game,source,target,rule.amount,0)
 			_: assert(false,"Неизвестный эффект")
 
 static func on_attack(game):
@@ -75,11 +103,14 @@ static func on_attack(game):
 	row.sort_custom(func(a,b): return a.lane<b.lane)
 	for unit in row: trigger(game,"attack",unit)
 
-static func damage(unit,amount):
+static func damage(unit,amount,game=null):
 	if amount<=0: return 0
 	if unit.barrier:
 		unit.barrier=false
+		if game!=null: game.barrier_broken.emit(unit)
 		return 0
-	if has_skill(unit,"Стойкость"): amount-=1
+	if has_skill(unit,"Стойкость"):
+		amount-=1
+		if game!=null: game.toughness_blocked.emit(unit)
 	unit.life=maxi(0,unit.life-amount)
 	return amount
