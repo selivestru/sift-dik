@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 
 func check(ok):
@@ -13,13 +15,14 @@ func _initialize():
 func run():
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	var field=table.field
 	var g=field.game
 	var fx=field.flights
 	var c=g.Catalog
 	field.auto_pass=false
 	for side in 2:
-		field.reset(true)
+		Fixture.board(field)
 		var josy=g.spawn(side,c.JOSY)
 		var derek=g.group(side)[1]
 		check(g.pass_turn(0))
@@ -42,7 +45,7 @@ func run():
 		check(is_same(fx.active[0].target,josy) and fx.active[0].age==fx.SPLIT)
 		fx.advance(.15)
 		check(fx.visible_stats(josy,Vector2i(3,3))==Vector2i(3,3))
-	field.reset(true)
+	Fixture.board(field)
 	var allies=g.group(0)
 	check(g.play(1,allies[0]))
 	check(fx.active[0].bonus==Vector2i(3,0) and fx.charging_spell()!=null)
@@ -58,7 +61,7 @@ func run():
 		check(is_same(flight.target,allies[i]))
 		allies[i].pos+=Vector2(80,0)
 		check(fx.endpoint(flight)==allies[i].pos)
-	field.reset(true)
+	Fixture.board(field)
 	check(!fx.active)
 	if !failed: print("PASS boost_flight")
 	quit(int(failed))

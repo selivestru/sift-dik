@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const C=preload("res://cards/catalog.gd")
 const TEST_ID=97
 var failed=false
@@ -15,6 +17,7 @@ func _initialize():
 func run():
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	var field=table.field
 	var g=field.game
 	var fx=field.flights
@@ -26,7 +29,7 @@ func run():
 	data.heal=3
 	for side in 2:
 		for before in [18,19,20]:
-			field.reset(true)
+			Fixture.board(field)
 			g.priority=side
 			g.hp[side]=before
 			g.add_to_hand(side,C.MAYA,"draw")
@@ -45,7 +48,7 @@ func run():
 			fx.advance(.7)
 			check(!fx.active)
 		for speed in ["Быстрое","Медленное","Взрывное"]:
-			field.reset(true)
+			Fixture.board(field)
 			data.speed=speed
 			g.priority=side
 			g.hp[side]=13
@@ -68,7 +71,7 @@ func run():
 				check(g.hp[side]==19 and fx.visible_reputation(side,19)==16)
 			fx.advance(.4)
 			check(fx.visible_reputation(side,g.hp[side])==g.hp[side])
-	field.reset(true)
+	Fixture.board(field)
 	check(!fx.active)
 	C._cards.erase(TEST_ID)
 	if !failed: print("PASS healing_flight")

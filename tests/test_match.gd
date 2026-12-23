@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const MatchState = preload("res://core/match/match_state.gd")
 var failed = false
 
@@ -17,7 +19,7 @@ func _initialize():
 	check(!game.play(0) and !game.play(1))
 	check(game.hand.size() == 5 and game.reserve[0] == 3)
 
-	game.reset(true)
+	Fixture.round_six(game)
 	var ally = game.group(0)[0]
 	check(!game.play(1, game.group(1)[0]))
 	check(game.play(1, ally) and ally.power == 5)
@@ -47,7 +49,7 @@ func _initialize():
 		check(game.decks[0].size()==25 and game.decks[1].size()==25)
 		check(game.history.back().event=="overflow")
 
-	game.reset(true)
+	Fixture.round_six(game)
 	check(game.pass_turn(0) and !game.play(0))
 	check(game.play(0,null,1) and !game.passed and game.can_attack(0))
 	check(game.mana[1]==0 and game.enemy_hand.size()==5)
@@ -58,7 +60,7 @@ func _initialize():
 	check(game.pass_turn(0) and game.turn==6 and game.priority==1)
 	check(game.pass_turn(1) and game.turn==7 and ally.power==2)
 
-	game.reset(true)
+	Fixture.round_six(game)
 	ally=game.group(0)[0]
 	game.enter_combat(ally)
 	check(!game.pass_turn(0) and !game.play(0))
@@ -107,7 +109,7 @@ func _initialize():
 		check(game.group(side).size()==6 and !is_same(game.group(side)[0],unit))
 		check(is_same(game.group(side)[1],next) and game.can_act(1-side))
 		check(game.mana[side]==0 and cards.is_empty() and !game.play(0,unit,side))
-	game.reset(true)
+	Fixture.round_six(game)
 	game.attack_available=false
 	game.mana[0]=0
 	check(game.play(3,game.group(0)[0]) and !game.should_auto_pass(0))

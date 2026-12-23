@@ -80,7 +80,7 @@ static func tremolo(title,power,life,skills,description,extra):
 static func base_id(id):
 	return lookup(id).get("base",id)
 
-static func gallery_ids():
+static func collection_ids():
 	return _cards.keys().filter(func(id): return base_id(id)==id)
 
 static func valid_factions(data):

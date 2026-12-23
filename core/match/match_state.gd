@@ -26,12 +26,12 @@ var stack=[]
 const MAX_STACK=10
 var pending=[]
 var initiator=-1
-var hp=[18,20]
+var hp=[20,20]
 # Избыточный урон нужен только счётчику и прогнозу. Лечение начинается с нуля.
 var excess_damage=[0,0]
-var mana=[6,4]
-var reserve=[2,1]
-var turn=6
+var mana=[1,1]
+var reserve=[0,0]
+var turn=1
 enum Phase { ACTION, BLOCK, RESPONSE, RESOLVING, LOCKED, STRIKES }
 var phase=Phase.ACTION
 var round_owner=0
@@ -41,14 +41,25 @@ var passed=false
 var history=[]
 var defending: bool:
 	get: return in_combat() and round_owner==1
-var demo=true
+const Decks=preload("res://cards/decks.gd")
 var ending=""
 var hand=[]
 
 func record(event,side=-1):
 	history.append({"round":turn,"event":event,"side":side})
 
-func reset(example,first_side=-1):
+func reset(shuffle_cards=true,first_side=-1,player_deck=null):
+	clear_match(randi_range(0,1) if first_side<0 else first_side)
+	for side in 2:
+		var source=player_deck if side==0 and player_deck!=null else Decks.starter(side)
+		decks[side]=source.cards.duplicate()
+		deck_factions[side]=source.factions.duplicate()
+		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side]))
+		if shuffle_cards: decks[side].shuffle()
+		for i in 4: deal(side)
+	draw_round()
+
+func clear_match(owner):
 	history=[]
 	hand=[]
 	units=[]
@@ -57,52 +68,17 @@ func reset(example,first_side=-1):
 	initiator=-1
 	enemy_hand=[]
 	ending=""
-	demo=example
-	turn=6 if demo else 1
+	turn=1
 	phase=Phase.ACTION
-	round_owner=0 if demo else (randi_range(0,1) if first_side<0 else first_side)
+	round_owner=owner
 	priority=round_owner
 	attack_available=true
 	passed=false
 	record("round",round_owner)
-	hp=[18 if demo else 20,20]
+	hp=[20,20]
 	excess_damage.fill(0)
-	mana=[6,4] if demo else [1,1]
-	reserve=[2,1] if demo else [0,0]
-	for side in 2:
-		decks[side]=[]
-		var lily_slots=[0,2,6] if demo else [0,12,24]
-		var pattern=[Catalog.DEREK,Catalog.SNOW,Catalog.DEREK,Catalog.FAST_SNOW,Catalog.DEREK,Catalog.SLOW_SNOW]
-		for i in 40:
-			var kind=pattern[i%pattern.size()]
-			if i in lily_slots: kind=Catalog.LILY
-			elif i in [4,16,28]: kind=Catalog.TREMOLO
-			elif side==0 and i==(10 if demo else 7): kind=Catalog.JOSY
-			elif side==0 and i in [14,26]: kind=Catalog.MAYA
-			decks[side].append(kind)
-		if side==0:
-			# В новой партии заменяем три медленных снежка.
-			var slots=[7,9,11] if demo else [11,17,23]
-			decks[side][slots[0]]=Catalog.MAYA
-			decks[side][slots[1]]=Catalog.TOGETHER
-			decks[side][slots[2]]=Catalog.DEREK
-			if demo:
-				decks[side][2]=Catalog.TRIAD
-				decks[side][20]=Catalog.LILY
-			else:
-				decks[side][9]=Catalog.TRIAD
-		assert(Catalog.deck_matches_factions(decks[side],deck_factions[side]))
-		for i in (6 if demo else 4): deal(side)
-		if demo:
-			for kind in [Catalog.LILY,Catalog.DEREK]:
-				decks[side].erase(kind)
-				spawn(side,kind)
-
-	if demo:
-		draw_card(0,Catalog.JOSY)
-		draw_card(0,Catalog.MAYA)
-	else:
-		draw_round()
+	mana=[1,1]
+	reserve=[0,0]
 
 func spawn(side,card_id=Catalog.LILY,slot=-1):
 	var data=card_data(card_id)

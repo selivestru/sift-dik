@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 
 func check(ok):
@@ -13,12 +15,13 @@ func _initialize():
 func run():
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	var field=table.field
 	var game=field.game
 	var fx=field.flights
 	for side in 2:
 		for before in 4:
-			field.reset(true)
+			Fixture.board(field)
 			game.reserve[side]=before
 			var source=game.spawn(side,game.Catalog.JOSY)
 			check(fx.active.size()==1)
@@ -33,12 +36,13 @@ func run():
 			check(fx.visible_reserve(side,game.reserve[side])==game.reserve[side])
 			fx.advance(.4)
 			check(fx.active.is_empty())
-		field.reset(true)
+		Fixture.board(field)
 		var target=game.group(1-side)[0]
 		var other=game.spawn(1-side,game.Catalog.LILY)
 		check(fx.active.is_empty())
 		game.priority=side
-		check(game.play(0,null,side))
+		var hand=game.enemy_hand if side else game.hand
+		check(game.play(hand.find(game.Catalog.LILY),null,side))
 		check(fx.pending_mark(target) and !fx.pending_mark(other))
 		check(game.Abilities.has_skill(target,"Уязвимость") and "Уязвимость" not in field.skill_icons(target))
 		fx.advance(.2)
@@ -46,7 +50,7 @@ func run():
 		check(fx.endpoint(fx.active[0])==target.pos)
 		fx.advance(.36)
 		check("Уязвимость" in field.skill_icons(target))
-		field.reset(true)
+		Fixture.board(field)
 		check(fx.active.is_empty())
 	if !failed: print("PASS skill_flights")
 	quit(int(failed))

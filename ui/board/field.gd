@@ -41,6 +41,8 @@ var mutual=false
 var amounts=[]
 var overflow_hit=0
 var game=MatchState.new()
+var player_deck=null
+var shuffle_cards=true
 var spells=preload("res://ui/board/spell_controls.gd").new()
 var enemy_summon_round=-1
 var area=Rect2(0,0,1280,800)
@@ -202,9 +204,14 @@ func _ready():
 	add_child(choice)
 	choice.decided.connect(finish_choice)
 	game.hand_full.connect(tell.bind("Рука заполнена"))
-	reset(true)
 
-func reset(example):
+func reset():
+	clear_board()
+	game.reset(shuffle_cards,-1,player_deck)
+	start_intro(RoundIntro.new(game,true))
+
+func clear_board():
+	tab_held=false
 	if formation_motion!=null: formation_motion.kill()
 	formation_motion=null
 	formation_units.clear()
@@ -229,11 +236,6 @@ func reset(example):
 	hand=[]
 	enemy_summon_round=-1
 	portraits.clear()
-	game.reset(example)
-	if example:
-		tell("Для призыва поднимите бойца выше скамейки")
-	else:
-		start_intro(RoundIntro.new(game,true))
 
 func start_intro(snapshot):
 	auto_wait=0.0
@@ -301,10 +303,6 @@ func schedule_turn():
 		auto_wait=.5
 
 func first_affordable_fighter():
-	if game.demo:
-		for i in game.enemy_hand.size():
-			var option=game.card_data(game.enemy_hand[i])
-			if game.Abilities.choices(option) and game.can_play(option,1): return i
 	for i in game.enemy_hand.size():
 		var data=game.card_data(game.enemy_hand[i])
 		if !data.has("speed") and game.can_play(data,1): return i
@@ -388,7 +386,6 @@ func on_spawn(u):
 	u.wide=0.0
 	u.aura=0.0
 	u.pos=Vector2(1020,120) if u.side else pointer
-	if game.demo and game.turn==6 and pointer.x<0: u.pos=Vector2(640,132 if u.side else 668)
 
 func hand_layer(index):
 	return badges.z_index+1+index
@@ -789,7 +786,7 @@ func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
 	dirty=true
 	if game.ending:
-		reset(false)
+		reset()
 		return
 	spells.clear_selection()
 	if game.phase==MatchState.Phase.RESPONSE:
@@ -820,7 +817,7 @@ func enemy_spell_response():
 func continue_exchange():
 	busy=true
 	if game.phase==MatchState.Phase.RESPONSE and game.priority==1:
-		await get_tree().create_timer(.65).timeout
+		await get_tree().create_timer(.65,false).timeout
 		enemy_spell_response()
 		if game.pending: game.confirm_spells(1)
 		else: game.skip_response(1)
@@ -833,7 +830,7 @@ func continue_exchange():
 		var entry=game.stack.back()
 		spells.resolving_spell=entry
 		dirty=true
-		await get_tree().create_timer(SPELL_HIGHLIGHT).timeout
+		await get_tree().create_timer(SPELL_HIGHLIGHT,false).timeout
 		if !is_same(spells.resolving_spell,entry): return
 		game.resolve_next()
 		dirty=true
@@ -853,16 +850,16 @@ func continue_exchange():
 	var pairs=game.prepare_combat()
 	if game.phase==MatchState.Phase.STRIKES:
 		busy=true
-		await get_tree().create_timer(.30).timeout
+		await get_tree().create_timer(.30,false).timeout
 		for pair in pairs:
 			for step in game.Combat.steps(pair[0],pair[1]):
 				if step[0].life>0: await strike(step[0],step[1],step[2])
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
-			await get_tree().create_timer(.24).timeout
+			await get_tree().create_timer(.24,false).timeout
 		game.finish_combat()
 		dirty=true
-		await get_tree().create_timer(.36).timeout
+		await get_tree().create_timer(.36,false).timeout
 		busy=false
 		dirty=true
 		if game.ending: return
@@ -903,8 +900,6 @@ func handle(e):
 			activate_button()
 			return
 		if e.keycode==KEY_ESCAPE and spells.escape(): return
-		if e.keycode==KEY_R: reset(false)
-		if e.keycode==KEY_D: reset(true)
 		if e.keycode==KEY_ESCAPE: cancel()
 		if game.can_attack(0) and drag==null and replacement==null and spells.selected<0:
 			if e.physical_keycode==KEY_A:
@@ -1544,9 +1539,7 @@ func _draw():
 	box(Rect2(1175,622,46,20),Color("246989") if auto_pass else EDGE,INK,10)
 	draw_circle(Vector2(1210 if auto_pass else 1186,632),7,SKY if auto_pass else WHITE)
 	box(Rect2(18,14,162,39),INK,GOLD)
-	txt("←   Галерея",99,33,17,GOLD)
-	txt("R   Новая игра",1184,area.end.y-55,15,WHITE)
-	txt("D   Демо",1184,area.end.y-31,15,GOLD)
+	txt("←   В меню",99,33,17,GOLD)
 	draw_action()
 	if intro:
 		draw_round_intro()

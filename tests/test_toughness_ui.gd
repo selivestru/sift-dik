@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 
 func check(ok):
@@ -13,11 +15,12 @@ func _initialize():
 func run():
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	var field=table.field
 	var parts=field.parts
 	var game=field.game
 	for side in 2:
-		field.reset(true)
+		Fixture.board(field)
 		var derek=game.group(side)[1]
 		var tough=game.spawn(side,game.Catalog.CHICK)
 		check(!parts.armored(derek) and !parts.armored(tough))
@@ -49,7 +52,7 @@ func run():
 		parts._process(.8)
 		check(parts.armored(derek) and field.skill_icons(derek).count("Стойкость")==1)
 		game.spawn(side,game.Catalog.CHICK)
-		field.reset(true)
+		Fixture.board(field)
 		check(!parts.armor_effects)
 	var first=game.spawn(0,game.Catalog.CHICK)
 	var second=game.spawn(1,game.Catalog.CHICK)
@@ -66,7 +69,7 @@ func run():
 	check(game.Combat.impact(game,first,second,false)==[0] and !parts.blocks)
 	first.power=2
 	check(game.Combat.impact(game,first,second,false)==[1] and parts.blocks.size()==1)
-	field.reset(true)
+	Fixture.board(field)
 	check(!parts.blocks)
 	if !failed: print("PASS toughness_ui")
 	quit(int(failed))

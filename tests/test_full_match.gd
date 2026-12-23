@@ -32,7 +32,7 @@ func check_hand():
 		check(field.hand[i].data==game.card_data(game.hand[i]))
 
 func check_start():
-	check(!game.demo and game.turn==1 and game.hp==[20,20] and !game.ending)
+	check(game.turn==1 and game.hp==[20,20] and !game.ending)
 	check(game.hand.size()==5 and game.enemy_hand.size()==5)
 	check(game.decks[0].size()==35 and game.decks[1].size()==35)
 	check(game.reserve==[0,0] and game.mana==[1,1])
@@ -40,16 +40,6 @@ func check_start():
 	check(!game.pending and !game.stack and !game.units and game.phase==game.Phase.ACTION)
 	check(field.busy and field.intro and !field.hand.back().visible)
 	check(game.history.size()==11 and game.history.front().event=="round")
-	check_hand()
-
-func check_demo():
-	check(game.demo and game.turn==6 and game.hp==[18,20] and !game.ending)
-	check(game.enemy_hand==[0,1,0,2,4,3] and game.hand==[0,1,game.Catalog.TRIAD,2,4,3]+[game.Catalog.JOSY,game.Catalog.MAYA])
-	check(game.decks[0].size()==30 and game.decks[1].size()==32)
-	check(game.mana==[6,4] and game.reserve==[2,1])
-	check(game.group(0).size()==2 and game.group(1).size()==2)
-	check(game.can_attack(0) and !game.passed and !game.pending and !game.stack)
-	check(!field.busy and !field.intro and field.spells.selected<0 and !field.auto_wait)
 	check_hand()
 
 func _initialize():
@@ -163,13 +153,11 @@ func run():
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
 	table.set_process_input(false)
+	seed(1)
+	table.start_match(null,false)
 	field=table.field
 	game=field.game
 	field.auto_pass=true
-	check_demo()
-	# Фиксируем жеребьёвку для сценария с атакой на шестом и восьмом раундах.
-	seed(1)
-	key(KEY_R)
 	for goal in ["Победа","Поражение","Ничья"]:
 		await play_to_end(goal)
 		if failed: break
@@ -177,22 +165,7 @@ func run():
 			"Победа": click_restart()
 			"Поражение": key(KEY_SPACE)
 			"Ничья":
-				key(KEY_D)
-				check_demo()
-				key(KEY_R)
-	if !failed:
-		check_start()
-		field.auto_pass=false
-		while field.busy: await process_frame
-		key(KEY_D)
-		check_demo()
-		check(game.play(3,game.group(0)[0]))
-		key(KEY_D)
-		check_demo()
-		field.spells.select_card(3)
-		check(field.spells.selected==3)
-		key(KEY_R)
-		check_start()
-		check(field.spells.selected<0)
+				table.exit_match()
+				check(!table.field and !table.menu.modal and table.menu.body.visible)
 	if !failed: print("PASS full_match")
 	quit(int(failed))

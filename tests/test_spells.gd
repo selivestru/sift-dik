@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const MatchState=preload("res://core/match/match_state.gd")
 const Phase=MatchState.Phase
 var failed=false
@@ -24,7 +26,7 @@ func check(ok):
 		push_error("Check failed ",get_stack())
 
 func reset():
-	g.reset(true)
+	Fixture.round_six(g)
 	ally=g.group(0)[0]
 	foe=g.group(1)[0]
 

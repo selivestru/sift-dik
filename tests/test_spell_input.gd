@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 var board
 var field
@@ -27,6 +29,7 @@ func _initialize(): call_deferred("run")
 func run():
 	board=load("res://table.tscn").instantiate()
 	root.add_child(board)
+	Fixture.start(board)
 	board.set_process_input(false)
 	field=board.field
 	g=field.game
@@ -86,7 +89,7 @@ func run():
 	while field.busy: await process_frame
 	check(g.hand.size()==field.hand.size())
 	for i in g.hand.size(): check(field.hand[i].data==g.Catalog.lookup(g.hand[i]))
-	field.reset(true)
+	Fixture.board(field)
 	await create_timer(.4).timeout
 	allies=g.group(0)
 	g.enter_combat(allies[0])
@@ -99,7 +102,7 @@ func run():
 	click(field.BUTTON)
 	while field.busy: await process_frame
 	check(g.group(0).size()==1 and allies[1].power==4 and g.turn==6)
-	field.reset(true)
+	Fixture.board(field)
 	check(field.hand[-2].card_id==g.Catalog.JOSY and g.can_play(field.hand[-2].data))
 	check(field.hand.back().card_id==g.Catalog.MAYA)
 	check(g.play(g.hand.size()-1))
@@ -121,7 +124,7 @@ func run():
 	quit(int(failed))
 
 func opponent_formation():
-	field.reset(true)
+	Fixture.board(field)
 	g.round_owner=1
 	g.priority=1
 	g.mana[1]=0

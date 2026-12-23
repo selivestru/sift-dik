@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 
 func check(ok):
@@ -13,12 +15,13 @@ func _initialize():
 func run():
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	var field=table.field
 	var fx=field.flights
 	var g=field.game
 	var c=g.Catalog
 	for side in 2:
-		field.reset(true)
+		Fixture.board(field)
 		g.round_owner=side
 		g.priority=side
 		var source=g.group(side)[1] if !side else g.spawn(side,c.CHICK)
@@ -39,7 +42,7 @@ func run():
 		check(fx.visible_barrier(target) and field.skill_icons(target).count("Щит")==1)
 		check(g.Abilities.damage(target,1)==0 and !target.barrier)
 		check(field.status_layer(target)!=field.shield)
-	field.reset(true)
+	Fixture.board(field)
 	g.deal(0)
 	var allies=g.group(0)
 	check(g.play(g.hand.find(c.TOGETHER),allies) and !fx.active)
@@ -53,7 +56,7 @@ func run():
 	check(field.status_layer(allies[0])==field.mist)
 	fx.advance(.10)
 	check(field.status_layer(allies[0])==field.shield)
-	field.reset(true)
+	Fixture.board(field)
 	check(!fx.active)
 	var fx_break=field.shatter
 	var lily=g.group(0)[0]
@@ -80,7 +83,7 @@ func run():
 	check(g.Combat.impact(g,lily,chick,false)==[0] and chick.barrier and !fx_break.effects)
 	lily.power=1
 	check(g.Combat.impact(g,lily,chick,false)==[0] and fx_break.effects.size()==1)
-	field.reset(true)
+	Fixture.board(field)
 	check(!fx_break.effects)
 	g.group(0)[0].barrier=true
 	check(g.pass_turn(0) and g.pass_turn(1))

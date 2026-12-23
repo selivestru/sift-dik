@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const Catalog=preload("res://cards/catalog.gd")
 const MatchState=preload("res://core/match/match_state.gd")
 const TEST_ID=97
@@ -51,12 +53,13 @@ func click(point,button):
 
 func run():
 	# Отдельный процесс теста. Используем имеющуюся иллюстрацию для проверки выбора текстуры.
-	check(!Catalog.gallery_ids().has(TEST_ID))
+	check(!Catalog.collection_ids().has(TEST_ID))
 	Catalog._cards[TEST_ID]={"name":"Проверка","art":"snow","energy":2,"factions":["nerds"],
 		"rarity":"Обычная","quote":"Тест","attack":2,"health":9}
 	check_combat()
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process_input(false)
 	var field=table.field
 	var game=field.game
@@ -79,24 +82,22 @@ func run():
 		check(table.viewing==TEST_ID and table.inspected.full==field.portraits[TEST_ID])
 		click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
 	check(field.portraits[TEST_ID]!=field.portraits[0])
-	click(table.MENU.get_center(),MOUSE_BUTTON_LEFT)
-	check(table.gallery and table.page_count()==5)
-	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
-	check(table.cards[0].card_id==Catalog.TREMOLO and table.cards[1].card_id==Catalog.DEREK)
-	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
-	check(table.cards[0].card_id==Catalog.MAYA and table.cards[1].card_id==Catalog.TOGETHER)
-	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
-	check(table.cards[0].card_id==Catalog.JOSY and table.cards[1].card_id==Catalog.TRIAD)
-	click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_DOWN)
-	check(table.cards[0].card_id==TEST_ID)
+	table.return_home()
+	table.menu.resize_menu(Rect2(0,0,1280,800))
+	table.menu.go(table.menu.Page.CARDS)
 	await process_frame
-	click(table.cards[0].position,MOUSE_BUTTON_RIGHT)
+	await process_frame
+	var browser=table.menu.browser
+	check(browser.cards.size()==9 and browser.grid.columns==4)
+	check(browser.grid.get_parent().get_v_scroll_bar().max_value>browser.grid.get_parent().size.y)
+	var event=InputEventMouseButton.new()
+	event.button_index=MOUSE_BUTTON_RIGHT
+	event.pressed=true
+	browser.cards[TEST_ID].get_parent().gui_input.emit(event)
 	check(table.viewing==TEST_ID)
 	click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
-	for i in 4: click(Vector2.ZERO,MOUSE_BUTTON_WHEEL_UP)
-	check(table.cards[0].card_id==0 and table.cards[1].visible)
-	click(table.SWITCH.get_center(),MOUSE_BUTTON_LEFT)
-	field.reset(true)
+	Fixture.start(table)
+	field=table.field
 	click(Vector2(field.hand_x(3,false),field.area.end.y-15),MOUSE_BUTTON_RIGHT)
 	check(table.viewing==2 and table.inspected.data.speed=="Быстрое")
 	Catalog._cards.erase(TEST_ID)

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const MatchState=preload("res://core/match/match_state.gd")
 const C=MatchState.Catalog
 const AI=preload("res://core/match/opponent.gd")
@@ -17,9 +19,9 @@ func fresh(side=0):
 	return g
 
 func decks():
-	for demo in [true,false]:
+	for late in [true,false]:
 		var g=fresh()
-		g.reset(demo,0)
+		if late: Fixture.round_six(g)
 		for side in 2:
 			var cards=g.decks[side]+(g.enemy_hand if side else g.hand)
 			for u in g.group(side): cards.append(u.card_id)

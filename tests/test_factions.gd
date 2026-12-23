@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const Catalog=preload("res://cards/catalog.gd")
 const Factions=Catalog.Factions
 var failed=false
@@ -51,6 +53,7 @@ func run():
 	check_catalog()
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process_input(false)
 	var f=table.field
 	var game=f.game
@@ -84,16 +87,14 @@ func run():
 	click.pressed=true
 	click.position=table.to_global(table.MENU.get_center())
 	table._input(click)
-	check(table.gallery and !table.tooltip.visible)
-	for page in table.page_count():
-		table.show_page(page)
-		tip(badge,"")
-		for side in 2:
-			for index in 2:
-				tip(f.to_global(f.deck_badge_center(side,index)),"")
-	table.show_page(0)
-	var lily=table.cards[0]
-	var snow=table.cards[1]
+	check(table.menu.modal and !table.tooltip.visible)
+	table.menu.dismiss()
+	table.return_home()
+	table.menu.go(table.menu.Page.CARDS)
+	await process_frame
+	await process_frame
+	var lily=table.menu.browser.cards[0]
+	var snow=table.menu.browser.cards[1]
 	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
 	tip(lily.to_global(lily.badge_center(1)),"СЕКСи")
 	tip(snow.to_global(snow.badge_center(0)),"ДИКи")
@@ -101,15 +102,15 @@ func run():
 	tip(lily.to_global(lily.badge_center(0)+Vector2(0,24)),"Пурпурная роза")
 	tip(lily.to_global(lily.badge_center(0).lerp(lily.badge_center(1),.5)),"")
 	tip(lily.to_global(lily.badge_center(1)-Vector2(0,24)),"СЕКСи")
-	tip(f.to_global(f.deck_badge_center(0,0)),"")
 	table.open_viewer(0)
 	tip(lily.to_global(lily.badge_center(0)),"")
 	table.close_viewer()
 	tip(badge,"")
 	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
-	click.position=table.to_global(table.SWITCH.get_center())
-	table._input(click)
-	check(!table.gallery and !table.tooltip.visible)
+	table.menu.go(table.menu.Page.DECKS)
+	check(!table.tooltip.visible)
+	Fixture.start(table)
+	await create_timer(.5).timeout
 	tip(badge,"Изворотливость")
 	if !failed: print("PASS factions")
 	quit(int(failed))

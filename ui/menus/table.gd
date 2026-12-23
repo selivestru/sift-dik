@@ -3,23 +3,17 @@ extends Node2D
 const GOLD = Color("e5bc76")
 const INK = Color("101528")
 const MILK = Color("fff2d6")
-const PINK = Color("ff697c")
-const BLUE = Color("52e9dc")
 const Field=preload("res://ui/board/field.gd")
-var field=Field.new()
+var field
+var menu=preload("res://ui/menus/main_menu.gd").new()
 const MENU=Rect2(18,14,162,39)
 const CardView = preload("res://ui/cards/card.gd")
-const SWITCH = Rect2(948,36,258,54)
 var close_rect:Rect2
 var screen:Rect2
-var gallery=false
 var fan=preload("res://ui/menus/card_fan.gd").new()
 var full_art=false
 var viewing:
 	get: return inspected.card_id if inspected else -1
-var cards=[]
-var gallery_ids=CardView.Catalog.gallery_ids()
-var page=0
 var inspected:
 	get: return fan.selected
 var viewer=Node2D.new()
@@ -27,6 +21,8 @@ var tooltip=preload("res://ui/cards/hover_tip.gd").new()
 var background=GradientTexture2D.new()
 
 func _ready():
+	get_tree().auto_accept_quit=false
+	get_window().close_requested.connect(request_close)
 	background.width=512
 	background.height=512
 	background.fill=GradientTexture2D.FILL_RADIAL
@@ -35,13 +31,12 @@ func _ready():
 	background.gradient=Gradient.new()
 	background.gradient.offsets=PackedFloat32Array([0,.5,1])
 	background.gradient.colors=PackedColorArray([Color("192f42"),Color("142537"),Color("090e1c")])
-	add_child(field)
-	field.inspect.connect(open_viewer)
-	for i in 2:
-		var view=CardView.new()
-		add_child(view)
-		cards.append(view)
-	show_page(0)
+	process_mode=PROCESS_MODE_ALWAYS
+	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(menu)
+	menu.play.connect(start_match)
+	menu.inspect.connect(open_viewer)
+	menu.changed.connect(tooltip.hide)
 	add_child(fan)
 	fan.z_index=180
 	fan.hide()
@@ -53,21 +48,64 @@ func _ready():
 	resize_table()
 	viewer.draw.connect(draw_viewer)
 	add_child(tooltip)
-	layout_cards()
+
+func request_close():
+	if !menu.dirty():
+		get_tree().quit()
+		return
+	if menu.modal: menu.dismiss()
+	if full_art: close_viewer()
+	if viewing>=0: close_viewer()
+	menu.confirm("Закрыть игру?","Несохранённые изменения в колоде будут потеряны.","Выйти",get_tree().quit)
+
+func start_match(deck,shuffle_cards=true):
+	tooltip.hide()
+	menu.body.hide()
+	menu.toast.hide()
+	field=Field.new()
+	field.process_mode=PROCESS_MODE_PAUSABLE
+	field.player_deck=deck
+	field.shuffle_cards=shuffle_cards
+	field.area=screen
+	field.inspect.connect(open_viewer)
+	add_child(field)
+	field.reset()
+
+func exit_match():
+	if field.game.ending:
+		return_home()
+		return
+	field.tab_held=false
+	get_tree().paused=true
+	menu.confirm("Выйти в меню?","Текущая партия завершится. Вернуться к ней будет нельзя.","В меню",return_home,resume_match)
+
+func resume_match():
+	get_tree().paused=false
+
+func return_home():
+	field.hide()
+	field.queue_free()
+	field=null
+	resume_match()
+	menu.go(menu.Page.HOME)
 
 func hovered_card(point):
 	if viewing>=0:
 		if full_art or fan.dragging or (fan.motion and fan.motion.is_running()): return null
 		return inspected
-	if !gallery and field.choice.visible: return field.choice.card_at(point)
-	if !gallery and (field.drag!=null or field.game.ending or field.intro): return null
+	if !field: return menu.card_at(point)
+	if field.choice.visible: return field.choice.card_at(point)
+	if field.drag!=null or field.game.ending or field.intro: return null
 	var top=null
-	for card in (cards if gallery else field.hand):
+	for card in field.hand:
 		if !card.visible or (top!=null and card.z_index<top.z_index): continue
 		if Rect2(-173,-250,346,504).has_point(card.to_local(point)): top=card
 	return top
 
 func update_tips(point):
+	if menu.modal or (menu.browser and menu.browser.popup_open()):
+		tooltip.hide()
+		return
 	var card=hovered_card(point)
 	var id=""
 	var skills=[]
@@ -84,7 +122,9 @@ func update_tips(point):
 			return
 		skills=card.skill_tip(local)
 		id=card.faction_at(local)
-	elif viewing<0 and !gallery and !field.choice.visible and field.drag==null and !field.game.ending and !field.intro:
+	elif viewing<0 and !field and menu.browser and menu.preview_id<0:
+		id=menu.browser.faction_at(point)
+	elif viewing<0 and field and !field.choice.visible and field.drag==null and !field.game.ending and !field.intro:
 		# Между движущимися картами курсор может на мгновение попасть на скамейку.
 		if field.hover<0:
 			skills=field.skill_tip(field.to_local(point))
@@ -93,24 +133,15 @@ func update_tips(point):
 	elif skills: tooltip.display(skills,cursor,screen)
 	else: tooltip.hide()
 
-func page_count():
-	return ceili(gallery_ids.size()/2.0)
-
-func show_page(index):
-	page=clampi(index,0,page_count()-1)
-	for i in cards.size():
-		var slot=page*2+i
-		if slot<gallery_ids.size():
-			cards[i].setup(gallery_ids[slot])
-			cards[i].queue_redraw()
-	layout_cards()
-	queue_redraw()
-
 func open_viewer(card_id):
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))
 	tooltip.hide()
-	field.paused=true
+	if field: field.paused=true
+	else:
+		menu.hide_preview()
+		menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
+		get_viewport().gui_release_focus()
 	viewer.queue_redraw()
 
 func show_art():
@@ -126,28 +157,19 @@ func close_viewer():
 		fan.show()
 	else:
 		fan.clear()
-		field.paused=gallery
+		if field: field.paused=false
+		else: menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
 	viewer.queue_redraw()
-
-func layout_cards(delta=0.0):
-	field.visible=!gallery
-	field.paused=gallery or viewing>=0
-	for i in 2:
-		var view=cards[i]
-		view.visible=gallery and page*2+i<gallery_ids.size()
-		if !view.visible: continue
-		view.position=Vector2(640 if page*2+1>=gallery_ids.size() else 398+i*484,387)
-		var mouse=view.get_local_mouse_position().abs()
-		var zoom=1.04 if mouse.x<169 and mouse.y<240 and viewing<0 else 1.0
-		view.scale=view.scale.lerp(Vector2.ONE*zoom,1.0-exp(-16.0*delta))
 
 func resize_table():
 	var size=get_viewport_rect().size
 	position=(size-Vector2(1280,800))*.5
 	screen=Rect2(-position,size)
-	field.area=screen
-	field.choice.queue_redraw()
-	field.dirty=true
+	menu.resize_menu(screen)
+	if field:
+		field.area=screen
+		field.choice.queue_redraw()
+		field.dirty=true
 	close_rect=Rect2(screen.end.x-90,screen.position.y+20,64,64)
 	fan.resize(screen)
 	viewer.queue_redraw()
@@ -214,57 +236,30 @@ func draw_full_art():
 	else:
 		viewer.draw_multiline_string(font,origin,quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
 
-func _process(delta):
-	if gallery: layout_cards(delta)
+func _process(_delta):
 	update_tips(get_global_mouse_position())
-
-func label(s,x,y,size,color=MILK,accent=false):
-	draw_string(CardView.Fonts.display if accent else CardView.Fonts.body,Vector2(x-300,y),s,HORIZONTAL_ALIGNMENT_CENTER,600,size,color)
-
-func shape(points,color):
-	draw_colored_polygon(PackedVector2Array(points),color)
-
-func plaque(x,y,w,h,c,edge,cut=12):
-	var p = PackedVector2Array([Vector2(x+cut,y),Vector2(x+w-cut,y),Vector2(x+w,y+cut),Vector2(x+w,y+h-cut),Vector2(x+w-cut,y+h),Vector2(x+cut,y+h),Vector2(x,y+h-cut),Vector2(x,y+cut)])
-	draw_colored_polygon(p,c)
-	p.append(p[0])
-	draw_polyline(p,edge,2,true)
 
 func _draw():
 	draw_rect(screen,Color("090e1c"))
 	draw_texture_rect(background,Rect2(-128,-377,1536,1536),false)
-	if !gallery: return
-	plaque(screen.position.x+22,screen.position.y+20,screen.size.x-44,screen.size.y-40,Color.TRANSPARENT,Color(GOLD,.4),28)
-	label("S I F T  /  D I K",158,70,23,GOLD,true)
-	plaque(948,36,258,54,INK,GOLD)
-	label("К полю   →",1077,70,20,GOLD,true)
-	label("К А Р Т Ы",640,74,28,MILK,true)
-	for card in cards:
-		if !card.visible: continue
-		var x=card.position.x
-		label("ЗАКЛИНАНИЕ" if card.spell else "БОЕЦ",x,687,16,GOLD)
-		label(card.data.rarity,x,715,19,CardView.GEMS[card.data.rarity])
-	if page_count()>1:
-		label("←  %d / %d  →     •     Колесо мыши или стрелки     •     ПКМ для просмотра"%[page+1,page_count()],640,758,16)
-	else:
-		label("ПКМ по карте     •     Просмотр карты и связанных карт",640,758,18)
 
 func _input(e):
 	if e is InputEventKey and e.pressed and !e.echo and e.keycode==KEY_F11:
 		var window=get_window()
 		window.mode=Window.MODE_WINDOWED if window.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		get_viewport().set_input_as_handled()
 		return
-	if field.choice.visible:
+	if menu.modal:
+		if e.is_action_pressed("ui_cancel"):
+			menu.dismiss()
+			get_viewport().set_input_as_handled()
+		return
+	if field and e is InputEventKey and e.keycode==KEY_TAB and !e.pressed:
 		field.handle(e)
 		return
 	var click=e is InputEventMouseButton and e.pressed
-	if click and !gallery and viewing<0 and e.button_index==MOUSE_BUTTON_LEFT and field.AUTO_BUTTON.has_point(field.to_local(e.position)):
-		field.toggle_auto_pass()
-		return
-	if e is InputEventKey and e.keycode==KEY_TAB and !e.pressed:
-		field.handle(e)
-		return
 	if viewing>=0:
+		get_viewport().set_input_as_handled()
 		if e.is_action_pressed("ui_cancel") or (click and e.button_index==MOUSE_BUTTON_RIGHT):
 			close_viewer()
 		elif full_art:
@@ -273,28 +268,28 @@ func _input(e):
 		else:
 			fan.handle(e,close_rect)
 		return
-	if field.busy and !gallery:
+	if !field:
+		if e.is_action_pressed("ui_cancel"):
+			if menu.page!=menu.Page.EDIT and get_viewport().gui_get_focus_owner() is LineEdit: get_viewport().gui_release_focus()
+			else: menu.back()
+			get_viewport().set_input_as_handled()
+		return
+	if field.choice.visible:
+		field.handle(e)
+		return
+	if click and e.button_index==MOUSE_BUTTON_LEFT:
+		var p=field.to_local(e.position)
+		if MENU.has_point(p):
+			exit_match()
+			get_viewport().set_input_as_handled()
+			return
+		if field.AUTO_BUTTON.has_point(p):
+			field.toggle_auto_pass()
+			return
+	if field.busy:
 		if field.waiting_for_opponent():
 			field.handle(e)
 		elif field.intro and click and e.button_index==MOUSE_BUTTON_LEFT:
 			field.intro.speed=4.0
-		return
-	if click and e.button_index==MOUSE_BUTTON_LEFT and (SWITCH if gallery else MENU).has_point(to_local(e.position)):
-		tooltip.hide()
-		field.cancel()
-		gallery=!gallery
-		queue_redraw()
-		layout_cards()
-		return
-	if gallery:
-		if click and e.button_index==MOUSE_BUTTON_RIGHT:
-			for card in cards:
-				if card.visible and Rect2(-173,-250,346,504).has_point(card.to_local(e.position)):
-					open_viewer(card.card_id)
-					break
-		elif click and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			show_page(page+(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
-		elif e is InputEventKey and e.pressed and e.keycode in [KEY_LEFT,KEY_RIGHT]:
-			show_page(page+(-1 if e.keycode==KEY_LEFT else 1))
 		return
 	field.handle(e)

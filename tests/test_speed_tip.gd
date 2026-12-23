@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 var table
 
@@ -28,6 +30,7 @@ func check_tip(card,speed):
 func run():
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process_input(false)
 	var field=table.field
 	var speeds=["Взрывное","Быстрое","Медленное"]
@@ -42,10 +45,12 @@ func run():
 		check(field.hover==slot)
 		check_tip(card,speeds[i])
 		field.cancel()
-	table.gallery=true
-	table.layout_cards()
-	check_tip(table.cards[1],speeds[0])
-	table.update_tips(table.cards[0].to_global(Vector2(0,116)))
+	table.return_home()
+	table.menu.go(table.menu.Page.CARDS)
+	await process_frame
+	await process_frame
+	check_tip(table.menu.browser.cards[1],speeds[0])
+	table.update_tips(table.menu.browser.cards[11].to_global(Vector2.ZERO))
 	check(!table.tooltip.visible)
 	table.open_viewer(1)
 	for i in 3:

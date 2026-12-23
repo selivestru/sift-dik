@@ -1,0 +1,470 @@
+extends "res://ui/menus/menu_controls.gd"
+
+signal inspect(id)
+signal play(deck)
+signal changed
+
+const Browser=preload("res://ui/menus/card_browser.gd")
+const HomeArt=preload("res://ui/menus/home_art.gd")
+const LOGO=preload("res://art/icon.png")
+enum Page { HOME, PLAY, DECKS, CARDS, EDIT, SOUND }
+const SIDEBAR=324
+var library=Decks.new()
+var page=Page.HOME
+var body=Control.new()
+var music=AudioStreamPlayer.new()
+var audio_path="user://siftdik_audio.cfg"
+var music_percent=100
+var volume_changed=false
+var browser
+var modal
+var toast
+var toast_motion
+var hero=-1
+var artwork
+var selected=-1
+var draft=[]
+var edit_index=-1
+var title_field
+var rows
+var counter
+var faction_caption
+var preview
+var preview_id=-1
+var deck_scroll
+
+func _ready():
+	library.load_local()
+	add_child(body)
+	music.stream=preload("res://audio/menu-theme.mp3")
+	add_child(music)
+	load_volume()
+	if DisplayServer.get_name()!="headless":
+		music.play()
+		body.visibility_changed.connect(func():
+			if body.is_visible_in_tree(): music.play()
+			else: music.stop())
+	toast=label(self,Rect2(),"",19,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+	toast.add_theme_stylebox_override("normal",box(Color("401929f8"),RED,9))
+	toast.z_index=100
+	toast.hide()
+	go(Page.HOME)
+	if library.load_failed: notify("Не удалось прочитать колоды. Файл сохранён без изменений.")
+
+func resize_menu(bounds):
+	if position==bounds.position and size==bounds.size: return
+	position=bounds.position
+	size=bounds.size
+	body.size=size
+	toast.position=size*.5-Vector2(300,29)
+	toast.size=Vector2(600,58)
+	if modal:
+		modal.size=size
+		modal.get_child(0).position=(size-modal.get_child(0).size)*.5
+	if is_node_ready() and body.visible: render()
+
+func notify(message):
+	if toast_motion: toast_motion.kill()
+	toast.text=message
+	toast.modulate.a=1
+	toast.show()
+	toast_motion=create_tween()
+	toast_motion.tween_interval(1.45)
+	toast_motion.tween_property(toast,"modulate:a",0,.25)
+	toast_motion.tween_callback(toast.hide)
+
+func load_volume():
+	var config=ConfigFile.new()
+	if config.load(audio_path)==OK:
+		var value=config.get_value("audio","music",100)
+		if value is int: music_percent=clampi(value,0,100)
+	music.volume_linear=music_percent/100.0
+
+func save_volume():
+	if !volume_changed: return
+	var config=ConfigFile.new()
+	config.set_value("audio","music",music_percent)
+	if config.save(audio_path)==OK:
+		volume_changed=false
+	elif is_inside_tree() and toast.is_inside_tree():
+		notify("Не удалось сохранить громкость музыки")
+
+func _exit_tree():
+	save_volume()
+
+func confirm(title,message,accept,callback,cancel=Callable(),reset=Callable()):
+	if modal: return
+	hide_preview()
+	changed.emit()
+	toast.hide()
+	get_viewport().gui_release_focus()
+	modal=ColorRect.new()
+	modal.color=Color("040914ce")
+	modal.z_index=125
+	place(self,modal,Rect2(Vector2.ZERO,size))
+	var box_size=Vector2(536,228)
+	var dialog=panel(modal,Rect2((size-box_size)*.5,box_size),PANEL,GOLD,12)
+	label(dialog,Rect2(16,21,504,42),title,27,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+	modal.set_meta("cancel",cancel)
+	var desc=label(dialog,Rect2(28,67,480,69),message,19,IVORY,false,HORIZONTAL_ALIGNMENT_CENTER)
+	desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var left=Rect2(30,155,224,46)
+	if reset.is_valid():
+		var discard=button(dialog,left,"Сбросить",func():
+			close_modal()
+			reset.call())
+		discard.add_theme_color_override("font_color",RED)
+	else:
+		button(dialog,left,"Отмена",dismiss)
+	button(dialog,Rect2(282,155,224,46),accept,func():
+		close_modal()
+		callback.call()
+	,true)
+
+func close_modal():
+	modal.hide()
+	modal.queue_free()
+	modal=null
+
+func dismiss():
+	var cancel=modal.get_meta("cancel")
+	close_modal()
+	if cancel.is_valid(): cancel.call()
+
+func go(next):
+	if next==Page.HOME and artwork and body.visible:
+		artwork.advance()
+		return
+	var leaving_sound=page==Page.SOUND and next!=Page.SOUND
+	page=next
+	changed.emit()
+	body.show()
+	toast.hide()
+	if page==Page.HOME:
+		var ids=C.collection_ids()
+		if ids.size()>1: ids.erase(hero)
+		hero=ids.pick_random()
+	if page==Page.PLAY:
+		selected=-1
+	if size.x>0: render()
+	if leaving_sound: save_volume()
+
+func render():
+	var old_name=title_field.text if title_field else ""
+	var filters={}
+	if browser and ((page==Page.EDIT and browser.draft!=null) or (page==Page.CARDS and browser.draft==null)):
+		filters=browser.filter_state()
+	clear_children(body)
+	artwork=null
+	browser=null
+	preview=null
+	preview_id=-1
+	title_field=null
+	panel(body,Rect2(Vector2.ZERO,size),INK,INK,0)
+	if page==Page.HOME:
+		home()
+		return
+	fade(body,Rect2(Vector2.ZERO,size),[Color("1c3044"),INK],[0,1])
+	if page!=Page.EDIT: navigation()
+	if page==Page.SOUND:
+		sound_screen()
+		return
+	if page==Page.PLAY:
+		play_screen()
+		return
+	if page==Page.EDIT:
+		editor()
+		if filters: title_field.text=old_name
+	elif page==Page.DECKS:
+		deck_screen()
+		return
+	var origin=Vector2(SIDEBAR+24,25) if page==Page.EDIT else Vector2(SIDEBAR+32,28)
+	browser=place(body,Browser.new(),Rect2(origin,size-origin-Vector2(24,10)))
+	browser.inspect.connect(inspect.emit)
+	browser.added.connect(add_card)
+	browser.build(library,draft if page==Page.EDIT else null,filters)
+
+func home():
+	artwork=place(body,HomeArt.new(),Rect2(Vector2.ZERO,size))
+	artwork.changed.connect(func(id): hero=id)
+	artwork.start(hero)
+	navigation(true)
+
+func navigation(large=false):
+	var w=SIDEBAR
+	var x=18
+	var y=(size.y-540)*.5 if large else 34
+	if !large: panel(body,Rect2(-2,-2,w+2,size.y+4),Color("0a1220"),EDGE,0)
+	var emblem=75 if large else 49
+	picture(body,Rect2((w-emblem)*.5,y,emblem,emblem),LOGO)
+	label(body,Rect2(0,y+emblem+5,w,69 if large else 50),"SiftDIK",57 if large else 36,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+	var line_y=y+emblem+(92 if large else 68)
+	divider(w*.5,line_y,w-x*2)
+	var options=["Главная","Играть","Коллекция","Настройки","Выйти"]
+	var actions=[go.bind(Page.HOME),go.bind(Page.PLAY),go.bind(Page.DECKS),go.bind(Page.SOUND),get_tree().quit]
+	var active=page
+	var collection=page in [Page.DECKS,Page.CARDS]
+	if collection:
+		options=["Колоды","Карты","Назад"]
+		actions=[go.bind(Page.DECKS),go.bind(Page.CARDS),go.bind(Page.HOME)]
+		active=0 if page==Page.DECKS else 1
+	elif page==Page.SOUND:
+		options=["Звук","Назад"]
+		actions=[go.bind(Page.SOUND),go.bind(Page.HOME)]
+		active=0
+	elif page==Page.PLAY:
+		options=["Против бота","Назад"]
+		actions=[select_bot,go.bind(Page.HOME)]
+		active=0
+	for i in options.size():
+		var top=line_y+30+i*(72 if large else 62)
+		if !large and i==options.size()-1: top=size.y-84
+		var b=button(body,Rect2(x,top,w-x*2,55 if large else 48),options[i],actions[i],i==active,24 if large else 19)
+		if i!=active: b.add_theme_stylebox_override("normal",box(Color("0a122047"),Color("53668066")))
+		if i==active: panel(b,Rect2(0,8,3,b.size.y-16),GOLD,GOLD)
+
+func divider(x,y,width):
+	panel(body,Rect2(x-width*.5,y,width,1),Color("917749"),Color("917749"),0)
+	var jewel=panel(body,Rect2(x-4,y-4,9,9),GOLD,INK,0)
+	jewel.pivot_offset=Vector2(4.5,4.5)
+	jewel.rotation=PI/4
+
+func sound_screen():
+	var x=SIDEBAR+36
+	var width=minf(size.x-x-36,920)
+	label(body,Rect2(x,25,width,54),"Звук",32,GOLD,true)
+	var row=panel(body,Rect2(x,95,width,96),PANEL,EDGE,10)
+	label(row,Rect2(26,0,236,96),"Громкость музыки",21,IVORY,true)
+	var percent=label(row,Rect2(width-108,0,82,96),str(music_percent)+"%",21,GOLD,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	var slider=place(row,HSlider.new(),Rect2(272,28,width-390,40))
+	slider.min_value=0
+	slider.max_value=100
+	slider.step=1
+	slider.value=music_percent
+	var track=box(INK,EDGE,4)
+	track.content_margin_top=4
+	track.content_margin_bottom=4
+	slider.add_theme_stylebox_override("slider",track)
+	slider.add_theme_stylebox_override("grabber_area",box(GOLD,GOLD,4))
+	slider.add_theme_stylebox_override("grabber_area_highlight",box(MINT,MINT,4))
+	slider.value_changed.connect(func(value):
+		music_percent=int(value)
+		music.volume_linear=music_percent/100.0
+		percent.text=str(music_percent)+"%"
+		volume_changed=true)
+
+func play_screen():
+	var x=SIDEBAR+36
+	label(body,Rect2(x,25,650,54),"Выберите колоду",32,GOLD,true)
+	deck_grid(108,true)
+	var deck=Decks.starter() if selected<0 else library.items[selected]
+	var ready=selected<0 or library.playable(deck)
+	var hint="Готовая колода с повторами для проверки игры" if selected<0 else deck.name
+	if !ready: hint="В колоде %d из 40 карт. Дополните её в коллекции." % deck.cards.size()
+	label(body,Rect2(x,size.y-87,size.x-x-300,52),hint,18,DIM if ready else RED)
+	button(body,Rect2(size.x-268,size.y-88,228,54),"Играть",launch,true,23).disabled=!ready
+
+func select_bot():
+	choose(-1)
+
+func launch():
+	if selected<0:
+		play.emit(Decks.starter())
+		return
+	var deck=library.items[selected].duplicate(true)
+	if !library.playable(deck): return
+	deck.factions=Decks.factions(deck.cards)
+	play.emit(deck)
+
+func deck_screen():
+	label(body,Rect2(SIDEBAR+34,22,420,54),"Мои колоды",30,GOLD,true)
+	button(body,Rect2(size.x-253,28,214,44),"+   Новая колода",edit.bind(-1),true)
+	if library.items:
+		deck_grid(108,false)
+	else:
+		var center=Vector2((size.x+SIDEBAR)*.5,size.y*.5)
+		for i in [-1,1,0]:
+			var tile=panel(body,Rect2(center+Vector2(i*49-52,-147),Vector2(104,145)),PANEL,GOLD,9)
+			tile.pivot_offset=Vector2(52,145)
+			tile.rotation=i*.21
+			picture(tile,Rect2(24,43,56,56),LOGO)
+		label(body,Rect2(center.x-300,center.y+34,600,44),"У вас пока нет колод",28,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+		button(body,Rect2(center.x-128,center.y+99,256,51),"Создать колоду",edit.bind(-1),true,20)
+
+func deck_grid(y,picking):
+	var width=size.x-SIDEBAR-64
+	const COLUMNS=4
+	var grid=scroll(body,Rect2(SIDEBAR+34,y,width,size.y-y-(106 if picking else 24)),COLUMNS,22)
+	deck_scroll=grid.get_parent()
+	var w=floorf((width-22-22*(COLUMNS-1))/COLUMNS)
+	for i in range(-1 if picking else 0,library.items.size()):
+		var deck=Decks.starter() if i<0 else library.items[i]
+		var cards=deck.cards
+		var tile=button(grid,Rect2(),"",choose.bind(i) if picking else edit.bind(i),picking and i==selected)
+		tile.custom_minimum_size=Vector2(w,305)
+		if cards:
+			var id=C.TREMOLO if i<0 else cards[0]
+			var rect=Rect2(5,5,w-10,232)
+			portrait(tile,rect,id)
+			fade(tile,rect,[Color("0b132100"),INK],[.55,1])
+			var factions=deck.factions if i<0 else Decks.factions(cards)
+			for j in factions.size():
+				picture(tile,Rect2(w*.5-20+(j-(factions.size()-1)*.5)*47,191,40,40),C.Factions.icon(factions[j]))
+		else: picture(tile,Rect2(w*.5-38,85,76,76),LOGO)
+		var short_deck=cards.size()!=Decks.SIZE
+		if picking and selected==i:
+			var badge=panel(tile,Rect2(10,11,95,29),INK,GOLD,4)
+			label(badge,Rect2(0,0,95,29),"Выбрано",15,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+		if short_deck:
+			var mark=panel(tile,Rect2(w-49,11,38,38),Color("bc263b"),RED,19)
+			label(mark,Rect2(0,0,38,37),"!",27,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+		label(tile,Rect2(8,237,w-16,36),deck.name,20,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+		label(tile,Rect2(8,270,w-16,26),"%d / 40" % cards.size(),16,RED if short_deck else GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+	return grid
+
+func choose(index):
+	if selected==index: return
+	var offset=deck_scroll.scroll_vertical
+	selected=index
+	render()
+	deck_scroll.set_deferred("scroll_vertical",offset)
+
+func edit(index):
+	edit_index=index
+	draft=[] if index<0 else library.items[index].cards.duplicate()
+	go(Page.EDIT)
+
+func editor():
+	panel(body,Rect2(-1,-1,SIDEBAR+1,size.y+2),INK,EDGE,0)
+	button(body,Rect2(16,19,124,36),"←   Колоды",leave_editor,false,16)
+	if edit_index>=0:
+		var del=button(body,Rect2(202,19,104,36),"Удалить",ask_remove,false,16)
+		del.add_theme_color_override("font_color",RED)
+	var title="" if edit_index<0 else library.items[edit_index].name
+	title_field=entry(body,Rect2(16,69,290,44),"Новая колода",title)
+	title_field.max_length=32
+	faction_caption=label(body,Rect2(17,120,290,36),"",17,DIM)
+	rows=scroll(body,Rect2(14,169,SIDEBAR-24,size.y-299),1,7)
+	counter=label(body,Rect2(18,size.y-117,286,33),"",21,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+	button(body,Rect2(16,size.y-72,290,52),"Готово",done,true,21)
+	preview=Card.new()
+	preview.scale=Vector2.ONE*.8
+	preview.z_index=45
+	preview.hide()
+	body.add_child(preview)
+	update_list()
+
+func update_list():
+	hide_preview()
+	clear_children(rows)
+	counter.text="%d / 40" % draft.size()
+	var names=[]
+	for faction in Decks.factions(draft): names.append(C.Factions.NAMES[faction])
+	faction_caption.text="  ·  ".join(names) if names else "До двух фракций"
+	var ids=[]
+	for id in draft:
+		if id not in ids: ids.append(id)
+	ids.sort_custom(Browser.before)
+	if !ids:
+		var hint=label(rows,Rect2(),"Выберите карты справа",18,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+		hint.custom_minimum_size=Vector2(274,74)
+	for id in ids:
+		var data=C.lookup(id)
+		var row=button(rows,Rect2(),"",remove_card.bind(id))
+		row.custom_minimum_size=Vector2(276,49)
+		row.add_theme_stylebox_override("hover",box(PANEL,MINT))
+		row.add_theme_stylebox_override("pressed",box(PANEL,GOLD))
+		row.mouse_entered.connect(show_preview.bind(id,row))
+		row.mouse_exited.connect(hide_preview)
+		# Портрет проявляется под концом названия и заканчивается перед счётчиком.
+		var art=Rect2(112,2,128,45)
+		var strip=place(row,Control.new(),art)
+		strip.mouse_filter=MOUSE_FILTER_IGNORE
+		strip.clip_contents=true
+		var sidebar_art="res://art/"+data.art+"_sidebar.webp"
+		if ResourceLoader.exists(sidebar_art):
+			picture(strip,Rect2(0,0,162,45),load(sidebar_art),TextureRect.STRETCH_SCALE)
+		else:
+			portrait(strip,Rect2(0,0,162,45),id)
+		fade(row,art,[PANEL,Color(PANEL,.728),Color(PANEL,.464),Color(PANEL,.16),Color(PANEL,.096)],
+			[0,.18,.46,.82,1],true)
+		var gem=panel(row,Rect2(6,7,35,35),Color("143e68"),Color("65b7e9"),18)
+		var digits=str(data.energy)
+		var origin=gem.size*.5-Fonts.ink_bounds(Fonts.display,digits,20).get_center()
+		gem.draw.connect(func(): gem.draw_string(Fonts.display,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,20,IVORY))
+		var title=label(row,Rect2(49,0,191,49),data.name,17,IVORY,true)
+		title.add_theme_constant_override("outline_size",4)
+		title.add_theme_color_override("font_outline_color",INK)
+		label(row,Rect2(240,0,34,49),str(draft.count(id)),21,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+	if browser: browser.update_counts()
+
+func show_preview(id,row):
+	if modal or !row.is_inside_tree(): return
+	preview_id=id
+	preview.setup(id,false)
+	preview.position=Vector2(SIDEBAR+153,clampf(row.get_global_rect().get_center().y-global_position.y,212,size.y-212))
+	preview.queue_redraw()
+	preview.show()
+
+func hide_preview():
+	preview_id=-1
+	if preview: preview.hide()
+
+func add_card(id):
+	var message=library.issue(draft,id)
+	if message:
+		notify(message)
+		return
+	draft.append(id)
+	update_list()
+
+func remove_card(id):
+	draft.erase(id)
+	update_list()
+
+func done():
+	if draft.size()!=Decks.SIZE:
+		var warning="«Сбросить» удалит сохранённую колоду." if edit_index>=0 else "«Сбросить» удалит черновик."
+		var message="В колоде %d из 40 карт. Для игры нужны все 40.\n%s" % [draft.size(),warning]
+		confirm("Неполная колода",message,"Сохранить",save_deck,Callable(),reset_deck)
+	else: save_deck()
+
+func reset_deck():
+	if edit_index>=0:
+		remove_deck()
+	else:
+		draft=[]
+		go(Page.DECKS)
+
+func save_deck():
+	if library.store_deck(edit_index,title_field.text,draft): go(Page.DECKS)
+	else: notify("Не удалось сохранить колоду")
+
+func ask_remove():
+	confirm("Удалить колоду?","Колода «%s» будет удалена." % library.items[edit_index].name,"Удалить",remove_deck)
+
+func remove_deck():
+	if library.remove(edit_index): go(Page.DECKS)
+	else: notify("Не удалось удалить колоду")
+
+func dirty():
+	if page!=Page.EDIT: return false
+	if edit_index<0: return !draft.is_empty() or !title_field.text.strip_edges().is_empty()
+	var saved=library.items[edit_index]
+	return draft!=saved.cards or title_field.text.strip_edges()!=saved.name
+
+func back():
+	if modal: dismiss()
+	elif page==Page.EDIT:
+		if draft.size()==Decks.SIZE and dirty():
+			confirm("Выйти без сохранения?","Изменения в колоде будут потеряны.","Выйти",go.bind(Page.DECKS))
+		else: leave_editor()
+	elif page!=Page.HOME: go(Page.HOME)
+
+func leave_editor():
+	if dirty(): done()
+	else: go(Page.DECKS)
+
+func card_at(point):
+	if modal or !body.visible or !browser or preview_id>=0: return null
+	return browser.card_at(point)

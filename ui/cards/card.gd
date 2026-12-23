@@ -45,7 +45,7 @@ var spell:bool
 var speed_rect=Rect2()
 var frame:Texture2D
 const SHIELDS = [preload("res://art/frames/shield.png"), preload("res://art/frames/shield_double.png")]
-func setup(index):
+func setup(index,load_full=true):
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	card_id=index
 	data=Catalog.lookup(index)
@@ -54,7 +54,7 @@ func setup(index):
 	assert(!data.name.is_empty() and Catalog.valid_factions(data) and GEMS.has(data.rarity))
 	assert(!spell or (SPEED_ICONS.has(data.speed) and !data.description.is_empty()))
 	portrait=load("res://art/"+data.art+"_short.webp")
-	full=load("res://art/"+data.art+".webp")
+	full=load("res://art/"+data.art+".webp") if load_full else null
 	skill_rect=Rect2()
 	trigger_rect=Rect2()
 	term_rects.clear()

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 var field
 
@@ -24,6 +26,7 @@ func snapshot(g):
 func run():
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process_input(false)
 	field=table.field
 	field.auto_pass=false
@@ -74,7 +77,7 @@ func run():
 	before=snapshot(g)
 	key(KEY_SPACE)
 	check(snapshot(g)==before)
-	field.reset(true)
+	Fixture.board(field)
 	field.spells.select_card(3)
 	check(field.action()=="Отмена")
 	key(KEY_SPACE)

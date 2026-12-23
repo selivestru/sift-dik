@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 
 func check(ok):
@@ -28,6 +30,7 @@ func _initialize(): call_deferred("run")
 func run():
 	b=load("res://table.tscn").instantiate()
 	root.add_child(b)
+	Fixture.start(b)
 	b.set_process_input(false)
 	f=b.field
 	f.area=Rect2(0,0,1280,800)
@@ -120,7 +123,7 @@ func run():
 	await create_timer(.35).timeout
 	drop(first.pos,Vector2(320,650))
 	check(first.lane==-1 and is_same(f.game.group(0)[0],first))
-	f.reset(true)
+	Fixture.board(f)
 	f.game.round_owner=1
 	f.game.phase=f.game.Phase.BLOCK
 	f.game.group(1)[0].lane=0
@@ -143,7 +146,7 @@ func run():
 	check(!f.can_enter(f.game.group(0)[0]))
 	check(f.drag==null and f.warning.modulate.a==1)
 	await create_timer(.35).timeout
-	f.reset(true)
+	Fixture.board(f)
 	for i in 4: f.game.spawn(0)
 	await create_timer(.4).timeout
 	var old=f.game.group(0)[3]
@@ -164,7 +167,7 @@ func run():
 	check(!is_same(f.game.group(0)[3],old) and is_same(f.game.group(0)[4],neighbor))
 	check(f.game.group(0).size()==6 and f.game.history.back().event=="replace")
 	while f.busy: await process_frame
-	f.reset(true)
+	Fixture.board(f)
 	f.game.round_owner=1
 	f.game.priority=1
 	f.game.spawn(1,f.game.Catalog.NEUTRAL)
@@ -190,7 +193,7 @@ func run():
 	check(f.game.hp[0]==15 and f.game.group(0).size()==1)
 	check(f.game.turn==6 and f.game.can_act(0))
 	# Уязвимого врага можно перетащить к обычному атакующему и освободить.
-	f.reset(true)
+	Fixture.board(f)
 	f.game.mana[1]=0
 	check(f.game.play(0) and f.game.pass_turn(1))
 	var target=f.game.group(1)[0]

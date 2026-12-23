@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const Catalog=preload("res://cards/catalog.gd")
 var failed=false
 var table
@@ -64,6 +66,7 @@ func check_hidden_tips(cards):
 func run():
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process_input(false)
 	var field=table.field
 	var fan=table.fan
@@ -140,7 +143,7 @@ func run():
 	table.open_viewer(2)
 	key(KEY_ESCAPE)
 	check(!field.paused and table.viewing==-1)
-	check(game.hand==hand and game.history==history and game.decks==decks and game.demo)
+	check(game.hand==hand and game.history==history and game.decks==decks)
 	mouse(Vector2(field.hand_x(6,false),field.area.end.y-20),MOUSE_BUTTON_RIGHT)
 	await create_timer(.1).timeout
 	var josy=fan.cards[0]
@@ -170,17 +173,23 @@ func run():
 	check_tips(triad,true)
 	key(KEY_ESCAPE)
 	click(table.MENU.get_center())
-	mouse(table.cards[0].position,MOUSE_BUTTON_RIGHT)
+	check(table.menu.modal and paused)
+	table.menu.dismiss()
+	check(!paused)
+	table.return_home()
+	table.menu.go(table.menu.Page.CARDS)
+	await process_frame
+	table.open_viewer(0)
 	check(fan.cards.size()==1 and table.viewing==0)
 	await create_timer(.1).timeout
 	check_tips(fan.selected,true)
 	click(fan.eye)
-	check_hidden_tips(fan.cards+table.cards)
+	check_hidden_tips(fan.cards+table.menu.browser.cards.values())
 	mouse(center,MOUSE_BUTTON_RIGHT)
 	check(table.viewing==0 and !table.full_art)
 	check_tips(fan.selected,true)
 	click(Vector2(160,240))
-	check(table.viewing==-1 and table.gallery and field.paused)
+	check(table.viewing==-1 and table.menu.page==table.menu.Page.CARDS and !table.field)
 	# Три версии существуют только в этом процессе и используют исходный рендер.
 	var names=["Лили, первокурсница","Лили, королева вечеринки","Лили, звезда сцены"]
 	var group=[90,91,92]

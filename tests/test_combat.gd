@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 var failed=false
 
 func check(ok):
@@ -29,6 +31,7 @@ func record(lane,side,direct):
 func run():
 	b=load("res://table.tscn").instantiate()
 	root.add_child(b)
+	Fixture.start(b)
 	b.set_process_input(false)
 	f=b.field
 	f.struck.connect(record)
@@ -77,7 +80,7 @@ func run():
 	check(f.game.displayed_hp(0)==-5)
 	# Начинаем со стороны игрока, чтобы длительность сценария не зависела от жеребьёвки.
 	seed(2)
-	f.reset(false)
+	f.reset()
 	check(f.game.displayed_hp(0)==20)
 	check(f.busy and !f.hand.back().visible)
 	var click=InputEventMouseButton.new()
@@ -96,7 +99,7 @@ func run():
 	check(f.game.turn==3 and f.hand.size()==7 and f.game.hand.size()==7)
 	for i in f.hand.size():
 		check(f.hand[i].data==f.game.Catalog.lookup(f.game.hand[i]))
-	f.reset(true)
+	Fixture.board(f)
 	f.game.mana[1]=0
 	f.pointer=Vector2(600,400)
 	f.bench_slot=2
@@ -107,7 +110,7 @@ func run():
 	check(f.action()=="Завершить раунд")
 	f.auto_pass=false
 	seed(2)
-	f.reset(false)
+	f.reset()
 	await create_timer(2.8).timeout
 	check(f.game.turn==1 and !f.busy and !f.auto_wait)
 	f.auto_pass=true
@@ -117,7 +120,7 @@ func run():
 		await process_frame
 	check(f.game.turn==3 and f.game.can_act(0) and !f.auto_wait)
 	check(f.hand.size()==7 and f.game.hand.size()==7)
-	f.reset(true)
+	Fixture.board(f)
 	for i in 4: f.game.spawn(1)
 	var wounded=f.game.group(1)[2]
 	wounded.life=1

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const MatchState=preload("res://core/match/match_state.gd")
 const AI=preload("res://core/match/opponent.gd")
 const C=MatchState.Catalog
@@ -18,10 +20,10 @@ func fresh():
 	return g
 
 func paths():
-	check(C.related_ids(4)==[4,5,6,7,C.TRIAD] and C.gallery_ids().has(4))
+	check(C.related_ids(4)==[4,5,6,7,C.TRIAD] and C.collection_ids().has(4))
 	check(C.deck_matches_factions([4],["diks"]))
 	for id in C.PATHS:
-		check(!C.gallery_ids().has(id) and !C.deck_matches_factions([id],["diks"]))
+		check(!C.collection_ids().has(id) and !C.deck_matches_factions([id],["diks"]))
 		check(C.related_ids(id)==[id,4])
 		var g=fresh()
 		check(g.hand[4]==4 and !g.play(4) and !g.play(4,null,0,0))
@@ -110,6 +112,7 @@ func mouse(point,pressed):
 func ui():
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process_input(false)
 	var f=table.field
 	var g=f.game
@@ -163,7 +166,7 @@ func ui():
 	var impacts=[]
 	f.struck.connect(func(_lane,side,_direct): impacts.append(side))
 	for shield in [false,true]:
-		f.reset(true)
+		Fixture.board(f)
 		g.mana[1]=0
 		var d=g.spawn(0,7)
 		check(f.parts.attack_strength(d,0)<1)
@@ -175,7 +178,7 @@ func ui():
 		while f.busy: await process_frame
 		check(impacts==([1,0] if shield else [1]))
 		impacts.clear()
-	f.reset(true)
+	Fixture.board(f)
 	var armor=g.spawn(0,C.CHICK)
 	var foe_dik=g.spawn(1,C.DIK)
 	check(g.Combat.impact(g,foe_dik,armor,false)==[foe_dik.power-1] and f.parts.blocks.size()==1)

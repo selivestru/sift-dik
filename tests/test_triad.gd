@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const Game=preload("res://core/match/match_state.gd")
 const C=Game.Catalog
 var failed=false
@@ -56,7 +58,7 @@ func _initialize():
 		combat(side,3,false,true,2,false)
 		combat(side,3,true,true,2,true)
 	var g=Game.new()
-	g.reset(true)
+	Fixture.round_six(g)
 	check(g.hand[2]==C.TRIAD and g.play(2) and g.mana[0]==0)
 	var triad=g.units.back()
 	var derek=g.group(0)[1]

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Fixture=preload("res://tests/fixture.gd")
+
 const Card=preload("res://ui/cards/card.gd")
 var failed=false
 
@@ -30,6 +32,7 @@ func run():
 		check(Card.Fonts.body.has_char(ch.unicode_at(0)))
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
+	Fixture.start(table)
 	table.set_process(false)
 	var field=table.field
 	check_hand_layers(field)
