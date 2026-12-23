@@ -33,6 +33,34 @@ func key(code):
 func _initialize():
 	call_deferred("run")
 
+func check_tips(card,central):
+	table.update_tips(card.to_global(card.badge_center(0)))
+	check(table.tooltip.visible==central)
+	if central: check(table.tooltip.keys==[card.data.factions[0]])
+	if DisplayServer.get_name()=="headless": return
+	var point=card.skill_slot(0).get_center() if card.data.keywords.size()>1 else card.skill_rect.get_center()
+	table.update_tips(card.to_global(point))
+	check(table.tooltip.visible==central)
+	if central: check(table.tooltip.keys==[card.data.keywords[0]])
+
+func check_hidden_tips(cards):
+	check(table.full_art and !table.tooltip.visible)
+	for card in cards:
+		for i in card.data.factions.size():
+			table.update_tips(card.to_global(card.badge_center(i)))
+			check(!table.tooltip.visible)
+		if card.spell:
+			table.update_tips(card.to_global(card.speed_rect.get_center()))
+			check(!table.tooltip.visible)
+		elif card.skill_rect.has_area():
+			for i in card.data.keywords.size():
+				var slot=card.skill_rect if card.data.keywords.size()==1 else card.skill_slot(i)
+				table.update_tips(card.to_global(slot.get_center()))
+				check(!table.tooltip.visible)
+		for term in card.term_rects:
+			table.update_tips(card.to_global(term.rect.get_center()))
+			check(!table.tooltip.visible)
+
 func run():
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
@@ -113,12 +141,44 @@ func run():
 	key(KEY_ESCAPE)
 	check(!field.paused and table.viewing==-1)
 	check(game.hand==hand and game.history==history and game.decks==decks and game.demo)
+	mouse(Vector2(field.hand_x(6,false),field.area.end.y-20),MOUSE_BUTTON_RIGHT)
+	await create_timer(.1).timeout
+	var josy=fan.cards[0]
+	var triad=fan.cards[1]
+	check_tips(josy,true)
+	check_tips(triad,false)
+	mouse(center,MOUSE_BUTTON_WHEEL_DOWN)
+	check_tips(triad,false)
+	await create_timer(.3).timeout
+	check_tips(triad,true)
+	check_tips(josy,false)
+	key(KEY_LEFT)
+	check_tips(josy,false)
+	await create_timer(.3).timeout
+	check_tips(josy,true)
+	mouse(center,MOUSE_BUTTON_LEFT)
+	var release=center-Vector2(100,0)
+	mouse(release)
+	check_tips(triad,false)
+	mouse(release,MOUSE_BUTTON_LEFT,false)
+	check_tips(triad,false)
+	await create_timer(.3).timeout
+	check_tips(triad,true)
+	click(fan.eye)
+	check_hidden_tips(fan.cards+field.hand)
+	key(KEY_ESCAPE)
+	check_tips(triad,true)
+	key(KEY_ESCAPE)
 	click(table.MENU.get_center())
 	mouse(table.cards[0].position,MOUSE_BUTTON_RIGHT)
 	check(fan.cards.size()==1 and table.viewing==0)
+	await create_timer(.1).timeout
+	check_tips(fan.selected,true)
 	click(fan.eye)
+	check_hidden_tips(fan.cards+table.cards)
 	mouse(center,MOUSE_BUTTON_RIGHT)
 	check(table.viewing==0 and !table.full_art)
+	check_tips(fan.selected,true)
 	click(Vector2(160,240))
 	check(table.viewing==-1 and table.gallery and field.paused)
 	# Три версии существуют только в этом процессе и используют исходный рендер.

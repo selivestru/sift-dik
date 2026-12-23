@@ -76,8 +76,22 @@ func run():
 			check(f.hover==i)
 			tip(point,Factions.NAMES[card.data.factions[j]])
 		f.cancel()
-	table.gallery=true
-	table.layout_cards()
+	var foe=game.group(1)[0]
+	var badge=f.to_global(f.icon_rect(foe,foe.pos,0,1).get_center())
+	tip(badge,"Изворотливость")
+	var click=InputEventMouseButton.new()
+	click.button_index=MOUSE_BUTTON_LEFT
+	click.pressed=true
+	click.position=table.to_global(table.MENU.get_center())
+	table._input(click)
+	check(table.gallery and !table.tooltip.visible)
+	for page in table.page_count():
+		table.show_page(page)
+		tip(badge,"")
+		for side in 2:
+			for index in 2:
+				tip(f.to_global(f.deck_badge_center(side,index)),"")
+	table.show_page(0)
 	var lily=table.cards[0]
 	var snow=table.cards[1]
 	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
@@ -90,5 +104,12 @@ func run():
 	tip(f.to_global(f.deck_badge_center(0,0)),"")
 	table.open_viewer(0)
 	tip(lily.to_global(lily.badge_center(0)),"")
+	table.close_viewer()
+	tip(badge,"")
+	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
+	click.position=table.to_global(table.SWITCH.get_center())
+	table._input(click)
+	check(!table.gallery and !table.tooltip.visible)
+	tip(badge,"Изворотливость")
 	if !failed: print("PASS factions")
 	quit(int(failed))

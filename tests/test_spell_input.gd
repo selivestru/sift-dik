@@ -71,9 +71,16 @@ func run():
 	card(1)
 	click(allies[0].pos)
 	check(allies[0].power==5 and field.hand.size()==5 and g.priority==0)
+	var entries=g.stack.duplicate()
 	click(field.BUTTON)
 	check(field.busy)
-	await create_timer(1.65).timeout
+	for i in range(entries.size()-1,-1,-1):
+		while g.stack.size()>i: await process_frame
+		var entry=entries[i]
+		check(is_same(spells.resolving_spell,entry) and field.flights.has_effects_from(entry))
+		while field.flights.has_effects_from(entry):
+			check(field.busy and g.stack.size()==i and is_same(spells.resolving_spell,entry))
+			await process_frame
 	check(g.group(1)[0].power==5 and allies[0].power==8 and allies[1].power==4)
 	check(g.stack.is_empty() and g.priority==1 and g.turn==6)
 	while field.busy: await process_frame
@@ -87,6 +94,7 @@ func run():
 	click(allies[1].pos)
 	check(field.action()=="Атаковать")
 	click(field.BUTTON)
+	while field.busy: await process_frame
 	check(g.stack.size()==2 and field.action()=="Пропустить")
 	click(field.BUTTON)
 	while field.busy: await process_frame
@@ -108,5 +116,23 @@ func run():
 	click(allies[1].pos)
 	check(g.pending.size()==1 and g.pending[0].targets.size()==2)
 	check(g.forecast().units[0].barrier and !allies[0].barrier)
+	await opponent_formation()
 	if !failed: print("PASS spell_input")
 	quit(int(failed))
+
+func opponent_formation():
+	field.reset(true)
+	g.round_owner=1
+	g.priority=1
+	g.mana[1]=0
+	g.reserve[1]=0
+	await create_timer(.4).timeout
+	field.opponent_action()
+	var first=g.unit_at_lane(1,0)
+	var second=g.unit_at_lane(1,1)
+	var second_start=second.pos
+	await create_timer(field.FORMATION_MOVE*.5).timeout
+	check(field.busy and !g.defending)
+	check(first.pos.y>132 and second.pos==second_start)
+	while field.busy: await process_frame
+	check(g.defending and second.pos.is_equal_approx(field.destination(second)))

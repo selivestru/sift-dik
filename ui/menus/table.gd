@@ -57,7 +57,7 @@ func _ready():
 
 func hovered_card(point):
 	if viewing>=0:
-		if full_art or fan.dragging: return null
+		if full_art or fan.dragging or (fan.motion and fan.motion.is_running()): return null
 		return inspected
 	if !gallery and field.choice.visible: return field.choice.card_at(point)
 	if !gallery and (field.drag!=null or field.game.ending or field.intro): return null
@@ -73,6 +73,11 @@ func update_tips(point):
 	var skills=[]
 	var cursor=to_local(point)
 	if card:
+		# При перелистывании предыдущая карта ещё может быть выше новой.
+		if card.get_parent()==field:
+			if field.hover<0 or field.prediction!=null or field.hand[field.hover]!=card:
+				tooltip.hide()
+				return
 		var local=card.to_local(point)
 		if card.spell and card.speed_rect.has_point(local):
 			tooltip.display([card.data.speed],cursor,screen)
@@ -80,7 +85,9 @@ func update_tips(point):
 		skills=card.skill_tip(local)
 		id=card.faction_at(local)
 	elif viewing<0 and !gallery and !field.choice.visible and field.drag==null and !field.game.ending and !field.intro:
-		skills=field.skill_tip(field.to_local(point))
+		# Между движущимися картами курсор может на мгновение попасть на скамейку.
+		if field.hover<0:
+			skills=field.skill_tip(field.to_local(point))
 		id=field.deck_faction_at(field.to_local(point))
 	if id!="": tooltip.display([id],cursor,screen)
 	elif skills: tooltip.display(skills,cursor,screen)
@@ -194,7 +201,18 @@ func draw_full_art():
 	panel.shadow_size=9
 	panel.shadow_color=Color("00000088")
 	viewer.draw_style_box(panel,box)
-	viewer.draw_multiline_string(font,box.position+Vector2(34,20+font.get_ascent(23)),quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
+	var origin=box.position+Vector2(34,20+font.get_ascent(23))
+	if view.data.has("bold_suffix"):
+		var paragraph=TextParagraph.new()
+		paragraph.width=width
+		paragraph.alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var suffix=view.data.bold_suffix
+		paragraph.add_string(quote.left(-suffix.length()-1),font,23)
+		paragraph.add_string(suffix,CardView.Fonts.display,23)
+		paragraph.add_string("»",font,23)
+		paragraph.draw(viewer.get_canvas_item(),box.get_center()-Vector2(width,paragraph.get_size().y)*.5,MILK)
+	else:
+		viewer.draw_multiline_string(font,origin,quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
 
 func _process(delta):
 	if gallery: layout_cards(delta)
@@ -262,6 +280,7 @@ func _input(e):
 			field.intro.speed=4.0
 		return
 	if click and e.button_index==MOUSE_BUTTON_LEFT and (SWITCH if gallery else MENU).has_point(to_local(e.position)):
+		tooltip.hide()
 		field.cancel()
 		gallery=!gallery
 		queue_redraw()

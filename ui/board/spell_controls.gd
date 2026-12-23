@@ -13,6 +13,7 @@ var editing=-1
 var targets=[]
 var pressed=-1
 var hovered=-1
+var resolving_spell=null
 var preview=Card.new()
 
 func _ready():
@@ -207,7 +208,7 @@ func _draw():
 		for u in entries[hovered].targets: draw_line(icon_pos(hovered),u.pos,GOLD,3,true)
 	if pressed>=0: draw_line(icon_pos(game.stack.size()+pressed),field.pointer,SKY,3,true)
 	for i in entries.size():
-		var active=game.phase==game.Phase.RESOLVING and i==entries.size()-1
+		var active=is_same(entries[i],resolving_spell)
 		draw_icon(icon_pos(i),entries[i],i>=game.stack.size(),active or i==hovered)
 	if field.prediction!=null: return
 	if entries and selected<0 and !field.busy:
@@ -219,4 +220,4 @@ func _draw():
 		elif game.phase==game.Phase.BLOCK:
 			label_at("Ваша защита",left)
 	elif entries and field.busy:
-		label_at("Применение" if game.phase==game.Phase.RESOLVING else "Ход соперника",left)
+		label_at("Применение" if resolving_spell!=null else "Ход соперника",left)

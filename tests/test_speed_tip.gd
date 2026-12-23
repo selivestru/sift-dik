@@ -12,6 +12,7 @@ func _initialize():
 	call_deferred("run")
 
 func check_tip(card,speed):
+	check(is_equal_approx(card.speed_rect.size.y,card.SKILL_HEIGHT))
 	var tip=table.tooltip
 	var point=card.to_global(card.speed_rect.get_center())
 	table.update_tips(point)

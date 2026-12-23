@@ -34,6 +34,7 @@ func launch(kind,source,details):
 	var start=field.spells.flight_origin(source) if spell else source.pos
 	var from_queue=spell and source.speed!="Взрывное"
 	active.append({"kind":kind,"source":source,"age":LAUNCH if from_queue else 0.0,
+		"duration_scale":field.PRESENTATION_DURATION_SCALE if from_queue else 1.0,
 		"start":start}.merged(details))
 
 func boost(source,target,bonus,barrier,had_barrier):
@@ -81,6 +82,9 @@ func charging_spell():
 		if f.age<LAUNCH and f.source.has("speed"): return f
 	return null
 
+func has_effects_from(source):
+	return active.any(func(f): return is_same(f.source,source))
+
 func clear():
 	active.clear()
 	queue_redraw()
@@ -101,21 +105,24 @@ func advance(delta):
 	if !active: return
 	if field.intro: return
 	if field.game.ending:
-		clear()
+		active=active.filter(func(f): return is_same(f.source,field.spells.resolving_spell))
+		queue_redraw()
+		lights.queue_redraw()
 		field.dirty=true
-		return
+		if !active: return
 	for i in range(active.size()-1,-1,-1):
 		var f=active[i]
 		if f.has("target") and (f.target.life<=0 or !field.game.units.any(func(u): return is_same(u,f.target))):
 			active.remove_at(i)
 			field.dirty=true
 			continue
+		var age_step=delta/f.duration_scale
 		if f.age<LAUNCH:
 			if !f.source.has("speed"):
 				f.start=field.unit_center(f.source)
-			elif f.age+delta>=LAUNCH: field.dirty=true
-		if f.age<HIT and f.age+delta>=HIT: field.dirty=true
-		f.age+=delta
+			elif f.age+age_step>=LAUNCH: field.dirty=true
+		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
+		f.age+=age_step
 		var lifetime=END
 		if f.kind==Kind.HEAL: lifetime=HEAL_END
 		if f.kind==Kind.BOOST: lifetime=BOOST_END

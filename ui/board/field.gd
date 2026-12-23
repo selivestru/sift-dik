@@ -23,8 +23,13 @@ const DROP_ZONE=Rect2(FIGHT.position.x-24,FOE_BENCH.end.y,
 const MatchState=preload("res://core/match/match_state.gd")
 const Strike=preload("res://animations/strike.gd")
 const RoundIntro=preload("res://animations/round_intro.gd")
+const PRESENTATION_DURATION_SCALE=1.2
+const FORMATION_MOVE=.20*PRESENTATION_DURATION_SCALE
+const SPELL_HIGHLIGHT=.48*PRESENTATION_DURATION_SCALE
 var intro: RoundIntro
 var opponent_wait=0.0
+var formation_motion:Tween
+var formation_units=[]
 const AUTO_BUTTON=Rect2(1070,612,164,40)
 const SETTINGS="user://siftdik_controls.cfg"
 var auto_pass=true
@@ -34,6 +39,7 @@ const Opponent=preload("res://core/match/opponent.gd")
 var choice=preload("res://ui/board/path_choice.gd").new()
 var mutual=false
 var amounts=[]
+var overflow_hit=0
 var game=MatchState.new()
 var spells=preload("res://ui/board/spell_controls.gd").new()
 var enemy_summon_round=-1
@@ -199,6 +205,10 @@ func _ready():
 	reset(true)
 
 func reset(example):
+	if formation_motion!=null: formation_motion.kill()
+	formation_motion=null
+	formation_units.clear()
+	spells.resolving_spell=null
 	shatter.clear()
 	parts.catches.clear()
 	parts.armor_effects.clear()
@@ -309,9 +319,9 @@ func opponent_action():
 			schedule_turn()
 			return
 		Opponent.arrange(game)
-		for defender in game.group(0,true):
-			if defender.forced: parts.capture(defender)
+		await animate_opponent_formation(enemies)
 		game.declare_attack(1)
+		busy=false
 		tell("Поставьте защитников напротив атакующих")
 		return
 	if enemy_summon_round!=game.turn:
@@ -337,6 +347,34 @@ func opponent_action():
 			return
 	pass_side(1)
 
+func animate_opponent_formation(previous_bench):
+	var entering=previous_bench.filter(func(u): return u.lane>=0)
+	if entering.is_empty(): return
+	entering.sort_custom(func(a,b): return a.lane<b.lane)
+	busy=true
+	formation_motion=create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	for unit in entering:
+		queue_formation_move(formation_motion,unit)
+		if game.attacker()==1:
+			var defender=game.unit_at_lane(0,unit.lane)
+			if defender!=null and defender.forced:
+				formation_motion.parallel().tween_callback(parts.capture.bind(defender))
+				queue_formation_move(formation_motion.parallel(),defender)
+	await formation_motion.finished
+	formation_motion=null
+	formation_units.clear()
+	dirty=true
+
+func queue_formation_move(motion,unit):
+	formation_units.append(unit)
+	motion.tween_method(move_formation_unit.bind(unit,unit.pos,destination(unit),unit.wide),
+		0.0,1.0,FORMATION_MOVE)
+
+func move_formation_unit(progress,unit,start,dest,start_width):
+	unit.pos=start.lerp(dest,progress)
+	unit.wide=lerpf(start_width,1.0,progress)
+	dirty=true
+
 func tell(s):
 	dirty=true
 	hint=s
@@ -352,10 +390,14 @@ func on_spawn(u):
 	u.pos=Vector2(1020,120) if u.side else pointer
 	if game.demo and game.turn==6 and pointer.x<0: u.pos=Vector2(640,132 if u.side else 668)
 
+func hand_layer(index):
+	return badges.z_index+1+index
+
 func on_draw(kind):
 	dirty=true
 	var c=Card.new()
 	c.setup(kind)
+	c.z_index=hand_layer(hand.size())
 	c.position=Vector2(183,655)
 	c.scale=Vector2.ONE*.22
 	add_child(c)
@@ -465,7 +507,7 @@ func update_focus():
 	focus=at(pointer) if hover<0 and drag==null and (!busy or waiting_for_opponent()) else null
 
 func waiting_for_opponent():
-	return busy and !intro and game.priority==1 and (opponent_wait>0 or game.phase==MatchState.Phase.RESPONSE)
+	return busy and !intro and game.priority==1 and (opponent_wait>0 or formation_motion!=null or game.phase==MatchState.Phase.RESPONSE)
 
 func update_indicators(delta):
 	var side=game.priority if !game.ending and (!busy or waiting_for_opponent()) else -1
@@ -519,7 +561,7 @@ func _process(delta):
 		var dest=Vector2(hand_x(i,opened,count)+shift,area.end.y+38+a*a*10)
 		var angle=a*.068
 		var zoom=.38
-		c.z_index=i+1
+		c.z_index=hand_layer(i)
 		if intro and i>=intro.hands[0]:
 			c.show()
 			c.position=intro.card_position(0,dest)
@@ -550,10 +592,12 @@ func _process(delta):
 		var highlight=u.side==0 and u.lane<0 if replacement!=null else can_enter(u) and !is_same(drag,u)
 		if spells.selected>=0: highlight=spells.accepts(u)
 		u.aura=Card.fade_aura(u.aura,highlight,delta)
+		if old_aura!=u.aura: halos.queue_redraw()
+		if formation_motion!=null and formation_units.any(func(unit): return is_same(unit,u)): continue
+		if intro and intro.expiring and intro.elapsed<RoundIntro.BREAK_END: continue
 		var dest=pointer if is_same(drag,u) else destination(u)
 		var wide=1.0 if u.lane>=0 or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
 		if u.pos.distance_squared_to(dest)>.001 or absf(u.wide-wide)>.0001: dirty=true
-		if old_aura!=u.aura: halos.queue_redraw()
 		u.pos=u.pos.lerp(dest,k)
 		u.wide=lerpf(u.wide,wide,k)
 	if dirty:
@@ -646,6 +690,7 @@ func action():
 	return "Завершить раунд" if game.passed else "Пас"
 
 func status_text():
+	if spells.resolving_spell!=null: return "Применение заклинания"
 	if auto_wait>0: return "Нет доступных действий • Автопас"
 	if waiting_for_opponent(): return "Ход соперника"
 	if hover>=0 and hand[hover].spell and !game.group(0) and !game.group(0,true):
@@ -682,7 +727,9 @@ func apply_hit():
 	impact_age=0.0
 	trail=0
 	var target_side=1-striker.side
+	var before=game.displayed_hp(target_side)
 	amounts=game.Combat.impact(game,striker,victim,mutual)
+	overflow_hit=before-game.displayed_hp(target_side) if victim!=null else 0
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
 
@@ -722,6 +769,13 @@ func draw_impact():
 		var axis=Vector2.from_angle(i*2.39996+strike_direction.angle())
 		var pos=contact+axis*(10+radius*(40+i%5*13))+Vector2.DOWN*24*t*t
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
+	if overflow_hit>0:
+		var end=reputation_pos(victim.side)
+		var head=contact.lerp(end,minf(1,t*1.4))
+		var tail=contact.lerp(end,maxf(0,t*1.4-.36))
+		draw_line(tail,head,Color(1,.28,.03,.65),12,true)
+		draw_line(tail,head,light,4,true)
+		txt("−"+str(overflow_hit),head.x,head.y-25,26,light,true)
 	var number_color=Color(WHITE,minf(1,fade*3))
 	var offset=-strike_direction*(30+40*t) if victim==null else Vector2(44,(-1 if victim.side else 1)*(26+37*t))
 	for i in amounts.size():
@@ -751,7 +805,9 @@ func confirm():
 			game.confirm_spells(0)
 		else:
 			if !game.declare_attack(0): return
+			var defenders=game.group(1)
 			Opponent.block(game)
+			await animate_opponent_formation(defenders)
 			enemy_spell_response()
 			game.confirm_blocks(1)
 	await continue_exchange()
@@ -774,9 +830,17 @@ func continue_exchange():
 		tell("Ваш ответ")
 		return
 	while game.phase==MatchState.Phase.RESOLVING and !game.ending:
+		var entry=game.stack.back()
+		spells.resolving_spell=entry
 		dirty=true
-		await get_tree().create_timer(.48).timeout
+		await get_tree().create_timer(SPELL_HIGHLIGHT).timeout
+		if !is_same(spells.resolving_spell,entry): return
 		game.resolve_next()
+		dirty=true
+		while flights.has_effects_from(entry):
+			await get_tree().process_frame
+			if !is_same(spells.resolving_spell,entry): return
+		spells.resolving_spell=null
 		dirty=true
 	if game.ending:
 		busy=false
@@ -1129,6 +1193,12 @@ func unit_panel_points(art,side,radius=INNER_RADIUS,column=-1):
 			points.append(center+Vector2.from_angle(angle)*radius)
 	return points
 
+func portrait_crop(unit,area_size):
+	var size=portraits[unit.card_id].get_size()
+	var crop=area_size*minf(size.x/area_size.x,size.y/area_size.y)
+	var x=game.card_data(unit.card_id).get("portrait_x",.5)
+	return Rect2(Vector2(clampf(size.x*x-crop.x*.5,0,size.x-crop.x),0),crop)
+
 func draw_unit_portrait(art,source,side,portrait):
 	var points=unit_panel_points(art,side)
 	var uv=PackedVector2Array()
@@ -1177,7 +1247,30 @@ func draw_badges():
 	for i in game.units.size():
 		var u=game.units[i]
 		var result=prediction.units[i] if prediction!=null else u
-		if result.life>0: draw_skill_badge(u,unit_center(u),skill_icons(result))
+		if result.life<=0: continue
+		draw_skill_badge(u,unit_center(u),skill_icons(result))
+		if result.has("countdown"):
+			draw_counter(u,result.countdown)
+	if intro:
+		for unit in intro.expiring:
+			if intro.elapsed<RoundIntro.LAND+.25:
+				draw_skill_badge(unit,unit.pos,skill_icons(unit))
+			if intro.elapsed<RoundIntro.COUNTDOWN_END: draw_counter(unit,0)
+
+func counter_center(unit):
+	return unit_center(unit)+Vector2(card_width(unit)*.5-13,(1 if unit.side else -1)*(unit_height(unit)*.5-45))
+
+func draw_counter(unit,value):
+	var center=counter_center(unit)
+	var progress=smoothstep(RoundIntro.LAND,RoundIntro.COUNTDOWN_END,intro.elapsed) if intro and intro.has_countdown else 1.0
+	if value==0: progress=smoothstep(0,.25,intro.elapsed-RoundIntro.LAND)
+	var number=value+1 if progress<.45 else value
+	var opacity=1.0-smoothstep(.28,.48,intro.elapsed-RoundIntro.LAND) if value==0 else 1.0
+	var radius=14+sin(progress*PI)*4
+	var color=ROSE if number<=1 else GOLD
+	badges.draw_circle(center,radius,Color(INK,opacity))
+	badges.draw_circle(center,radius,Color(color,opacity),false,2,true)
+	badges.draw_string(Card.Fonts.display,center+Vector2(-20,7),str(number),HORIZONTAL_ALIGNMENT_CENTER,40,20,Color(WHITE,opacity))
 
 func draw_skill_badge(u,p,keys):
 	if !keys: return
@@ -1210,6 +1303,8 @@ func skill_tip(point):
 	for j in game.units.size():
 		var u=game.units[j]
 		var result=prediction.units[j] if prediction!=null else u
+		if result.life>0 and result.has("countdown") and counter_center(u).distance_to(point)<=14:
+			return ["Отсчёт"]
 		var i=badge_at(u,result,point)
 		if i>=0: return Card.Skills.slot_keys(skill_icons(result),skill_slots(u),i)
 	return []
@@ -1265,10 +1360,7 @@ func draw_unit(u):
 	art.size.y-=inset
 	var data=game.card_data(u.card_id)
 	var portrait=portraits[u.card_id]
-	var size=portrait.get_size()
-	var crop=art.size*minf(size.x/art.size.x,size.y/art.size.y)
-	var origin=Vector2(clampf(size.x*data.get("portrait_x",.5)-crop.x*.5,0,size.x-crop.x),0)
-	draw_unit_portrait(art,Rect2(origin,crop),u.side,portrait)
+	draw_unit_portrait(art,portrait_crop(u,art.size),u.side,portrait)
 	var result=u
 	if prediction!=null:
 		for i in game.units.size():
@@ -1335,6 +1427,9 @@ func draw_combat_slots():
 
 func draw_round_intro():
 	var t=intro.elapsed
+	for unit in intro.expiring:
+		RoundIntro.Shatter.draw(self,unit,t-RoundIntro.LAND)
+
 	var alpha=smoothstep(0,.22,t)*(1-smoothstep(1.42,1.88,t))
 	if alpha<=0: return
 	var accent=ROSE if game.round_owner else SKY
@@ -1427,7 +1522,7 @@ func _draw():
 	box(Rect2(190,14,126,39),INK,GOLD)
 	txt("Раунд "+str(game.turn),253,33,17,GOLD,true)
 	draw_eye()
-	if !game.ending and !intro and !game.stack and !game.pending and spells.selected<0 and !flights.charging_spell():
+	if (!game.ending or spells.resolving_spell!=null) and !intro and !game.stack and !game.pending and spells.selected<0 and !flights.charging_spell():
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
 		txt(status_text(),640,400,15,GOLD)
 	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
@@ -1457,6 +1552,6 @@ func _draw():
 		draw_round_intro()
 		if timeout>0: txt(hint,640,485,17,WHITE)
 	draw_token()
-	if game.ending:
+	if game.ending and spells.resolving_spell==null:
 		box(Rect2(430,348,420,104),INK,GOLD)
 		txt(game.ending,640,400,34,GOLD,true)

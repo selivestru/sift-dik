@@ -60,8 +60,7 @@ func setup(index):
 	term_rects.clear()
 	speed_rect=Rect2()
 	if spell:
-		var width=ceilf(bold.get_string_size(data.speed.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)+54
-		speed_rect=Rect2(-width*.5,94,width,34)
+		speed_rect=label_rect(data.speed.to_upper(),111-SKILL_HEIGHT*.5)
 
 func text(s,x,y,n,c=WHITE,font=null,width=300,outline=0):
 	if !font: font=bold
@@ -154,12 +153,6 @@ static func speed_icon(canvas,center,speed,size=32):
 	var extent=Vector2.ONE*size
 	canvas.draw_texture_rect(SPEED_ICONS[speed],Rect2(center-extent*.5,extent),false)
 
-func speed_label():
-	var p=speed_rect.position
-	plate(p.x,p.y,speed_rect.size.x,speed_rect.size.y,10,GOLD,.94)
-	speed_icon(self,p+Vector2(24,17),data.speed)
-	text(data.speed.to_upper(),14,p.y+24,17,GOLD,bold,speed_rect.size.x-53)
-
 const BADGE_SIZE=50.6
 const BADGE_STEP=56
 
@@ -172,38 +165,59 @@ func faction_at(local_point):
 			return data.factions[i]
 	return ""
 
-const ICON=26
-const GAP=8
-const PAD_X=9
-const PAD_Y=5
+const SKILL_SCALE=1.14
+const ICON=26*SKILL_SCALE
+const GAP=8*SKILL_SCALE
+const LABEL_GAP=5*SKILL_SCALE
+const PAD_X=9*SKILL_SCALE
+const PAD_Y=5*SKILL_SCALE
+const SKILL_FONT_SIZE=roundi(17*SKILL_SCALE)
 const MAX_SKILLS=6
 const TEXT_BOTTOM=165
 const BLOCK_GAP=5
 const SKILL_HEIGHT=ICON+2*PAD_Y
 
+func label_rect(caption,y):
+	var label_width=ceilf(bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,SKILL_FONT_SIZE).x)
+	var width=minf(278,ICON+2*PAD_X+LABEL_GAP+label_width)
+	return Rect2(-width*.5,y,width,SKILL_HEIGHT)
+
+func draw_label_plate(rect,key,caption):
+	plate(rect.position.x,rect.position.y,rect.size.x,rect.size.y,8*SKILL_SCALE,GOLD,.935)
+	var icon=Rect2(rect.position+Vector2(PAD_X,PAD_Y),Vector2.ONE*ICON)
+	if spell:
+		speed_icon(self,icon.get_center(),key,SKILL_HEIGHT-4)
+	else:
+		Skills.draw_icon(self,key,icon)
+	var label_start=icon.end.x+LABEL_GAP
+	var label_width=rect.end.x-PAD_X-label_start
+	text(caption,label_start+label_width*.5,rect.get_center().y+6*SKILL_SCALE,SKILL_FONT_SIZE,GOLD,bold,label_width)
+
+func skill_gap(slots):
+	return minf(GAP,(284-slots*SKILL_HEIGHT)/maxi(1,slots-1))
+
 func skill_slot(i):
-	var origin=skill_rect.position+Vector2(PAD_X+i*(ICON+GAP),PAD_Y)
-	var width=skill_rect.end.x-PAD_X-origin.x if i==MAX_SKILLS-1 else ICON
-	return Rect2(origin,Vector2(width,ICON))
+	var x=skill_rect.position.x+i*(SKILL_HEIGHT+skill_gap(mini(data.keywords.size(),MAX_SKILLS)))
+	return Rect2(x,skill_rect.position.y,SKILL_HEIGHT,SKILL_HEIGHT)
 
 func draw_skills(keys,bottom):
-	var count=Skills.visible_count(keys.size(),MAX_SKILLS)
 	var caption=Skills.caption(keys,MAX_SKILLS)
-	var n=17
-	var label_width=ceilf(bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x)
-	var icons_width=count*ICON+(count-1)*GAP
-	var width=icons_width+PAD_X*2
-	if caption:
-		label_width=minf(label_width,278-width-GAP)
-		width+=label_width+GAP
-	skill_rect=Rect2(-width*.5,bottom-SKILL_HEIGHT,width,SKILL_HEIGHT)
-	plate(skill_rect.position.x,skill_rect.position.y,width,SKILL_HEIGHT,8,GOLD,.935)
-	var center=skill_rect.get_center().y
-	for i in count:
-		Skills.draw_icon(self,keys[i],skill_slot(i))
-	if caption:
-		var x=skill_rect.end.x-PAD_X-label_width
-		text(caption,x+label_width*.5,center+6,n,GOLD,bold,label_width)
+	var y=bottom-SKILL_HEIGHT
+	if keys.size()==1:
+		skill_rect=label_rect(caption,y)
+		draw_label_plate(skill_rect,keys[0],caption)
+		return
+
+	var slots=mini(keys.size(),MAX_SKILLS)
+	var row_width=slots*SKILL_HEIGHT+(slots-1)*skill_gap(slots)
+	skill_rect=Rect2(-row_width*.5,y,row_width,SKILL_HEIGHT)
+	for i in slots:
+		var slot=skill_slot(i)
+		plate(slot.position.x,y,SKILL_HEIGHT,SKILL_HEIGHT,8*SKILL_SCALE,GOLD,.935)
+		if i==slots-1 and caption:
+			text(caption,slot.get_center().x,slot.get_center().y+6*SKILL_SCALE,SKILL_FONT_SIZE,GOLD,bold,SKILL_HEIGHT-4)
+		else:
+			Skills.draw_icon(self,keys[i],slot.grow(-PAD_Y))
 
 func draw_copy(lines,line_height):
 	term_rects.clear()
@@ -211,7 +225,7 @@ func draw_copy(lines,line_height):
 	var y=TEXT_BOTTOM
 	if spell:
 		text(data.name,0,speed_rect.position.y-BLOCK_GAP-title.get_descent(31),31,WHITE,title,278,3)
-		speed_label()
+		draw_label_plate(speed_rect,data.speed,data.speed.to_upper())
 		y=speed_rect.end.y+BLOCK_GAP
 	else:
 		# Выстраиваем блоки снизу вверх, оставляя свободную полосу над характеристиками.
@@ -231,7 +245,7 @@ static var glossary_pattern=make_glossary_pattern()
 
 static func make_glossary_pattern():
 	var pattern=RegEx.new()
-	pattern.compile("(?<![\\p{L}])("+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
+	pattern.compile("(?<![\\p{L}])(отсчитайте|"+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
 	return pattern
 
 func description_parts(line,y):
@@ -241,7 +255,7 @@ func description_parts(line,y):
 	var width=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
 	var parts=[]
 	for found in glossary_pattern.search_all(line.to_lower()):
-		var key=""
+		var key="Отсчёт" if found.get_string()=="отсчитайте" else ""
 		for candidate in Skills.TIPS:
 			if candidate.to_lower()==found.get_string().to_lower(): key=candidate
 		var start=font.get_string_size(line.substr(0,found.get_start()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x

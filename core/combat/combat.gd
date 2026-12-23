@@ -8,7 +8,10 @@ static func prepare(game):
 	for u in attacks:
 		var blocker=game.unit_at_lane(1-side,u.lane)
 		# Погибшие остаются на своих местах до finish_combat.
-		if u.life<=0 or (blocker!=null and blocker.life<=0): continue
+		if u.life<=0: continue
+		if blocker!=null and blocker.life<=0:
+			if !Abilities.has_skill(u,"Пробивание"): continue
+			blocker=null
 		pairs.append([u,blocker])
 	return pairs
 
@@ -28,7 +31,13 @@ static func impact(game,source,target,mutual):
 	var victim_alive=target.life>0
 	var striker_alive=source.life>0
 	var counter=target.power
-	var amounts=[Abilities.damage(target,source.power,game)]
+	var damage=source.power
+	if source.side==game.attacker() and Abilities.has_skill(source,"Пробивание"):
+		var required=target.life+int(Abilities.has_skill(target,"Стойкость"))
+		if damage>required:
+			game.damage_reputation(target.side,damage-required)
+			damage=required
+	var amounts=[Abilities.damage(target,damage,game)]
 	if mutual: amounts.append(Abilities.damage(source,counter,game))
 	# Оба участника обычного обмена наносят урон до реакций на гибель.
 	if victim_alive and target.life<=0: Abilities.on_death(game,target)

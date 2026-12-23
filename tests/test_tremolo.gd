@@ -18,7 +18,7 @@ func fresh():
 	return g
 
 func paths():
-	check(C.related_ids(4)==[4,5,6,7] and C.gallery_ids().has(4))
+	check(C.related_ids(4)==[4,5,6,7,C.TRIAD] and C.gallery_ids().has(4))
 	check(C.deck_matches_factions([4],["diks"]))
 	for id in C.PATHS:
 		check(!C.gallery_ids().has(id) and !C.deck_matches_factions([id],["diks"]))
@@ -169,7 +169,7 @@ func ui():
 		check(f.parts.attack_strength(d,0)<1)
 		g.group(1)[0].barrier=shield
 		check(g.enter_combat(d))
-		f.confirm()
+		await f.confirm()
 		check(g.phase==g.Phase.RESPONSE and f.parts.attack_strength(d,0)==1)
 		f.confirm()
 		while f.busy: await process_frame

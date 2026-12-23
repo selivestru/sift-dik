@@ -44,7 +44,7 @@ func check_start():
 
 func check_demo():
 	check(game.demo and game.turn==6 and game.hp==[18,20] and !game.ending)
-	check(game.enemy_hand==[0,1,0,2,4,3] and game.hand==game.enemy_hand+[game.Catalog.JOSY,game.Catalog.MAYA])
+	check(game.enemy_hand==[0,1,0,2,4,3] and game.hand==[0,1,game.Catalog.TRIAD,2,4,3]+[game.Catalog.JOSY,game.Catalog.MAYA])
 	check(game.decks[0].size()==30 and game.decks[1].size()==32)
 	check(game.mana==[6,4] and game.reserve==[2,1])
 	check(game.group(0).size()==2 and game.group(1).size()==2)

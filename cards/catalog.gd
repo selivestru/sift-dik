@@ -14,10 +14,12 @@ const DEREK = 8
 const MAYA = 9
 const TOGETHER = 10
 const JOSY = 11
+const TRIAD = 12
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
-const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [SNOW, FAST_SNOW, SLOW_SNOW], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK]]
+const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [SNOW, FAST_SNOW, SLOW_SNOW], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
+	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -63,7 +65,11 @@ static var _cards = {
 	"quote":"Я так долго думала о том, чего хотят другие… Может, пора спросить себя, чего хочу я?",
 	"attack":2,"health":2,"keywords":["Эзотерика"],
 	"description":"Начало раунда: даруйте\nсамому слабому союзнику +1|+1.",
-	"triggers":{"round_start":[{"target":"weakest_ally","effect":"grant","power":1,"health":1}]}}
+	"triggers":{"round_start":[{"target":"weakest_ally","effect":"grant","power":1,"health":1}]}},
+	TRIAD: {"name":"Триада","art":"trouple","energy":6,"factions":["diks","hots"],"rarity":"Легендарная",
+	"quote":"Я не люблю тебя сильнее, чем Джози. И не люблю тебя сильнее, чем Майю. Я люблю нас.","bold_suffix":"нас.",
+	"attack":6,"health":6,"keywords":["Пробивание","Быстрая атака"],"countdown":3,
+	"description":"Отсчитайте 3 раунда, и я погибаю."}
 }
 
 static func tremolo(title,power,life,skills,description,extra):

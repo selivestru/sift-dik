@@ -11,6 +11,15 @@ func check(ok):
 func _initialize():
 	call_deferred("run")
 
+func check_hand_layers(field):
+	var layers=[field.halos,field.mist,field.shield,field.shatter,field.parts,
+		field.parts.impact_layer,field.flights,field.flights.lights,field.badges]
+	for layer in layers:
+		var z=layer.z_index
+		if layer.get_parent()!=field and layer.z_as_relative:
+			z+=layer.get_parent().z_index
+		check(field.hand.all(func(card): return card.z_index>z))
+
 func run():
 	check(Card.Fonts.display.get_font_name()=="Beaufort for LOL")
 	check(Card.Fonts.display.get_font_style_name()=="Bold")
@@ -23,6 +32,59 @@ func run():
 	root.add_child(table)
 	table.set_process(false)
 	var field=table.field
+	check_hand_layers(field)
+	var original_area=field.area
+	field.area=Rect2(-71,0,1422,800)
+	await create_timer(.4).timeout
+	var bench_lily=field.game.group(0)[0]
+	var covered=field.icon_rect(bench_lily,bench_lily.pos,0,1).get_center()+Vector2.UP*6
+	var badge_point=field.to_global(covered)
+	table.update_tips(badge_point)
+	check(table.tooltip.visible and table.tooltip.keys==["Изворотливость"])
+	field.pointer=Vector2(field.hand_x(6,false),field.area.end.y-20)
+	field.update_focus()
+	# Рука уже активна, но карты ещё не успели закрыть значок.
+	check(table.hovered_card(badge_point)==null)
+	table.update_tips(badge_point)
+	check(!table.tooltip.visible)
+	await create_timer(.4).timeout
+	check(field.hover==6 and field.badges.z_index>field.flights.z_index)
+	for card_in_hand in field.hand:
+		check(card_in_hand.z_index>field.badges.z_index)
+		if card_in_hand!=field.hand[6]: check(card_in_hand.z_index<field.hand[6].z_index)
+	check(table.hovered_card(badge_point)!=null)
+	table.update_tips(badge_point)
+	check(!table.tooltip.visible)
+	var raised=field.hand[6]
+	var emblem=raised.to_global(raised.badge_center(0))
+	table.update_tips(emblem)
+	check(table.tooltip.visible and table.tooltip.keys==["hots"])
+	var skill=raised.to_global(raised.skill_rect.get_center())
+	if DisplayServer.get_name()!="headless":
+		table.update_tips(skill)
+		check(table.tooltip.visible and table.tooltip.keys==["Эзотерика"])
+	# Выбор уже перешёл к Майе, а Джози ещё видна на прежнем месте.
+	field.pointer=Vector2(field.hand_x(7,true),field.area.end.y-20)
+	field.update_focus()
+	check(field.hover==7)
+	table.update_tips(emblem)
+	check(!table.tooltip.visible)
+	table.update_tips(skill)
+	check(!table.tooltip.visible)
+	for slot in range(field.hand.size()-1,-1,-1):
+		field.pointer=Vector2(field.hand_x(slot,true),field.area.end.y-20)
+		field.update_focus()
+		await process_frame
+		check_hand_layers(field)
+		check(field.hover==slot)
+		if table.hovered_card(badge_point)==null:
+			table.update_tips(badge_point)
+			check(!table.tooltip.visible)
+	field.cancel()
+	await create_timer(.4).timeout
+	table.update_tips(badge_point)
+	check(table.tooltip.visible and table.tooltip.keys==["Изворотливость"])
+	field.area=original_area
 	for side in 2:
 		var lily=field.game.group(side)[0]
 		check(field.skill_icons(lily)==["Изворотливость"] and field.status_layer(lily)==field.mist)
@@ -80,8 +142,12 @@ func run():
 		check(is_equal_approx(card.skill_rect.position.y-card.name_bottom,5))
 		check(is_equal_approx(card.trigger_rect.position.y-card.skill_rect.end.y,5))
 		check(card.trigger_rect.end.y<=165)
-		check(card.skill_slot(0).position-card.skill_rect.position==Vector2(9,5))
-		check(card.skill_rect.end-card.skill_slot(5).end==Vector2(9,5))
+		check(card.skill_slot(0).position==card.skill_rect.position)
+		check(card.skill_slot(5).end.is_equal_approx(card.skill_rect.end))
+		check(is_equal_approx(card.skill_rect.size.y,41.04) and card.skill_rect.size.x<=284)
+		check(card.skill_slot(0).size==Vector2.ONE*choices[1].skill_rect.size.y)
+		check(card.skill_tip(card.skill_slot(0).position+Vector2.ONE)==[keys[0]])
+		check(card.skill_tip(card.skill_rect.get_center()).is_empty())
 		for i in 5:
 			table.update_tips(card.to_global(card.skill_slot(i).get_center()))
 			check(table.tooltip.visible and table.tooltip.keys==[keys[i]])
@@ -102,5 +168,7 @@ func run():
 		check(panel.below==(point.y<240))
 	table.update_tips(table.to_global(Vector2(320,60)))
 	check(!panel.visible)
+	field.game.deal(0)
+	check_hand_layers(field)
 	if !failed: print("PASS card_layout")
 	quit(int(failed))

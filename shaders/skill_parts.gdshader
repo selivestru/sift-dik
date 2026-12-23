@@ -101,5 +101,16 @@ void fragment() {
 	vec4 data=COLOR;
 	if(kind==0) { COLOR=bolt(UV,data.g,data.b); }
 	else if(kind==1) { COLOR=armor(UV,data.g); }
+	else if(kind==4) {
+		float phase=UV.y*21.0-TIME*5.5+data.b*6.28;
+		float heat=0.62+0.22*sin(phase)+0.16*sin(phase*1.7);
+		float edge=abs(UV.x-0.55-0.1*sin(phase));
+		float fade=smoothstep(0.0,0.2,UV.y)*(1.0-smoothstep(0.65,1.0,UV.y));
+		COLOR=vec4(1.0,0.15+0.35*heat,0.025,data.g*fade*heat*(1.0-smoothstep(0.0,0.48,edge)));
+	}
+	else if(kind==5) {
+		float glow=1.0-smoothstep(0.26,0.5,length(UV-0.5));
+		COLOR=vec4(1.0,0.08,0.02,glow*(0.6+0.35*sin(TIME*5.0)));
+	}
 	else { COLOR=links(UV,data.a*512.0,data.g,kind==3); }
 }

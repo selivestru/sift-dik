@@ -50,6 +50,8 @@ func run():
 		check(flight.barrier and flight.bonus==Vector2i(2,2))
 		check(is_same(flight.target,allies[i]) and flight.start==Vector2(640,400))
 	fx.advance(.45)
+	check(field.status_layer(allies[0])==field.mist)
+	fx.advance(.10)
 	check(field.status_layer(allies[0])==field.shield)
 	field.reset(true)
 	check(!fx.active)

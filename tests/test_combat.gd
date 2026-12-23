@@ -40,7 +40,14 @@ func run():
 	a[1].life=4
 	f.game.spawn(0,f.game.Catalog.NEUTRAL).lane=2
 	await create_timer(.4).timeout
+	var defenders=f.game.group(1)
+	var second_start=defenders[1].pos
 	f.confirm()
+	check(f.busy and f.game.phase==f.game.Phase.BLOCK)
+	await create_timer(f.FORMATION_MOVE*.5).timeout
+	check(defenders[0].pos.y>132 and defenders[1].pos==second_start)
+	check(f.busy and f.game.phase==f.game.Phase.BLOCK)
+	while f.busy: await process_frame
 	check(f.game.phase==f.game.Phase.RESPONSE and f.action()=="Начать бой")
 	f.confirm()
 	await create_timer(.41).timeout
@@ -101,7 +108,7 @@ func run():
 	f.auto_pass=false
 	seed(2)
 	f.reset(false)
-	await create_timer(3.6).timeout
+	await create_timer(2.8).timeout
 	check(f.game.turn==1 and !f.busy and !f.auto_wait)
 	f.auto_pass=true
 	f.schedule_turn()

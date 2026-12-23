@@ -11,8 +11,18 @@ var reserve
 var previous_owner
 var hands
 var decks
+const Shatter=preload("res://animations/countdown_break.gd")
+const COUNTDOWN_END=LAND+.48
+const BREAK_END=LAND+Shatter.DURATION
+var has_countdown=false
+var expiring=[]
 
 func _init(game,first=false):
+	if !first:
+		for unit in game.units:
+			if unit.has("countdown"):
+				has_countdown=true
+				if unit.countdown==1: expiring.append(unit.duplicate())
 	previous_owner=game.round_owner
 	mana=[0,0] if first else game.mana.duplicate()
 	reserve=[0,0] if first else game.reserve.duplicate()
@@ -21,7 +31,8 @@ func _init(game,first=false):
 
 func advance(delta):
 	elapsed+=delta*speed
-	return elapsed>=END
+	if expiring: return elapsed>=BREAK_END+.30
+	return elapsed>=END+(.65 if has_countdown else 0.0)
 
 func energy(side,current):
 	return roundi(lerpf(mana[side],current,smoothstep(.77,1.15,elapsed)))

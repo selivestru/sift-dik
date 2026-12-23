@@ -25,6 +25,9 @@ func _initialize():
 	card.setup(Card.Catalog.JOSY)
 	for line in card.data.description.split("\n"):
 		check(card.description_parts(line,0).parts.size()==1)
+	card.setup(Card.Catalog.TRIAD)
+	layout=card.description_parts(card.data.description,0)
+	check(layout.parts.size()==1 and layout.parts[0].key=="Отсчёт")
 	card.free()
 	if !failed: print("PASS terms")
 	quit(int(failed))

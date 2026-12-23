@@ -86,6 +86,11 @@ func reset(example,first_side=-1):
 			decks[side][slots[0]]=Catalog.MAYA
 			decks[side][slots[1]]=Catalog.TOGETHER
 			decks[side][slots[2]]=Catalog.DEREK
+			if demo:
+				decks[side][2]=Catalog.TRIAD
+				decks[side][20]=Catalog.LILY
+			else:
+				decks[side][9]=Catalog.TRIAD
 		assert(Catalog.deck_matches_factions(decks[side],deck_factions[side]))
 		for i in (6 if demo else 4): deal(side)
 		if demo:
@@ -105,6 +110,7 @@ func spawn(side,card_id=Catalog.LILY,slot=-1):
 	var u={"side":side,"card_id":card_id,"lane":-1,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"barrier":false,"forced":false,"life":data.health}
+	if data.has("countdown"): u.countdown=data.countdown
 	if slot<0: units.append(u)
 	else: units[slot]=u
 	spawned.emit(u)
@@ -582,5 +588,6 @@ func _next_round():
 	mana.fill(mini(10,turn))
 	draw_round()
 	if ending: return
+	Abilities.advance_countdowns(self)
 	for u in units:
 		if u.life>0: Abilities.trigger(self,"round_start",u)

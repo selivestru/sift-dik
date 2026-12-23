@@ -36,6 +36,18 @@ static func boost(game,source,unit,power,health,permanent=false,barrier=false):
 static func round_stats(game,source,unit,effect):
 	boost(game,source,unit,effect.get("power_bonus",0),effect.get("health_bonus",0),false,effect.get("barrier",false))
 
+static func advance_countdowns(game):
+	var expired=[]
+	for unit in game.units:
+		if unit.life<=0 or !unit.has("countdown"): continue
+		unit.countdown-=1
+		if unit.countdown==0:
+			unit.life=0
+			expired.append(unit)
+	if expired:
+		game.units=game.units.filter(func(unit): return unit.life>0)
+		for unit in expired: on_death(game,unit)
+
 static func on_death(game,fallen):
 	for unit in game.units:
 		if unit.side==fallen.side and unit.life>0:
