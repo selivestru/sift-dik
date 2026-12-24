@@ -238,7 +238,8 @@ func run():
 	var target=f.game.group(1)[0]
 	var derek=f.game.group(0)[1]
 	check(f.game.enter_combat(derek))
-	await create_timer(.6).timeout
+	# Сначала Лили садится на скамейку, потом летит эмблема.
+	await create_timer(1.1).timeout
 	check(f.skill_icons(target)==["Изворотливость","Уязвимость"])
 	drop(target.pos,f.FOE_FIGHT.get_center())
 	check(target.forced and target.lane==0)

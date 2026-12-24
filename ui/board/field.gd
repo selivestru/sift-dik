@@ -29,6 +29,8 @@ const FORMATION_MOVE=.20*PRESENTATION_DURATION_SCALE
 const SPELL_HIGHLIGHT=.48*PRESENTATION_DURATION_SCALE
 var intro: RoundIntro
 var opponent_wait=0.0
+# Ход не продолжается, пока эффекты разыгранного бойца не показаны по очереди.
+var settling=false
 var formation_motion:Tween
 var formation_units=[]
 const AUTO_BUTTON=Rect2(1070,612,164,40)
@@ -214,6 +216,7 @@ func _ready():
 	game.toughness_blocked.connect(parts.block_damage)
 	game.toughness_gained.connect(parts.armor.bind(.5))
 	game.drawn.connect(on_draw)
+	game.card_fetched.connect(flights.fetch)
 	game.card_removed.connect(on_remove)
 	add_child(spells)
 	add_child(swap)
@@ -246,6 +249,7 @@ func start_first_round():
 
 func clear_board():
 	surrendered=false
+	settling=false
 	tab_held=false
 	end_screen.close()
 	if formation_motion!=null: formation_motion.kill()
@@ -321,6 +325,11 @@ func update_turn(delta):
 			if game.can_act(0): tell("Ваш ход")
 			if overflow: reject("Рука переполнена")
 			schedule_turn()
+	elif settling:
+		if flights.queue_time<=0:
+			settling=false
+			busy=false
+			schedule_turn()
 	elif opponent_wait>0:
 		opponent_wait=maxf(0.0,opponent_wait-delta)
 		if opponent_wait==0:
@@ -336,6 +345,10 @@ func update_turn(delta):
 func schedule_turn():
 	dirty=true
 	auto_wait=0.0
+	if flights.queue_time>0:
+		busy=true
+		settling=true
+		return
 	if game.phase==MatchState.Phase.RESPONSE: return
 	if game.can_act(1):
 		busy=true
@@ -425,6 +438,7 @@ func tell(s):
 	timeout=3.0
 
 func on_spawn(u):
+	flights.landing(u)
 	if !portraits.has(u.card_id):
 		portraits[u.card_id]=load("res://art/"+game.card_data(u.card_id).art+".webp")
 	dirty=true
@@ -524,11 +538,15 @@ func at(p,side=-1):
 		if badge_at(u,u,p)>=0: return u
 	return null
 
+# Карта в руке модели, но на экране ещё в очереди заклинаний или в колоде.
+func away(i):
+	return spells.holds(i) or flights.undrawn(hand[i])
+
 # Заклинания из очереди временно покидают руку, остальные карты смыкаются.
 func hand_slot(i):
 	var slot=i
 	for j in i:
-		if spells.holds(j): slot-=1
+		if away(j): slot-=1
 	return slot
 
 func hand_count():
@@ -552,7 +570,7 @@ func pick_hand(p):
 	var nearest=-1
 	var dist=130.0 if hover>=0 else 69.0
 	for i in hand.size():
-		if spells.holds(i): continue
+		if away(i): continue
 		var dx=absf(p.x-hand_x(i,hover>=0))
 		if dx<dist:
 			dist=dx
@@ -566,7 +584,7 @@ func update_focus():
 	focus=at(pointer) if hover<0 and drag==null and replacement==null and (!busy or waiting_for_opponent()) else null
 
 func waiting_for_opponent():
-	return busy and !intro and game.priority==1 and (opponent_wait>0 or formation_motion!=null or game.phase==MatchState.Phase.RESPONSE)
+	return busy and !intro and game.priority==1 and (settling or opponent_wait>0 or formation_motion!=null or game.phase==MatchState.Phase.RESPONSE)
 
 func update_indicators(delta):
 	var side=game.priority if !game.ending and (!busy or waiting_for_opponent()) else -1
@@ -613,6 +631,9 @@ func _process(delta):
 	for i in 0 if mulligan.visible else hand.size():
 		var c=hand[i]
 		c.playable=can_play(c) and !game.reserved(i)
+		if flights.undrawn(c):
+			c.hide()
+			continue
 		if spells.holds(i):
 			# Вернувшись, карта вылетит в руку из своего значка.
 			c.hide()
@@ -641,6 +662,13 @@ func _process(delta):
 			c.position=intro.card_position(0,dest)
 			c.scale=Vector2.ONE*lerpf(.23,zoom,intro.flight())
 			c.rotation=lerpf(-.16,angle,intro.flight())
+			continue
+		var fetched=flights.fetch_progress(0,c)
+		if fetched<1:
+			c.position=RoundIntro.draw_path(0,dest,fetched)
+			c.scale=Vector2.ONE*lerpf(.23,zoom,fetched)
+			c.rotation=lerpf(-.16,angle,fetched)
+			halos.queue_redraw()
 			continue
 		if opened:
 			angle=a*.19
@@ -1180,7 +1208,7 @@ func deck(side):
 	for i in game.deck_factions[side].size():
 		var icon=Card.Catalog.Factions.icon(game.deck_factions[side][i])
 		draw_texture_rect(icon,Rect2(deck_badge_center(side,i)-size*.5,size),false)
-	var count=intro.decks[side] if intro and intro.elapsed<RoundIntro.DRAW_START else game.decks[side].size()
+	var count=intro.decks[side] if intro and intro.elapsed<RoundIntro.DRAW_START else game.decks[side].size()+flights.undrawn_count(side)
 	for j in range(0,count,8): back(p+Vector2(j*.15,j*.20),.78)
 	box(Rect2(p.x-18,p.y+39,36,26),INK,GOLD)
 	txt(count,p.x,p.y+52,16)
@@ -1362,10 +1390,10 @@ func draw_unit_portrait(art,source,side,portrait):
 		uv.append(pixel/texture_size)
 	draw_polygon(points,[Color.WHITE],uv,portrait)
 
-func skill_icons(u):
+func skill_icons(u,landed=false):
 	var keys=game.card_data(u.card_id).get("keywords",[]).duplicate()
 	keys.append_array(u.granted)
-	if flights.pending_mark(u): keys.erase("Уязвимость")
+	if !landed and flights.pending_mark(u): keys.erase("Уязвимость")
 	if flights.visible_barrier(u): keys.append("Щит")
 	if u.stunned and !stun_fx.applying(u): keys.push_front("Оглушение")
 	return keys
@@ -1389,6 +1417,13 @@ func icon_rect(u,p,i,slots,key=""):
 
 func skill_slots(u):
 	return 1+floori((card_width(u)-BADGE_WIDTH)/SKILL_STEP)
+
+# Место эмблемы Уязвимости в плашке. Туда она и прилетает.
+func mark_point(u):
+	var keys=skill_icons(u,true)
+	var slots=clampi(keys.size(),1,skill_slots(u))
+	var i=clampi(keys.find("Уязвимость"),0,slots-1)
+	return icon_rect(u,unit_center(u),i,slots).get_center()
 
 func badge_points(rect):
 	var c=rect.get_center()
@@ -1662,7 +1697,7 @@ func _draw():
 		box(battle,Color(tint,.035),Color(EDGE,.65),ZONE_RADIUS)
 		deck(side)
 		resources(side)
-	var count=game.enemy_hand.size()-spells.hidden_enemy_cards()
+	var count=game.enemy_hand.size()-spells.hidden_enemy_cards()-flights.undrawn_count(1)
 	var spread=float(count)
 	if intro:
 		spread=lerpf(intro.hands[1],count,intro.flight())
@@ -1673,6 +1708,7 @@ func _draw():
 		var dest=Vector2(640+offset*minf(73,588.0/maxf(1,spread-1)),area.position.y-12-a*a*9)
 		if intro and i>=intro.hands[1]:
 			dest=intro.card_position(1,dest)
+		elif i==count-1: dest=RoundIntro.draw_path(1,dest,flights.fetch_progress(1))
 		back(dest,.81,-a*.068)
 	draw_line(Vector2(area.position.x,400),Vector2(area.end.x,400),Color(GOLD,.55),2)
 	box(Rect2(18,14,126,39),INK,GOLD)

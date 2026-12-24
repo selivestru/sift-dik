@@ -28,6 +28,14 @@ var fire=Node2D.new()
 var styles=preload("res://animations/hit_styles.gd").new()
 var impacts=[]
 var active=[]
+# Розыгрыш показываем по шагам: посадка бойца, затем его эффекты по одному.
+# Модель уже всё посчитала, поэтому задержка есть только на экране.
+const LANDING=.34
+const STEP=HIT+.15
+const FETCH=.60
+var landed_unit=null
+var queue_time=0.0
+var fetches=[]
 var lights=Node2D.new()
 
 func _ready():
@@ -44,6 +52,49 @@ func _ready():
 	add_child(fire)
 	add_child(styles)
 
+func landing(unit):
+	landed_unit=unit
+
+# Возвращает задержку до начала шага. Ждут только эффекты только что вышедшего бойца.
+func take_turn(source,duration):
+	if !is_same(source,landed_unit): return 0.0
+	var wait=maxf(queue_time,LANDING)
+	queue_time=wait+duration
+	return wait
+
+func fetch(source):
+	fetches.append({"side":source.side,"card":null if source.side else field.hand.back(),
+		"wait":take_turn(source,FETCH),"age":0.0})
+	field.dirty=true
+
+# Карта ещё в колоде: в руке для неё пока нет места.
+func undrawn(card):
+	return fetches.any(func(f): return f.wait>0 and is_same(f.card,card))
+
+func undrawn_count(side):
+	return fetches.filter(func(f): return f.wait>0 and f.side==side).size()
+
+# Доля пути из колоды в руку. У карты, которая уже в руке, она равна единице.
+func fetch_progress(side,card=null):
+	for f in fetches:
+		if f.wait<=0 and f.side==side and is_same(f.card,card): return smoothstep(0,FETCH,f.age)
+	return 1.0
+
+func advance_queue(delta):
+	landed_unit=null
+	queue_time=maxf(0,queue_time-delta)
+	for f in fetches:
+		if f.wait>0: f.wait-=delta
+		else: f.age+=delta
+	if fetches:
+		fetches=fetches.filter(func(f): return f.age<FETCH)
+		field.dirty=true
+
+func clear_queue():
+	landed_unit=null
+	queue_time=0.0
+	fetches.clear()
+
 func refresh_lights():
 	lights.queue_redraw()
 	fire.queue_redraw()
@@ -54,7 +105,7 @@ func launch(kind,source,details):
 	var spell=source.has("speed")
 	var start=field.spells.flight_origin(source) if spell else source.pos
 	var from_queue=spell and source.speed!="Взрывное"
-	active.append({"kind":kind,"source":source,"age":LAUNCH if from_queue else 0.0,
+	active.append({"kind":kind,"source":source,"wait":take_turn(source,STEP),"age":LAUNCH if from_queue else 0.0,
 		"duration_scale":field.PRESENTATION_DURATION_SCALE if from_queue else 1.0,
 		"start":start}.merged(details))
 
@@ -94,10 +145,12 @@ func boost(source,target,bonus,barrier,had_barrier):
 
 func begin_round():
 	z_index=12
+	clear_queue()
 	impacts.clear()
 	styles.clear()
 	# Джози уже сработала в модели. Покажем её усиление после раздачи.
 	active=active.filter(func(f): return f.kind==Kind.BOOST and f.turn==field.game.turn)
+	for f in active: f.wait=0.0
 	queue_redraw()
 	refresh_lights()
 
@@ -139,6 +192,7 @@ func has_effects_from(source):
 
 func clear():
 	z_index=12
+	clear_queue()
 	impacts.clear()
 	styles.clear()
 	active.clear()
@@ -159,6 +213,7 @@ func pending_mark(unit):
 func advance(delta):
 	if field.intro or styles.hold(delta): return
 	styles.advance(delta)
+	advance_queue(delta)
 	if impacts:
 		for h in impacts: h.age+=delta
 		impacts=impacts.filter(func(h): return h.age<IMPACT_END)
@@ -178,6 +233,9 @@ func advance(delta):
 		if f.has("target") and (f.target.life<=0 or !field.game.units.any(func(u): return is_same(u,f.target))):
 			active.remove_at(i)
 			field.dirty=true
+			continue
+		if f.wait>0:
+			f.wait-=delta
 			continue
 		var age_step=delta/f.duration_scale
 		if f.age<LAUNCH:
@@ -207,6 +265,7 @@ func endpoint(f):
 		if f.victim is int: return field.reputation_pos(f.victim)
 		return field.unit_center(f.victim)
 	if f.kind==Kind.HEAL: return field.reputation_pos(f.source.side)
+	if f.kind==Kind.MARK: return field.mark_point(f.target)
 	if f.has("target"): return field.unit_center(f.target)
 	return field.reserve_center(f.source.side,f.slot)
 
@@ -277,6 +336,7 @@ func draw_lights():
 	for h in impacts:
 		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
 	for f in active:
+		if f.wait>0: continue
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
@@ -304,13 +364,14 @@ func draw_lights():
 			glow(endpoint(f),105,MINT,fade*.52)
 		else:
 			var fade=1.0-(f.age-HIT)/(END-HIT)
-			glow(endpoint(f),60 if f.kind==Kind.MARK else 32,tint,fade)
+			glow(endpoint(f),46 if f.kind==Kind.MARK else 32,tint,fade)
 
 func _draw():
 	if field.intro: return
 	var labels=[0,0]
 	for i_flight in range(active.size()-1,-1,-1):
 		var f=active[i_flight]
+		if f.wait>0: continue
 		var t=progress(f)
 		var p=path_point(f,t)
 		var energy=f.kind==Kind.ENERGY
@@ -324,6 +385,7 @@ func _draw():
 		if f.age<LAUNCH:
 			var charge=f.age/LAUNCH
 			draw_arc(p,24-17*charge,0,TAU,40,Color(CYAN if energy else tint,charge),2,true)
+			if f.kind==Kind.MARK: draw_emblem(p,EMBLEM*charge)
 			continue
 		# После попадания хвост втягивается в цель.
 		if f.kind==Kind.DAMAGE: continue
@@ -361,14 +423,18 @@ func _draw():
 				for i in 4:
 					draw_line(p,p+Vector2.from_angle(i*PI*.5+t*PI)*12,Color.WHITE,1.6,true)
 			else:
-				draw_circle(p,15,Color("331350"),true,-1,true)
-				draw_texture_rect(HOOK,Rect2(p-Vector2.ONE*13,Vector2.ONE*26),false)
+				draw_emblem(p,lerpf(EMBLEM,19,smoothstep(.72,1,t)))
 			continue
 		if f.kind==Kind.HEAL:
 			heal_impact(p,f.amount,(f.age-HIT)/(HEAL_END-HIT),labels[f.source.side])
 			labels[f.source.side]+=1
 			continue
 		var fade=1-impact
+		if f.kind==Kind.MARK:
+			# Эмблема уже в плашке, вокруг неё расходится короткий отклик.
+			draw_emblem(p,19+26*(1-fade*fade),fade*.6)
+			draw_arc(p,12+impact*20,0,TAU,48,Color(tint,fade),2*fade,true)
+			continue
 		var radius=6 if energy else 13
 		draw_arc(p,radius+impact*(13 if energy else 44),0,TAU,64,Color(tint,fade),2*fade,true)
 		if energy and f.full: continue
@@ -379,6 +445,14 @@ func _draw():
 			draw_circle(tip,2*fade,Color(Color.WHITE,fade))
 
 	for h in impacts: draw_damage(h)
+
+const EMBLEM=44.0
+
+func draw_emblem(p,size,opacity=1.0):
+	# Тёмная подложка отделяет эмблему от яркого портрета.
+	draw_circle(p,size*.5,Color("1a0b2b",.9*opacity),true,-1,true)
+	draw_arc(p,size*.5,0,TAU,40,Color(PURPLE,opacity),1.4,true)
+	draw_texture_rect(HOOK,Rect2(p-Vector2.ONE*size*.41,Vector2.ONE*size*.82),false,Color(1,1,1,opacity))
 
 func draw_damage(h):
 	var t=h.age/IMPACT_END

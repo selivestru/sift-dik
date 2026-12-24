@@ -46,6 +46,9 @@ func flight():
 	return smoothstep(DRAW_START,LAND,elapsed)
 
 func card_position(side,destination):
+	return draw_path(side,destination,flight())
+
+# Общая дуга из колоды в руку для добора раунда и способностей.
+static func draw_path(side,destination,t):
 	var start=Vector2(1092,127) if side else Vector2(188,673)
-	var t=flight()
 	return start.lerp(destination,t)+Vector2(0,1 if side else -1)*sin(PI*t)*92

@@ -26,6 +26,7 @@ func run():
 		g.priority=side
 		var source=g.group(side)[1] if !side else g.spawn(side,c.CHICK)
 		var target=g.spawn(side,c.MAYA) if !side else g.group(side)[0]
+		fx.clear_queue()
 		check(g.enter_combat(source) and g.enter_combat(target))
 		var sim=g.forecast()
 		check(sim.units.any(func(u): return u.barrier) and !fx.active and !target.barrier)

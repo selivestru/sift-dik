@@ -14,6 +14,8 @@ signal reputation_restored(source,amount,previous_display)
 signal attuned(source,previous)
 signal vulnerability_applied(source,target,already_present)
 signal drawn(kind)
+# Карту вытянула способность бойца, а не обычный добор.
+signal card_fetched(source)
 signal hand_full
 signal card_removed(index)
 signal card_swapped(index,kind)
@@ -157,11 +159,11 @@ func deal(side):
 		return
 	add_to_hand(side,decks[side].pop_front(),"draw")
 
-func draw_card(side,kind):
+func draw_card(side,kind,source=null):
 	var i=decks[side].find(kind)
 	if i<0: return
 	decks[side].remove_at(i)
-	add_to_hand(side,kind,"draw")
+	if add_to_hand(side,kind,"draw") and source!=null: card_fetched.emit(source)
 
 func heal_reputation(side,amount,source=null):
 	var previous=hp[side]
@@ -177,10 +179,11 @@ func add_to_hand(side,kind,event):
 	if cards.size()>=MAX_HAND:
 		record("overflow",side)
 		if !side: hand_full.emit()
-		return
+		return false
 	cards.append(kind)
 	record(event,side)
 	if !side: drawn.emit(kind)
+	return true
 
 func recall(unit):
 	for i in units.size():

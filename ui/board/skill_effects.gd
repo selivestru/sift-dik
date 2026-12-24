@@ -2,13 +2,16 @@ extends Node2D
 
 const Abilities=preload("res://core/match/abilities.gd")
 # Номера совпадают с ветвями шейдера. Один прямоугольник на деталь.
-enum Part { BOLT, ARMOR, CHAIN, GOLD_CHAIN, OVERWHELM, WARNING, VULNERABLE }
+enum Part { BOLT, ARMOR, CHAIN, GOLD_CHAIN, OVERWHELM, WARNING }
 @onready var field=get_parent()
 const CATCH_TIME=.48
 var catches=[]
 const ARMOR_TIME=1.12
 const LOCK=.76
-const VULNERABLE_MARGIN=12.0
+# Высота и отступ совпадают с HEIGHT и INSET в шейдере.
+const BOLT_HEIGHT=68.0
+const BOLT_INSET=20.0
+const BOLT_REACH=7.0
 var armor_effects=[]
 const BLOCK_TIME=.60
 const Fonts=preload("res://ui/fonts.gd")
@@ -118,6 +121,19 @@ func chain(a,b,gold,strength):
 	if delta.length()<7: return
 	part(Part.GOLD_CHAIN if gold else Part.CHAIN,(a+b)*.5,Vector2(delta.length(),19),strength,0,Vector2.ONE,delta.angle())
 
+# Молнии идут по полосе характеристик и не закрывают цифры. На скамейке этой полосы нет.
+func lightning(u,center,half,phase,forward):
+	for x in [-1,1]:
+		var cell=field.unit_stat_cell(u,int(x>0))
+		var inner=(cell.end.x if x>0 else cell.position.x)-x*BOLT_INSET
+		var outer=center.x+x*(half.x+BOLT_REACH)
+		part(Part.BOLT,Vector2((inner+outer)*.5,cell.get_center().y),Vector2(absf(outer-inner),BOLT_HEIGHT),u.wide,phase+x*.19,Vector2(x,-forward))
+		if !is_same(field.striker,u) or field.trail<=0: continue
+		# При ударе разряд тянется назад вдоль боковой кромки.
+		var length=half.y*2+field.trail*50
+		var start=center+Vector2(x*half.x,forward*half.y)
+		part(Part.BOLT,start-Vector2(0,forward*length*.5),Vector2(length,BOLT_HEIGHT*.5),field.trail,phase+x*.31,Vector2(1,x),-forward*PI*.5)
+
 func _draw():
 	var game=field.game
 	if game.ending or field.intro: return
@@ -141,7 +157,6 @@ func _draw():
 			var health=field.unit_stat_cell(u,1)
 			part(Part.ARMOR,health.get_center(),Vector2(160,118),progress_armor,0)
 		var challenge=Abilities.has_skill(result,"Выбор противника")
-		var vulnerable=Abilities.has_skill(result,"Уязвимость") and !field.flights.pending_mark(result)
 		var forward=1 if u.side else -1
 		var target=null
 		var pulling=false
@@ -151,18 +166,8 @@ func _draw():
 			if field.drag is Dictionary and field.fight_slot==u.lane and game.can_force(u,field.drag):
 				target=field.drag
 				pulling=true
-		if vulnerable:
-			# Цепь выходит из плашки навыков и охватывает рамку. Цифры остаются чистыми.
-			var extent=half*2+Vector2.ONE*2*VULNERABLE_MARGIN
-			part(Part.VULNERABLE,center,extent,1.0,extent.y/512.0,Vector2(1,1 if u.side else -1))
 		var progress=catch_progress(target)
-		for x in [-1,1]:
-			var edge=center+Vector2(x*half.x,0)
-			if quick and strength>0:
-				var moving=is_same(field.striker,u)
-				var length=half.y*2+field.trail*64 if moving else half.y*2
-				var shift=Vector2(0,-forward*(length-half.y*2)*.5)
-				part(Part.BOLT,edge+shift,Vector2(30,length),1.0 if moving else strength,phase+x*.19,Vector2(x,forward))
+		if quick and strength==1.0: lightning(u,center,half,phase,forward)
 		if target!=null and (pulling or progress<1.0):
 			var reach=1.0 if pulling else smoothstep(0.0,.32,progress)
 			var opacity=.85 if pulling else 1.0-smoothstep(.52,1.0,progress)

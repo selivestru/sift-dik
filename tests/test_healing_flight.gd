@@ -37,6 +37,9 @@ func run():
 				continue
 			var flight=fx.active[0]
 			check(flight.amount==20-before and is_same(flight.source,g.units.back()))
+			# Лечение ждёт посадку Майи и карту Дерека.
+			check(flight.wait>=fx.LANDING)
+			fx.advance(flight.wait)
 			fx.advance(.15)
 			check(flight.start==g.units.back().pos)
 			check(fx.path_point(flight,1)==field.reputation_pos(side))

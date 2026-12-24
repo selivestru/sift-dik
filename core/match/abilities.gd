@@ -118,7 +118,7 @@ static func trigger(game,event,source,data=null,fallen=null):
 			"grant":
 				boost(game,source,target,rule.get("power",0),rule.get("health",0),true)
 				if rule.has("skill"): grant_skill(game,source,target,rule.skill)
-			"draw_card": game.draw_card(source.side,rule.card)
+			"draw_card": game.draw_card(source.side,rule.card,source)
 			"heal": game.heal_reputation(source.side,rule.amount,source)
 			"round_power": boost(game,source,target,rule.amount,0)
 			_: assert(false,"Неизвестный эффект")
