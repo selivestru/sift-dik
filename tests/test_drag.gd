@@ -146,6 +146,8 @@ func run():
 	check(!f.can_enter(f.game.group(0)[0]))
 	check(f.drag==null and f.warning.modulate.a==1)
 	await create_timer(.35).timeout
+	# Дальше много ожиданий, ускоряем время, чтобы уложиться в лимит кадров.
+	Engine.time_scale=2
 	Fixture.board(f)
 	for i in 4: f.game.spawn(0)
 	await create_timer(.4).timeout
@@ -153,8 +155,23 @@ func run():
 	var neighbor=f.game.group(0)[4]
 	var card=f.hand[0]
 	var kept=f.hand[1]
-	drop(Vector2(f.hand_x(0,false),777),Vector2(630,400))
+	mouse(Vector2(f.hand_x(0,false),777),1)
+	mouse(Vector2(630,400))
+	check(f.swap_ready and f.bench_slot==-1)
+	mouse(Vector2(630,400),1,false)
 	check(f.replacement==card and f.game.mana[0]==6 and f.game.priority==0)
+	# Карта лежит в центре, а не в руке. Промах и кнопка ничего не меняют.
+	check(f.swap.holds(0) and f.hand_count()==7 and f.action()=="Выбрать цель")
+	mouse(Vector2(250,300),1)
+	mouse(f.BUTTON,1)
+	check(f.replacement==card and f.swap.active() and f.game.priority==0)
+	# Щелчок по самой карте возвращает её в руку.
+	await create_timer(.35).timeout
+	mouse(f.swap.CENTER,1)
+	check(f.replacement==null and !f.swap.active() and f.hand_count()==8)
+	await create_timer(.35).timeout
+	drop(Vector2(f.hand_x(0,false),777),Vector2(630,400))
+	check(f.replacement==card)
 	mouse(old.pos,2)
 	check(f.replacement==null and f.hand.size()==8 and f.game.mana[0]==6)
 	check(is_same(old,f.game.group(0)[3]))
@@ -162,11 +179,33 @@ func run():
 	drop(Vector2(f.hand_x(0,false),777),Vector2(630,400))
 	mouse(old.pos,1)
 	mouse(old.pos,1,false)
+	# До посадки карты модель не меняется.
+	check(f.busy and f.swap.falling and is_same(f.game.group(0)[3],old) and f.game.mana[0]==6)
+	while f.swap.active(): await process_frame
+	check(f.swap.debris.size()==1 and is_same(f.swap.debris[0].unit,old))
+	check(f.game.group(0)[3].pos.distance_to(old.pos)<1)
 	check(f.hand.size()==7 and f.hand[0]==kept and f.game.hand[0]==1)
 	check(f.game.mana[0]==2 and f.busy and f.game.priority==1)
 	check(!is_same(f.game.group(0)[3],old) and is_same(f.game.group(0)[4],neighbor))
 	check(f.game.group(0).size()==6 and f.game.history.back().event=="replace")
 	while f.busy: await process_frame
+	# Соперник сначала показывает карту и вытесняемого бойца.
+	Fixture.board(f)
+	check(f.swap.debris.is_empty())
+	for i in 4: f.game.spawn(1)
+	f.game.enemy_hand[0]=f.game.Catalog.DEREK
+	f.game.attack_available=false
+	f.game.mana[1]=6
+	f.game.priority=1
+	f.busy=true
+	var hurt=f.game.group(1)[4]
+	hurt.life-=1
+	f.game.enemy_hand=f.game.enemy_hand.filter(func(kind): return kind!=f.game.Catalog.SNOW)
+	f.opponent_action()
+	check(f.swap.active() and f.swap.side==1 and is_same(f.swap.target,hurt) and is_same(f.game.group(1)[4],hurt))
+	while f.swap.active(): await process_frame
+	check(f.game.group(1)[4].card_id==f.game.Catalog.DEREK and f.game.group(1).size()==6)
+	check(f.game.history.back().event=="replace" and f.game.priority==0)
 	Fixture.board(f)
 	f.game.round_owner=1
 	f.game.priority=1

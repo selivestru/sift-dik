@@ -96,6 +96,56 @@ vec4 links(vec2 uv, float span, float power, bool gold) {
 	return vec4(mix(light,metal,shape),power*max(shape,halo));
 }
 
+// Цепь охватывает рамку от плашки навыков и гаснет к противоположной стороне.
+// Верх прямоугольника всегда совпадает с плашкой, нижнюю сторону переворачивает поле.
+vec4 shackles(vec2 uv, vec2 size, float power) {
+	const float PITCH=7.6;
+	vec2 half_size=size*.5-vec2(12.0);
+	vec2 p=(uv-.5)*size;
+	vec2 q=vec2(abs(p.x),p.y+half_size.y);
+	bool top=abs(q.y)<abs(q.x-half_size.x) && q.x<half_size.x || q.y<0.0;
+	float along=top ? q.x : half_size.x+q.y;
+	float across=top ? q.y : q.x-half_size.x;
+	float reach=half_size.x+half_size.y*1.25;
+	float fade=1.0-smoothstep(reach*.72,reach,along);
+	float d=20.0;
+	float shine=0.0;
+	for(int i=-1;i<=1;i++) {
+		float k=floor(along/PITCH)+float(i);
+		float x=along-(k+.5)*PITCH;
+		float thin=mod(k,2.0);
+		vec2 c=vec2(max(abs(x)-2.8,0.0),across);
+		float ring=abs(length(c)-mix(2.7,.9,thin))-1.15;
+		if(ring<d) { d=ring; shine=.5+.5*cos(across*1.5+x*.5+.7); }
+	}
+	// Заклёпка закрывает поворот цепи на углу.
+	vec2 stud=abs(q-vec2(half_size.x,0.0));
+	float gem=stud.x+stud.y-7.0;
+	float pulse=.5+.5*sin(TIME*2.0-along*.045);
+	vec3 violet=vec3(.70,.25,1.0);
+	vec3 metal=mix(vec3(.13,.05,.24),vec3(.86,.62,1.0),shine*.85);
+	metal+=vec3(.5,.35,.6)*pow(shine,6.0)*pulse;
+	// За углом верхняя сторона заканчивается.
+	float corner=1.0-smoothstep(1.0,5.0,top ? q.x-half_size.x : -q.y);
+	float link=(1.0-smoothstep(-.35,.55,d))*corner;
+	vec3 jewel=mix(vec3(.95,.80,1.0),vec3(.42,.08,.72),smoothstep(-7.0,-1.0,gem));
+	float cut=1.0-smoothstep(-.6,.6,gem);
+	// Мягкое свечение уходит внутрь портрета и чуть наружу.
+	float inner=max(0.0,-across);
+	if(top) { inner=max(0.0,across); }
+	float outer=top ? max(0.0,-across) : max(0.0,across);
+	float mist=(exp(-inner/9.0)*.46+.08*exp(-inner/26.0))*exp(-outer*outer*.045)*(.72+.28*pulse);
+	float rim=(1.0-smoothstep(1.6,3.2,abs(across)))*.9;
+	vec3 color=mix(violet,vec3(.075,.028,.14),rim);
+	rim*=corner;
+	float alpha=max(mist*corner,rim);
+	color=mix(color,metal,link);
+	alpha=max(alpha,link)*fade;
+	color=mix(color,jewel,cut);
+	alpha=max(alpha,cut);
+	return vec4(color,alpha*power);
+}
+
 void fragment() {
 	int kind=int(round(COLOR.r*10.0));
 	vec4 data=COLOR;
@@ -112,5 +162,6 @@ void fragment() {
 		float glow=1.0-smoothstep(0.26,0.5,length(UV-0.5));
 		COLOR=vec4(1.0,0.08,0.02,glow*(0.6+0.35*sin(TIME*5.0)));
 	}
+	else if(kind==6) { COLOR=shackles(UV,vec2(data.a,data.b)*512.0,data.g); }
 	else { COLOR=links(UV,data.a*512.0,data.g,kind==3); }
 }

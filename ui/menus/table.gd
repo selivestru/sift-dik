@@ -97,6 +97,7 @@ func hovered_card(point):
 	if !field: return menu.card_at(point)
 	if field.choice.visible: return field.choice.card_at(point)
 	if field.mulligan.visible: return field.mulligan.card_at(point)
+	if field.swap.active(): return field.swap.card_at(point)
 	if field.drag!=null or field.game.ending or field.intro: return null
 	var top=null
 	for card in field.hand:

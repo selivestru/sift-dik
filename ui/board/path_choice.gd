@@ -1,28 +1,82 @@
 extends Node2D
 
+# Выбор формы. Сыгранная карта вылетает в центр, раскручивается и раскрывается
+# в несколько путей. Выбранный путь сам опускается на скамейку.
 signal decided(index,target,side,form)
+enum Stage { OPEN, CHOOSE, REVEAL, LEAVE }
 const Card=preload("res://ui/cards/card.gd")
+const Controls=preload("res://ui/menus/menu_controls.gd")
 const CANCEL=Rect2(540,674,200,48)
 const GOLD=Color("f4cc84")
-const FLIGHT=0.52
-const STAGGER=0.12
-const AI_FINISH=1.55
+const ZOOM=.90
+const HOVER=.98
+const STEP=370
+# Полёт в центр, раскрытие веером и задержка между картами.
+const MERGE=.40
+const SPLIT=.66
+const STAGGER=.07
+const LEAVE_TIME=.56
+const CANCEL_TIME=.26
+# Соперник думает, открывает карту и даёт её прочитать.
+const AI_THINK=.25
+const AI_TURN=.40
+const AI_SHOW=.60
+const SPARKS=26
+var stage=Stage.OPEN
 var cards=[]
+var played=null
 var index=-1
 var target=null
 var side=0
 var options=[]
 var elapsed=0.0
+var clock=0.0
 var hovered=-1
 var selected=-1
+var picked=-1
 var pointer=Vector2(INF,INF)
+var focus=[]
+var poses=[]
+var origin=Vector2.ZERO
+var origin_zoom=.4
+# Место на скамейке, куда опускается выбранная карта.
+var landing=null
+var halo=Node2D.new()
+var light=Node2D.new()
+var labels=Node2D.new()
+@onready var field=get_parent()
 
 func _ready():
 	z_index=110
+	light.material=ShaderMaterial.new()
+	light.material.shader=preload("res://shaders/flight_glow.gdshader")
+	light.draw.connect(draw_light)
+	add_child(light)
+	halo.material=ShaderMaterial.new()
+	halo.material.shader=preload("res://shaders/aura.gdshader")
+	halo.draw.connect(draw_halo)
+	add_child(halo)
+	labels.z_index=8
+	labels.draw.connect(draw_labels)
+	add_child(labels)
 	hide()
 
 func center(i):
-	return Vector2(640+(i-(options.size()-1)*.5)*370,386)
+	return Vector2(640+(i-(options.size()-1)*.5)*STEP,386)
+
+func middle():
+	return (options.size()-1)/2
+
+# Карта руки спрятана, пока её изображает этот экран.
+func holds(slot):
+	return visible and side==0 and slot==index
+
+func make_card(kind,face_down=false):
+	var card=Card.new()
+	card.setup(kind)
+	card.face_down=face_down
+	add_child(card)
+	return card
 
 func open(slot,old,owner,ids,decision=-1):
 	index=slot
@@ -30,96 +84,264 @@ func open(slot,old,owner,ids,decision=-1):
 	side=owner
 	options=ids
 	selected=decision
+	stage=Stage.OPEN
 	elapsed=0.0
+	clock=0.0
 	hovered=-1
+	picked=-1
+	landing=null
 	pointer=get_global_mouse_position()
-	if !side:
-		for i in options.size():
-			var card=Card.new()
-			card.setup(options[i])
-			add_child(card)
-			cards.append(card)
+	if side:
+		origin=Vector2(640,field.area.position.y+35)
+		origin_zoom=.30
+	else:
+		origin=field.hand[slot].position
+		origin_zoom=field.hand[slot].scale.x
+	focus.clear()
+	for i in options.size():
+		# Рубашки соперника не выдают порядок форм: в центре всегда выбранная.
+		var card=make_card(selected if side and i==middle() else options[i],side==1)
+		card.hide()
+		card.material=ShaderMaterial.new()
+		card.material.shader=preload("res://shaders/shine.gdshader")
+		cards.append(card)
+		focus.append(0.0)
+	var source=field.game.enemy_hand if side else field.game.hand
+	played=make_card(source[slot],side==1)
 	show()
-	queue_redraw()
 	advance(0.0)
 
 func finish(form):
+	# Запоминаем посадку только после полёта, иначе боец появляется как обычно.
+	if stage!=Stage.LEAVE or form<0: landing=null
 	hide()
 	for card in cards: card.queue_free()
+	if played!=null: played.queue_free()
+	played=null
 	cards.clear()
 	decided.emit(index,target,side,form)
 	target=null
+	landing=null
 
 func arrival():
-	return FLIGHT+STAGGER*maxi(options.size()-1,0)
+	return MERGE+SPLIT+STAGGER
 
 func flight_progress(i):
-	return smoothstep(0.0,FLIGHT,elapsed-i*STAGGER)
+	return clampf((elapsed-MERGE-STAGGER*absi(i-middle()))/SPLIT,0,1)
+
+# Мягкая остановка с лёгким заходом за точку.
+static func settle(t):
+	var s=1.25
+	return 1+(s+1)*pow(t-1,3)+s*pow(t-1,2)
+
+static func glide(t):
+	return t*t*t*(t*(t*6-15)+10)
+
+# Поворот вокруг вертикальной оси: ширина сжимается, наклон создаёт объём.
+func turn(card,angle,zoom,face_down=null):
+	var c=cos(angle)
+	card.scale=Vector2(maxf(.02,absf(c)),1)*zoom
+	card.skew=.10*sin(angle)*signf(c)
+	card.face_down=c<0 if face_down==null else face_down
 
 func advance(delta):
-	var previous=elapsed
 	elapsed+=delta
-	if !side:
-		if elapsed>=arrival(): hovered=cards.find(card_at(pointer))
-		for i in cards.size():
-			var progress=flight_progress(i)
-			var card=cards[i]
-			card.visible=elapsed>=i*STAGGER
-			card.position=get_parent().DECK_POS[side].lerp(center(i),progress)
-			var desired=lerpf(.32,.90,progress)
+	clock+=delta
+	match stage:
+		Stage.OPEN:
+			place_opening()
 			if elapsed>=arrival():
-				desired=.97 if i==hovered else .90
-				card.scale=Vector2.ONE*(.90 if previous<arrival() else move_toward(card.scale.x,desired,delta*.7))
-			else: card.scale=Vector2.ONE*desired
-	if side: queue_redraw()
-	if side and elapsed>=AI_FINISH: finish(selected)
+				enter(Stage.REVEAL if side else Stage.CHOOSE)
+				hovered=cards.find(card_at(pointer))
+		Stage.CHOOSE: place_choice(delta)
+		Stage.REVEAL:
+			place_reveal()
+			if elapsed>=AI_THINK+AI_TURN+AI_SHOW: leave(selected)
+		Stage.LEAVE:
+			place_leaving()
+			if elapsed>=(LEAVE_TIME if picked>=0 else CANCEL_TIME):
+				finish(cards[picked].card_id if picked>=0 else -1)
+				return
+	redraw()
+
+func enter(next):
+	stage=next
+	elapsed=0.0
+
+func redraw():
+	for node in [self,light,halo,labels]: node.queue_redraw()
+
+func place_opening():
+	# Сыгранная карта взлетает по дуге и встаёт ребром в центре.
+	var t=glide(clampf(elapsed/MERGE,0,1))
+	var goal=center(middle())
+	if options.size()%2==0: goal=Vector2(640,386)
+	played.visible=elapsed<MERGE
+	played.position=origin.lerp(goal,t)+Vector2(0,(1 if side else -1)*sin(PI*t)*34)
+	played.rotation=.10*sin(PI*t)
+	turn(played,smoothstep(.55,1.0,t)*PI*.5,lerpf(origin_zoom,.80,t),true if side else null)
+	for i in cards.size():
+		var card=cards[i]
+		var raw=flight_progress(i)
+		card.visible=elapsed>=MERGE and (raw>0 or i==middle())
+		var move=settle(raw)
+		var offset=i-(cards.size()-1)*.5
+		card.position=goal.lerp(center(i),move)+Vector2(0,-46*sin(PI*raw)*absf(offset))
+		card.rotation=offset*.16*sin(PI*raw)
+		var spin=lerpf(PI*.5,TAU,1-pow(1-raw,2.6))
+		turn(card,spin,lerpf(.80,ZOOM,smoothstep(0,1,raw)),true if side else null)
+		card.z_index=1 if i==middle() else 0
+		card.material.set_shader_parameter("sweep",-1.0)
+
+func drift(i):
+	return Vector2(0,sin(clock*1.7+i*1.9)-sin((clock-elapsed)*1.7+i*1.9))*3*smoothstep(0,.6,elapsed)
+
+func place_choice(delta):
+	hovered=cards.find(card_at(pointer))
+	var k=1-exp(-delta*11)
+	for i in cards.size():
+		focus[i]=lerpf(focus[i],1.0 if i==hovered else 0.0,k)
+	var any=focus.max()
+	for i in cards.size():
+		var card=cards[i]
+		card.position=center(i)+drift(i)+Vector2(0,-13*focus[i])
+		card.scale=Vector2.ONE*(ZOOM+(HOVER-ZOOM)*focus[i]-.025*(any-focus[i]))
+		card.rotation=0
+		card.skew=0
+		card.face_down=false
+		card.z_index=int(i==hovered)
+		card.modulate=Color.WHITE.lerp(Color(.60,.62,.70),any-focus[i])
+		card.material.set_shader_parameter("sweep",-.4+2.2*clampf((elapsed-i*.09)/.75,0,1))
+
+func place_reveal():
+	var t=glide(clampf((elapsed-AI_THINK)/AI_TURN,0,1))
+	for i in cards.size():
+		var card=cards[i]
+		var own=i==middle()
+		card.position=center(i)+drift(i)+Vector2(0,-16*t if own else 10*t)
+		card.rotation=0
+		focus[i]=t if own else 0.0
+		card.modulate=Color.WHITE if own else Color.WHITE.lerp(Color(.42,.45,.55),t)
+		if own: turn(card,PI*(1+t),lerpf(ZOOM,HOVER,t))
+		else: turn(card,0,lerpf(ZOOM,.84,t),true)
+		card.z_index=int(own)
+	cards[middle()].material.set_shader_parameter("sweep",-.4+2.2*clampf((elapsed-AI_THINK-AI_TURN*.7)/.7,0,1))
+
+func leave(form):
+	if stage==Stage.LEAVE: return
+	picked=-1
+	for i in cards.size():
+		if form>=0 and cards[i].card_id==form: picked=i
+	if side and picked>=0: picked=middle()
+	hovered=-1
+	# Продолжаем движение с того места, где карты застал щелчок.
+	poses=cards.map(func(c): return [c.position,c.scale,c.modulate,c.visible,c.rotation])
+	if picked>=0:
+		var count=field.game.group(side).size()
+		landing=target.pos if target!=null else Vector2(field.bench_x(count,count+1),132 if side else field.BENCH.get_center().y)
+	enter(Stage.LEAVE)
+
+func place_leaving():
+	var t=clampf(elapsed/(LEAVE_TIME if picked>=0 else CANCEL_TIME),0,1)
+	if played.visible: played.modulate.a=1-t
+	for i in cards.size():
+		var card=cards[i]
+		var pose=poses[i]
+		card.skew=lerpf(card.skew,0.0,t)
+		if i==picked:
+			# Короткий подъём, затем карта уменьшается до размера бойца.
+			var lift=smoothstep(0,.24,t)
+			var fall=glide(clampf((t-.20)/.80,0,1))
+			card.position=(pose[0]+Vector2(0,-20*lift)).lerp(landing,fall)
+			card.rotation=(landing.x-pose[0].x)*.00035*sin(PI*fall)
+			card.scale=pose[1]*lerpf(1+.05*lift,.31/ZOOM,fall)
+			card.modulate=Color(1,1,1,1-smoothstep(.90,1.0,t))
+			card.z_index=2
+			focus[i]=lerpf(1.0,0.0,smoothstep(.3,.9,t))
+			continue
+		focus[i]=0.0
+		var away=glide(minf(1,t*(1.7 if picked>=0 else 1.0)))
+		var tint=pose[2]
+		tint.a=1-away
+		card.modulate=tint
+		if picked>=0:
+			card.position=pose[0]+Vector2(signf(i-picked)*46,26)*away
+			card.scale=pose[1]*(1-.14*away)
+		else:
+			card.position=pose[0].lerp(Vector2(640,400),away)
+			card.scale=pose[1]*lerpf(1,.45,away)
 
 func card_at(point):
-	if elapsed<arrival(): return null
-	for card in cards:
-		if Rect2(-175,-252,350,504).has_point(card.to_local(point)): return card
+	if side or stage!=Stage.CHOOSE: return null
+	# Область не двигается вместе с картой, поэтому подсветка не дрожит у края.
+	var p=to_local(point)
+	for i in cards.size():
+		if Rect2(center(i)-Vector2(158,239),Vector2(316,468)).has_point(p): return cards[i]
 	return null
 
 func handle(e):
-	if side: return
+	if side or stage==Stage.LEAVE: return
 	if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
-		finish(-1)
+		leave(-1)
 	elif e is InputEventMouse:
 		pointer=e.position
-		var card=card_at(pointer) if elapsed>=arrival() else null
+		var card=card_at(pointer)
 		hovered=cards.find(card)
-		queue_redraw()
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-			if card: finish(card.card_id)
-			elif CANCEL.has_point(to_local(e.position)): finish(-1)
+			if card: leave(card.card_id)
+			elif CANCEL.has_point(to_local(e.position)): leave(-1)
 
-func caption(value,y,size):
-	draw_string(Card.Fonts.display,Vector2(0,y),value,HORIZONTAL_ALIGNMENT_CENTER,1280,size,GOLD)
+# Общая видимость фона и подписей.
+func shade():
+	if stage==Stage.OPEN: return smoothstep(0,MERGE,elapsed)
+	if stage==Stage.LEAVE: return 1-smoothstep(.25,1.0,elapsed/(LEAVE_TIME if picked>=0 else CANCEL_TIME))
+	return 1.0
 
 func _draw():
-	draw_rect(get_parent().area,Color("050b17e9"))
-	caption("Соперник выбирает путь" if side else "Выберите путь",88,33)
-	for x in [200,880]:
-		draw_line(Vector2(x,76),Vector2(x+200,76),Color(GOLD,.45),2)
-	if !side:
-		draw_rect(CANCEL,Color("192942"))
-		draw_rect(CANCEL,GOLD,false,1.5)
-		caption("Отмена   ·   Esc",705,19)
-		return
-	# Рубашки не связаны с порядком форм. Выбор виден только после розыгрыша.
-	for i in options.size():
-		if elapsed<i*STAGGER: continue
-		var progress=flight_progress(i)
-		var rise=smoothstep(.90,1.20,elapsed) if i==options.size()/2 else 0.0
-		var p=get_parent().DECK_POS[side].lerp(center(i),progress)+Vector2.UP*(rise*44+sin(elapsed*6-i)*5*progress)
-		draw_set_transform(p,0,Vector2.ONE*lerpf(.32,1.0,progress)*(1+rise*.08))
-		for j in 2:
-			var rect=Rect2(-119,-169,238,338).grow(-13*j)
-			draw_rect(rect,Color("193348") if j else Card.DARK)
-			draw_rect(rect,GOLD,false,3 if !j else 1.5)
-		for r in [86,65,36]:
-			draw_polyline([Vector2(0,-r*1.45),Vector2(r,0),Vector2(0,r*1.45),Vector2(-r,0),Vector2(0,-r*1.45)],GOLD,3,true)
-		draw_circle(Vector2.ZERO,38,Card.DARK)
-		draw_circle(Vector2.ZERO,38,GOLD,false,3,true)
-		draw_string(Card.Fonts.display,Vector2(-40,18),"S",HORIZONTAL_ALIGNMENT_CENTER,80,50,GOLD)
-	draw_set_transform(Vector2.ZERO)
+	draw_rect(field.area,Color(Color("050b17"),.90*shade()))
+
+func glow(p,size,tint):
+	light.draw_texture_rect(field.white_pixel,Rect2(p-size*.5,size),false,tint)
+
+func draw_light():
+	var k=shade()
+	glow(Vector2(640,386),Vector2(1500,820),Color(Color("2f6fae"),.20*k))
+	if stage==Stage.OPEN:
+		var near=smoothstep(.45,1.0,elapsed/MERGE)
+		var after=clampf((elapsed-MERGE)/.55,0,1)
+		var p=Vector2(640,386)
+		glow(p,Vector2(520,760)*(.5+.5*near+.9*after),Color(GOLD,.85*near*pow(1-after,2)))
+		if after>0 and after<1:
+			for i in SPARKS:
+				var kick=fposmod(sin(i*78.233)*437.58,1.0)
+				var direction=Vector2.from_angle(i*2.39996)*Vector2(1.5,1)
+				var at=p+direction*(60+(1-pow(1-after,3))*(130+190*kick))+Vector2(0,40*after*after)
+				glow(at,Vector2.ONE*(12+16*kick)*(1-after*.6),Color(Color("ffe3a6"),1-after))
+	for i in cards.size():
+		if !cards[i].visible: continue
+		var strength=(.16+.40*focus[i])*k*cards[i].modulate.a
+		glow(cards[i].position,Vector2(660,860)*cards[i].scale.y,Color(GOLD,strength))
+
+func draw_halo():
+	for i in cards.size():
+		if focus[i]<=.01: continue
+		halo.draw_set_transform_matrix(cards[i].transform)
+		var kind=.66 if cards[i].data.factions.size()==2 else .33
+		halo.draw_texture_rect(field.white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,focus[i]*cards[i].modulate.a))
+	halo.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func caption(value,y,size,tint):
+	labels.draw_string(Card.Fonts.display,Vector2(0,y),value,HORIZONTAL_ALIGNMENT_CENTER,1280,size,tint)
+
+func draw_labels():
+	var k=shade()
+	labels.modulate.a=k
+	var y=88-14*(1-k)
+	caption("Соперник выбирает путь" if side else "Выберите путь",y,33,GOLD)
+	for direction in [-1,1]:
+		var a=Vector2(640+direction*240,y-12)
+		labels.draw_line(a,a+Vector2(direction*200*k,0),Color(GOLD,.45),2,true)
+	if side: return
+	var over=stage==Stage.CHOOSE and CANCEL.has_point(to_local(pointer))
+	labels.draw_style_box(Controls.box(Color("28466b") if over else Color("192942"),GOLD,10),CANCEL)
+	caption("Отмена   ·   Esc",705,19,GOLD)

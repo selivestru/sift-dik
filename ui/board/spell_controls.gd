@@ -14,21 +14,105 @@ var targets=[]
 var pressed=-1
 var hovered=-1
 var resolving_spell=null
+# Взрывное заклинание, показанное в очереди до применения.
 var casting=null
+# Разыгрываемая карта занимает место в очереди, пока игрок выбирает цели.
+var draft=null
+# Плавное положение значков. Расчёты и щелчки используют icon_pos.
+var views=[]
+var morph=0.0
+var beams=Node2D.new()
 var preview=Card.new()
+const ICON_RADIUS=33.0
+const ICON_STEP=78.0
+const PLAYER_HOLD=.70
+const OPPONENT_HOLD=1.35
 
 func _ready():
 	z_index=72
+	beams.material=ShaderMaterial.new()
+	beams.material.shader=preload("res://shaders/target_beam.gdshader")
+	beams.show_behind_parent=true
+	beams.draw.connect(draw_beams)
+	add_child(beams)
 	preview.setup(1)
 	preview.scale=Vector2.ONE*.58
 	preview.hide()
 	add_child(preview)
+
+func clear():
+	clear_selection()
+	resolving_spell=null
+	casting=null
+	views.clear()
+	morph=0.0
+
+func dragging():
+	return field.drag is Card and field.drag.spell
+
+func over_board():
+	return dragging() and field.DROP_ZONE.has_point(field.pointer)
+
+# Подтверждённые, подготовленные и ещё не оформленные заклинания в порядке показа.
+func queue():
+	var entries=game.stack+game.pending
+	if casting!=null: entries.append(casting)
+	elif draft!=null: entries.append(draft)
+	return entries
+
+# Карта руки, которая уже лежит на поле значком.
+func holds(index):
+	if game.reserved(index) or field.choice.holds(index) or field.swap.holds(index): return true
+	if draft!=null and draft.index==index: return true
+	return casting!=null and casting.side==0 and casting.index==index
+
+func hidden_enemy_cards():
+	return int(casting!=null and casting.side==1)+int(field.choice.visible and field.choice.side==1)+int(field.swap.active() and field.swap.side==1)
+
+func hand_origin(entry):
+	if entry.side:
+		var count=game.enemy_hand.size()
+		var offset=entry.index-(count-1)*.5
+		return Vector2(640+offset*minf(73,588.0/maxi(1,count-1)),field.area.position.y+35)
+	return field.pointer
+
+func _process(delta):
+	if field.paused: return
+	morph=move_toward(morph,1.0 if over_board() else 0.0,delta/.14)
+	var entries=queue()
+	var kept=[]
+	var moving=false
+	var k=1-exp(-delta*13)
+	for i in entries.size():
+		var view=null
+		for v in views:
+			if is_same(v.entry,entries[i]): view=v
+		if view==null: view={"entry":entries[i],"pos":hand_origin(entries[i]),"age":0.0}
+		var goal=icon_pos(i)
+		if view.pos.distance_squared_to(goal)>.01: moving=true
+		view.pos=view.pos.lerp(goal,k)
+		view.age+=delta
+		kept.append(view)
+	var kicking=field.flights.active or field.flights.styles.marks
+	if field.swap.active() or kicking or moving or kept.size()!=views.size() or dragging(): queue_redraw()
+	views=kept
+
+# Новая запись модели продолжает движение прежнего значка.
+func hand_over(old,entry):
+	for v in views:
+		if is_same(v.entry,old): v.entry=entry
+
+func shown_pos(entry):
+	for v in views:
+		if is_same(v.entry,entry): return v.pos
+	return hand_origin(entry)
 
 func clear_selection():
 	selected=-1
 	editing=-1
 	pressed=-1
 	hovered=-1
+	draft=null
 	targets.clear()
 	preview.hide()
 	queue_redraw()
@@ -58,48 +142,47 @@ func target_pos(target):
 func accepts(unit):
 	return game.valid_target(unit,selected_side())
 
-func select_card(index,edit=-1):
+func can_pick(index):
 	var data=field.hand[index].data
-	if edit<0:
-		if game.reserved(index):
-			field.reject("Карта уже в очереди")
-			return
-		if !game.can_play(data):
-			if !game.affordable(data): field.reject("Недостаточно Энергии")
-			elif !game.enough_targets(data,0): field.reject("Нет подходящих целей")
-			elif game.stack.size()+game.pending.size()>=game.MAX_STACK: field.reject("Очередь заполнена")
-			else: field.reject("Медленное заклинание должно идти первым вне боя")
-			return
+	if game.reserved(index):
+		field.reject("Карта уже в очереди")
+	elif game.can_play(data): return true
+	elif !game.affordable(data): field.reject("Недостаточно Энергии")
+	elif !game.enough_targets(data,0): field.reject("Нет подходящих целей")
+	elif game.stack.size()+game.pending.size()>=game.MAX_STACK: field.reject("Очередь заполнена")
+	else: field.reject("Медленное заклинание должно идти первым вне боя")
+	return false
+
+func select_card(index,edit=-1):
+	if edit<0 and !can_pick(index): return
+	var data=field.hand[index].data
 	clear_selection()
 	selected=index
 	editing=edit
+	if edit<0:
+		draft={"kind":field.hand[index].card_id,"index":index,"side":0,"speed":data.speed,"targets":targets}
 	field.hover=-1
 	field.focus=null
 	field.dirty=true
 	if data.targets==0: complete()
 
 func complete():
-	var burst=field.hand[selected].data.speed=="Взрывное"
-	if burst and field.hand[selected].data.has("target_damage"):
-		var index=selected
-		var victims=targets.duplicate()
+	var entry=draft
+	var index=selected
+	var victims=targets.duplicate()
+	if editing<0 and entry.speed=="Взрывное":
 		clear_selection()
-		cast_burst(index,victims,0)
+		cast_burst(index,victims,0,entry)
 		return
-	var ok=game.retarget(editing,targets) if editing>=0 else game.play(selected,targets)
+	var ok=game.retarget(editing,victims) if editing>=0 else game.play(index,victims)
+	if ok and entry!=null: hand_over(entry,game.pending.back())
 	clear_selection()
-	if !ok: return
-	if burst:
-		field.tell("Взрывное заклинание применено")
-	field.schedule_turn()
+	field.dirty=true
+	if ok: field.schedule_turn()
 
 func damage_origin(entry):
-	if entry.speed!="Взрывное": return icon_pos(game.stack.size()-1)
-	if entry.side:
-		var count=game.enemy_hand.size()
-		var offset=entry.index-(count-1)*.5
-		return Vector2(640+offset*minf(73,588.0/maxi(1,count-1)),field.area.position.y+35)
-	return field.to_local(field.hand[entry.index].to_global(Vector2(0,-99)))
+	if is_same(entry,casting): return icon_pos(queue().size()-1)
+	return icon_pos(game.stack.size()-1)
 
 func launch_damage(entry):
 	var data=game.card_data(entry.kind)
@@ -109,41 +192,68 @@ func launch_damage(entry):
 	if data.get("require_all",false) and live.size()!=data.targets: return
 	for victim in live: field.flights.damage(entry,victim,damage_origin(entry))
 
-func cast_burst(index,victims,side):
+# Взрывное тоже сначала ложится в очередь, чтобы игрок увидел карту и её цель.
+# Ответить на него нельзя: правила не меняются, пауза только для показа.
+func cast_burst(index,victims,side,entry=null):
 	var cards=game.enemy_hand if side else game.hand
-	var entry={"index":index,"kind":cards[index],"side":side,"speed":"Взрывное","targets":victims}
+	if entry==null: entry={"index":index,"kind":cards[index],"side":side,"speed":"Взрывное"}
+	entry.targets=victims
 	casting=entry
 	field.busy=true
 	field.auto_wait=0
 	field.dirty=true
+	if side: show_preview(entry.kind,Vector2(930,390))
+	await get_tree().create_timer(OPPONENT_HOLD if side else PLAYER_HOLD,false).timeout
+	if !is_same(casting,entry): return
+	preview.hide()
 	launch_damage(entry)
 	while field.flights.has_effects_from(entry):
 		await field.flights.damage_arrived
 		if !is_same(casting,entry): return
-	var played=game.play(index,victims,side)
-	field.dirty=true
-	while field.impact_pending():
-		await get_tree().process_frame
-		if !is_same(casting,entry): return
+	# Полёты эффектов стартуют из значка, поэтому снимаем его после применения.
+	resolving_spell=entry
+	game.play(index,victims,side)
 	casting=null
+	field.dirty=true
+	while field.flights.active or field.impact_pending():
+		await get_tree().process_frame
+		if !is_same(resolving_spell,entry): return
+	resolving_spell=null
 	field.busy=false
-	if played and !side: field.tell("Взрывное заклинание применено")
+	field.dirty=true
 	field.schedule_turn()
 
 func flight_origin(entry):
 	if entry.speed=="Взрывное":
+		if casting!=null: return icon_pos(queue().size()-1)
 		return Vector2(640,345 if game.stack or game.pending else 400)
 	# resolve_next уже снял верхнюю карту. Восстанавливаем её место до сдвига очереди.
 	var index=game.stack.size()
 	return icon_pos(index,index+1)
 
-func icon_pos(index,count=game.stack.size()+game.pending.size()):
-	return Vector2(640+((count-1)*.5-index)*58,400)
+# При длинной очереди значки сжимаются, чтобы уместиться между сторонами.
+func icon_step(count):
+	return minf(ICON_STEP,680.0/maxi(1,count))
+
+func icon_radius(count=slot_count()):
+	return minf(ICON_RADIUS,icon_step(count)*.44)
+
+func slot_count():
+	return queue().size()+int(dragging())
+
+func icon_pos(index,count=slot_count()):
+	return Vector2(640+((count-1)*.5-index)*icon_step(count),400)
 
 func icon_at(point):
-	for i in game.stack.size()+game.pending.size():
-		if point.distance_to(icon_pos(i))<=26: return i
+	for i in queue().size():
+		if point.distance_to(icon_pos(i))<=icon_radius()+3: return i
 	return -1
+
+func show_preview(kind,at):
+	preview.setup(kind)
+	preview.position=at
+	preview.queue_redraw()
+	preview.show()
 
 func handle(e):
 	if game.ending: return false
@@ -154,9 +264,9 @@ func handle(e):
 		if click and e.button_index==MOUSE_BUTTON_RIGHT: escape()
 		elif click and e.button_index==MOUSE_BUTTON_LEFT:
 			var u=target_at(point)
-			if u==null:
-				escape()
-			elif accepts(u) and !targets.any(func(t): return is_same(t,u)):
+			# Щелчок по самому заклинанию возвращает его в руку, промах ничего не меняет.
+			if icon_at(point)==active_index(): escape()
+			elif u!=null and accepts(u) and !targets.any(func(t): return is_same(t,u)):
 				targets.append(u)
 				if targets.size()==field.hand[selected].data.targets: complete()
 		return true
@@ -165,11 +275,7 @@ func handle(e):
 		hovered=index
 		preview.hide()
 		if index>=0 and pressed<0:
-			var entry=(game.stack+game.pending)[index]
-			preview.setup(entry.kind)
-			preview.position=Vector2(870 if point.x<=640 else 410,390)
-			preview.queue_redraw()
-			preview.show()
+			show_preview(queue()[index].kind,Vector2(870 if point.x<=640 else 410,390))
 		queue_redraw()
 	var local=index-game.stack.size()
 	if pressed>=0:
@@ -182,6 +288,8 @@ func handle(e):
 				select_card(game.pending[source].index,source)
 			elif local>=0 and !game.move_spell(source,local):
 				field.reject("Перемещать можно только быстрые заклинания")
+			elif index<0 and point.y>=field.BENCH.position.y:
+				game.cancel_spell(source)
 			field.dirty=true
 		return true
 	if index<0: return false
@@ -206,75 +314,215 @@ func label_at(message,p):
 	draw_style_box(style,Rect2(p-Vector2(w*.5,15),Vector2(w,30)))
 	draw_string(font,p+Vector2(-w*.5,5),message,HORIZONTAL_ALIGNMENT_CENTER,w,15,GOLD)
 
-func arrow(a,b):
-	var points=PackedVector2Array()
-	var control=(a+b)*.5+Vector2(0,-minf(115,a.distance_to(b)*.32))
-	for i in 25:
-		var t=i/24.0
-		points.append(a.lerp(control,t).lerp(control.lerp(b,t),t))
-	draw_polyline(points,Color(SKY,.25),9,true)
-	draw_polyline(points,SKY,3,true)
-	var d=(b-control).normalized()
-	var n=d.orthogonal()*8
-	draw_colored_polygon([b,b-d*18+n,b-d*18-n],SKY)
+func active_index():
+	return game.stack.size()+editing if editing>=0 else queue().size()-1
 
-func draw_icon(p,entry,draft,active):
+# Заклинание, о котором сейчас нужно рассказать игроку.
+func spotlight():
+	if selected>=0: return queue()[active_index()]
+	if casting!=null: return casting
+	return resolving_spell if game.stack.any(func(e): return is_same(e,resolving_spell)) else null
+
+func beam(a,b,tint,strength=1.0):
+	var delta=b-a
+	if delta.length()<24: return
+	beams.draw_set_transform((a+b)*.5,delta.angle())
+	var size=Vector2(delta.length()+44,76)
+	# Длина луча нужна шейдеру, чтобы узор не растягивался.
+	beams.draw_texture_rect(field.white_pixel,Rect2(-size*.5,size),false,Color(tint,strength),false)
+	beams.draw_set_transform(Vector2.ZERO)
+
+# Луч упирается в край цели, чтобы не закрывать портрет и числа.
+func beam_end(start,target):
+	var center=target_pos(target)
+	var delta=start-center
+	if target is int: return center+delta.normalized()*46
+	var half=Vector2(field.card_width(target),field.unit_height(target))*.5
+	var ratio=minf(half.x/maxf(.01,absf(delta.x)),half.y/maxf(.01,absf(delta.y)))
+	return center+delta*minf(1,ratio*.94)
+
+func outline(target,tint):
+	if target is int:
+		for i in 7: draw_circle(target_pos(target),50+i*1.6,Color(tint,.24*(1-i/7.0)),false,2.4,true)
+		return
+	var size=Vector2(field.card_width(target),field.unit_height(target))+Vector2.ONE*2*field.RIM
+	var style=StyleBoxFlat.new()
+	style.draw_center=false
+	style.set_corner_radius_all(field.UNIT_RADIUS+1)
+	style.border_color=tint
+	style.set_border_width_all(2)
+	style.shadow_color=Color(tint,.5)
+	style.shadow_size=9
+	draw_style_box(style,Rect2(field.unit_center(target)-size*.5,size).grow(1))
+
+# Замена бойца: луч от карты к тому, кого она вытеснит.
+func draw_swap_beam():
+	var swap=field.swap
+	if swap.falling or field.prediction!=null: return
+	var tint=ROSE if swap.side else SKY
+	if swap.aimed==null and (swap.side or swap.hit(field.pointer)): return
+	var center=swap.card.position
+	var end=beam_end(center,swap.aimed) if swap.aimed!=null else field.pointer
+	# Луч выходит из края карты и не закрывает её текст.
+	var delta=end-center
+	var half=Vector2(165,238)*swap.card.scale
+	var ratio=minf(half.x/maxf(.01,absf(delta.x)),half.y/maxf(.01,absf(delta.y)))
+	beam(center+delta*minf(1,ratio),end,tint)
+
+func draw_swap():
+	var swap=field.swap
+	if field.prediction!=null: return
+	if swap.aimed!=null:
+		outline(swap.aimed,ROSE)
+		# Удар наискосок показывает, что боец будет уничтожен.
+		var half=Vector2(field.card_width(swap.aimed),field.unit_height(swap.aimed))*Vector2(.44,.36)
+		var a=swap.aimed.pos+half*Vector2(-1,1)
+		var b=a.lerp(swap.aimed.pos+half*Vector2(1,-1),1-pow(1-clampf(swap.aim_age/.16,0,1),3))
+		var side=(b-a).normalized().orthogonal()
+		var middle=(a+b)*.5
+		for layer in [[24.0,Color(1,.30,.08,.30)],[14.0,Color(1,.48,.12,.80)],[6.0,Color(1,.95,.80)]]:
+			if a.distance_to(b)>4: draw_colored_polygon([a,middle+side*layer[0]*.5,b,middle-side*layer[0]*.5],layer[1])
+	if swap.falling: return
+	var edge=swap.CENTER.x-165*swap.ZOOM-26
+	var message="Соперник\nзаменяет бойца" if swap.side else "Выберите бойца\nдля замены"
+	var font=Card.Fonts.display
+	var rect=Rect2(edge-300,400-6,300,60)
+	write(font,message,rect,27,Card.WHITE)
+	if !swap.side: label_at("ПКМ — вернуть",Vector2(swap.CENTER.x+165*swap.ZOOM+110,400))
+
+func draw_beams():
+	if field.swap.active():
+		draw_swap_beam()
+		return
+	var entry=spotlight()
+	if entry==null or field.prediction!=null: return
+	var start=shown_pos(entry)
+	var tint=Color(ROSE if entry.side else SKY)
+	if selected<0:
+		if !field.flights.has_effects_from(entry):
+			for target in entry.targets: beam(start,beam_end(start,target),tint)
+		return
+	for target in targets: beam(start,beam_end(start,target),tint,.75)
+	var aimed=target_at(field.pointer)
+	beam(start,beam_end(start,aimed) if aimed!=null and accepts(aimed) else field.pointer,tint)
+
+func draw_icon(p,entry,waiting,active,radius=ICON_RADIUS,alpha=1.0):
 	if !icons.has(entry.kind):
 		icons[entry.kind]=load("res://art/"+Card.Catalog.lookup(entry.kind).art+"_short.webp")
 	var color=SKY if entry.side==0 else ROSE
 	var points=PackedVector2Array()
 	var uv=PackedVector2Array()
-	for i in 48:
-		var v=Vector2.from_angle(i*TAU/48)
-		points.append(p+v*21)
+	for i in 64:
+		var v=Vector2.from_angle(i*TAU/64)
+		points.append(p+v*(radius-5))
 		uv.append((v+Vector2.ONE)*.5)
-	draw_circle(p,25,INK)
-	draw_polygon(points,[Color(1,1,1,.58 if draft else 1.0)],uv,icons[entry.kind])
-	draw_circle(p,23,color, false,2,true)
-	if draft: draw_arc(p,26,0,TAU,48,Color(GOLD,.7),1,true)
-	if active: draw_circle(p,27,GOLD,false,3,true)
-	var badge=p+Vector2(15,14)
-	draw_circle(badge,10,INK)
-	Card.speed_icon(self,badge,entry.speed,20)
+	if active:
+		for i in 9: draw_circle(p,radius+1.5+i*1.4,Color(color,.20*(1-i/9.0)*alpha),false,2.2,true)
+	draw_circle(p+Vector2(0,3),radius+1,Color(0,0,0,.4*alpha),true,-1,true)
+	draw_circle(p,radius,Color(INK,alpha),true,-1,true)
+	draw_polygon(points,[Color(1,1,1,alpha*(.72 if waiting else 1.0))],uv,icons[entry.kind])
+	draw_circle(p,radius-4,Color(GOLD,alpha),false,1.6,true)
+	draw_circle(p,radius-1,Color(color,alpha*(.65 if waiting and !active else 1.0)),false,3,true)
+	if alpha<=.6: return
+	var badge=p+Vector2(.69,.69)*radius
+	draw_circle(badge,11.5,Color(INK,alpha),true,-1,true)
+	draw_circle(badge,11.5,Color(GOLD,alpha),false,1.2,true)
+	Card.speed_icon(self,badge,entry.speed,21)
+
+# При ударе летит сам значок: замах, рывок и отскок с затуханием.
+func draw_kicks():
+	var flights=field.flights
+	var styles=flights.styles
+	for f in flights.active:
+		if f.get("style","")!=styles.KICK: continue
+		var t=flights.progress(f)
+		draw_icon(styles.point(f,t),f.source,false,true,icon_radius()*lerpf(1.0,1.22,smoothstep(0,styles.WINDUP,t)))
+	for m in styles.marks:
+		if m.style!=styles.KICK or m.age>=styles.RETURN: continue
+		var t=m.age/styles.RETURN
+		draw_icon(m.pos-m.direction*(16+70*(1-pow(1-t,2))),m.source,false,false,icon_radius()*lerpf(1.22,.85,t),1-t)
+
+# Место в центре, куда ляжет перетаскиваемое заклинание.
+func draw_landing():
+	var p=icon_pos(queue().size())
+	var r=icon_radius()
+	var light=.45+.55*morph
+	for i in 8: draw_circle(p,r+i*1.7,Color(SKY,.13*(1-i/8.0)*light),false,2.4,true)
+	draw_circle(p,r-2,Color(Color("0d3b63"),.85),true,-1,true)
+	draw_circle(p,r-2,Color(SKY,light),false,2.4,true)
+	draw_circle(p,r-7,Color(SKY,.35*light),false,1.2,true)
+	Card.speed_icon(self,p,field.drag.data.speed,r*1.15)
+
+func write(font,message,rect,size,tint):
+	draw_multiline_string_outline(font,rect.position,message,HORIZONTAL_ALIGNMENT_RIGHT,rect.size.x,size,-1,7,Color(INK,.95))
+	draw_multiline_string(font,rect.position,message,HORIZONTAL_ALIGNMENT_RIGHT,rect.size.x,size,-1,tint)
+
+# Слева от очереди пишем, что делает заклинание и чего ждёт игра.
+func draw_caption(entry,edge):
+	var data=game.card_data(entry.kind)
+	var width=minf(330,edge-field.FIGHT.position.x-8)
+	var note=data.name
+	if selected>=0:
+		note="Выберите врага" if selected_side()==1 else "Выберите союзника"
+		if selected_side()==-1: note="Выберите бойца или Репутацию"
+		if data.targets>1: note+=" %d из %d"%[targets.size()+1,data.targets]
+	elif entry.side: note="Соперник: "+data.name
+	if width<150: return
+	var body=Card.Fonts.display
+	var text=data.description.replace("\n"," ")
+	var size=19
+	var height=body.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_RIGHT,width,size).y
+	var left=edge-width
+	var top=400-(height+19)*.5
+	write(body,text,Rect2(left,top+body.get_ascent(size),width,height),size,Card.WHITE)
+	write(Card.Fonts.body,note,Rect2(left,top+height+14,width,20),14,ROSE if entry.side else SKY)
 
 func _draw():
-	if casting!=null and casting.side and field.flights.has_effects_from(casting): draw_icon(damage_origin(casting),casting,false,true)
+	beams.queue_redraw()
+	if field.swap.active():
+		draw_swap()
+		return
 	var burst=field.flights.charging_spell()
-	if burst: draw_icon(burst.start,burst.source,false,true)
-	var entries=game.stack+game.pending
-	var left=Vector2((183+640-entries.size()*29)*.5,400)
-	var right=Vector2((1077+640+entries.size()*29)*.5,400)
-	if selected>=0:
-		for u in game.units:
-			if !accepts(u): continue
-			var size=Vector2(field.card_width(u),field.unit_height(u))+Vector2.ONE*10
-			draw_rect(Rect2(u.pos-size*.5,size),SKY,false,2)
-		if selected_side()==-1:
-			for side in 2: draw_circle(field.reputation_pos(side),50,SKY,false,2,true)
-		for i in targets.size(): label_at(str(i+1),target_pos(targets[i]))
-		var unit=target_at(field.pointer)
-		var end=target_pos(unit) if unit!=null and accepts(unit) else field.pointer
-		var start=icon_pos(game.stack.size()+editing) if editing>=0 else Vector2(field.hand_x(selected,false),field.area.end.y-125)
-		if start.distance_to(end)>10: arrow(start,end)
-		var count=field.hand[selected].data.targets
-		var prompt="Выберите врага" if selected_side()==1 else "Выберите союзника"
-		if selected_side()==-1: prompt="Выберите бойца или Репутацию"
-		if count>1: prompt+=" %d из %d"%[targets.size()+1,count]
-		label_at(prompt,Vector2(640,400) if !entries else left)
+	if burst and burst.source.speed=="Взрывное" and resolving_spell==null: draw_icon(burst.start,burst.source,false,true)
+	var entries=queue()
+	var count=slot_count()
+	var extent=icon_radius()+(count-1)*icon_step(count)*.5
+	var left=Vector2((183+640-extent)*.5,400)
+	var right=Vector2((1097+640+extent)*.5,400)
 	if hovered>=0 and hovered<entries.size():
 		for u in entries[hovered].targets: draw_line(icon_pos(hovered),target_pos(u),GOLD,3,true)
 	if pressed>=0: draw_line(icon_pos(game.stack.size()+pressed),field.pointer,SKY,3,true)
+	var focus=spotlight()
 	for i in entries.size():
-		var active=is_same(entries[i],resolving_spell)
-		draw_icon(icon_pos(i),entries[i],i>=game.stack.size(),active or i==hovered)
+		var entry=entries[i]
+		if field.flights.styles.moves_icon(entry): continue
+		draw_icon(shown_pos(entry),entry,i>=game.stack.size() and !is_same(entry,casting),is_same(entry,focus) or i==hovered,icon_radius())
+	if dragging():
+		draw_landing()
+		if morph>0:
+			var shape={"kind":field.drag.card_id,"side":0,"speed":field.drag.data.speed}
+			draw_icon(field.pointer,shape,false,true,lerpf(62,40,morph),morph)
+		return
 	if field.prediction!=null: return
-	if entries and selected<0 and !field.busy:
+	for i in targets.size(): label_at(str(i+1),target_pos(targets[i]))
+	if focus!=null:
+		var marked=focus.targets.duplicate()
+		var aimed=target_at(field.pointer) if selected>=0 else null
+		if aimed!=null and accepts(aimed): marked.append(aimed)
+		for target in marked: outline(target,ROSE if focus.side else SKY)
+	draw_kicks()
+	if focus!=null: draw_caption(focus,640-extent-18)
+	if selected>=0:
+		# Длинная очередь подходит вплотную к центральной кнопке.
+		if extent<270: label_at("ПКМ — вернуть",right)
+	elif entries and !field.busy:
 		if game.pending:
-			label_at("ЛКМ — цель",left)
-			label_at("ПКМ — вернуть",right)
+			if extent<270:
+				label_at("ЛКМ — цель",left)
+				label_at("ПКМ — вернуть",right)
 		elif game.phase==game.Phase.RESPONSE:
 			label_at("Ваш ответ",left)
 		elif game.phase==game.Phase.BLOCK:
 			label_at("Ваша защита",left)
-	elif entries and field.busy:
+	elif entries and focus==null:
 		label_at("Применение" if resolving_spell!=null else "Ход соперника",left)

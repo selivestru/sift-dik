@@ -21,8 +21,26 @@ func click(p,button=MOUSE_BUTTON_LEFT):
 	e.pressed=false
 	board._input(e)
 
-func card(i):
-	click(Vector2(field.hand_x(i,false),field.area.end.y-18))
+func move(p):
+	var e=InputEventMouseMotion.new()
+	e.position=field.to_global(p)
+	board._input(e)
+
+func press(p,down):
+	var e=InputEventMouseButton.new()
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.position=field.to_global(p)
+	e.pressed=down
+	board._input(e)
+
+# Заклинание перетаскивают на поле и отпускают.
+func card(i,p=Vector2(430,480)):
+	var start=Vector2(field.hand_x(i,false),field.area.end.y-18)
+	move(Vector2.ZERO)
+	move(start)
+	press(start,true)
+	move(p)
+	press(p,false)
 
 func _initialize(): call_deferred("run")
 
@@ -39,8 +57,27 @@ func run():
 		var view=field.hand[index]
 		check(view.spell and view.data.factions.size()==1)
 	var allies=g.group(0)
-	card(1)
+	# Щелчок без перетаскивания и отпускание над скамейкой оставляют карту в руке.
+	click(Vector2(field.hand_x(1,false),field.area.end.y-18))
+	check(spells.selected<0 and field.drag==null and spells.queue().is_empty())
+	card(1,Vector2(430,690))
+	check(spells.selected<0 and spells.queue().is_empty())
+	var start=Vector2(field.hand_x(1,false),field.area.end.y-18)
+	move(start)
+	press(start,true)
+	move(Vector2(430,480))
+	check(field.drag==field.hand[1] and spells.over_board() and field.action()=="Играть")
+	press(Vector2(430,480),false)
 	check(spells.selected==1 and field.drag==null)
+	# Карта уже в стеке, но оплата и ход остаются до выбора цели.
+	check(spells.queue().size()==1 and spells.holds(1) and field.hand_count()==7 and !g.pending)
+	check(field.action()=="Выбрать цель")
+	click(field.BUTTON)
+	click(Vector2(900,300))
+	check(spells.selected==1)
+	click(spells.icon_pos(0))
+	check(spells.selected<0 and spells.queue().is_empty() and field.hand_count()==8)
+	card(1)
 	check(spells.accepts(g.group(1)[0]) and spells.accepts(0) and spells.accepts(1))
 	check(spells.selected==1 and g.reserve[0]==2)
 	click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
@@ -77,8 +114,13 @@ func run():
 	check(g.stack.size()==3 and field.action()=="Пропустить" and !field.busy)
 	card(1)
 	click(field.reputation_pos(1))
-	check(field.busy and g.hp[1]==20)
+	# Взрывное сначала показано в очереди вместе с целью.
+	check(field.busy and g.hp[1]==20 and spells.queue().size()==4)
+	check(spells.casting!=null and spells.casting.targets==[1] and !field.flights.active)
+	await create_timer(spells.PLAYER_HOLD*.7).timeout
+	check(g.hp[1]==20 and spells.casting!=null)
 	while field.busy: await process_frame
+	check(spells.casting==null and spells.queue().size()==3)
 	check(g.hp[1]==19 and field.hand.size()==5 and g.priority==0)
 	var entries=g.stack.duplicate()
 	click(field.BUTTON)

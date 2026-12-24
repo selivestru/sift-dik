@@ -37,6 +37,26 @@ var bold=Fonts.display
 var buff=0
 var playable=false
 var aura=0.0
+# Рубашка нужна при перевороте и для скрытых карт соперника.
+var face_down=false:
+	set(value):
+		if face_down==value: return
+		face_down=value
+		queue_redraw()
+
+func draw_back():
+	for layer in [[Rect2(-165,-238,330,476),DARK,GOLD,22,6],[Rect2(-147,-220,294,440),Color("193348"),Color("887858"),13,3]]:
+		var style=StyleBoxFlat.new()
+		style.bg_color=layer[1]
+		style.border_color=layer[2]
+		style.set_corner_radius_all(layer[3])
+		style.set_border_width_all(layer[4])
+		draw_style_box(style,layer[0])
+	for r in [120,90,50]:
+		draw_polyline([Vector2(0,-r*1.45),Vector2(r,0),Vector2(0,r*1.45),Vector2(-r,0),Vector2(0,-r*1.45)],GOLD,4,true)
+	draw_circle(Vector2.ZERO,53,DARK,true,-1,true)
+	draw_circle(Vector2.ZERO,53,GOLD,false,4,true)
+	draw_string(bold,Vector2(-60,25),"S",HORIZONTAL_ALIGNMENT_CENTER,120,70,GOLD)
 
 static func fade_aura(level,enabled,delta):
 	return move_toward(level,1.0 if enabled else 0.0,delta/.32)
@@ -279,6 +299,9 @@ func draw_description_line(line,y):
 		draw_string(font,pos,word,HORIZONTAL_ALIGNMENT_LEFT,-1,n,GOLD)
 
 func _draw():
+	if face_down:
+		draw_back()
+		return
 	var lines=data.get("description","").split("\n",false)
 	var line_height=maxf(23,Fonts.body.get_height(19))
 	name_bottom=TEXT_BOTTOM

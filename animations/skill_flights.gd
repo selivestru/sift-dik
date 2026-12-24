@@ -19,7 +19,13 @@ const HOOK=preload("res://art/skills/vulnerable.webp")
 @onready var field=get_parent()
 signal damage_arrived
 const RED=Color("ff213d")
-const IMPACT_END=.54
+const IMPACT_END=.95
+const SHAKE=.36
+const BLAST=.62
+const TRAIL_STEPS=22
+# Обычный слой рисует огонь поверх поля, числа остаются выше него.
+var fire=Node2D.new()
+var styles=preload("res://animations/hit_styles.gd").new()
 var impacts=[]
 var active=[]
 var lights=Node2D.new()
@@ -31,6 +37,17 @@ func _ready():
 	lights.draw.connect(draw_lights)
 	lights.show_behind_parent=true
 	add_child(lights)
+	fire.material=ShaderMaterial.new()
+	fire.material.shader=preload("res://shaders/damage.gdshader")
+	fire.draw.connect(draw_fire)
+	fire.show_behind_parent=true
+	add_child(fire)
+	add_child(styles)
+
+func refresh_lights():
+	lights.queue_redraw()
+	fire.queue_redraw()
+	styles.queue_redraw()
 
 func launch(kind,source,details):
 	field.dirty=true
@@ -44,21 +61,29 @@ func launch(kind,source,details):
 # Игровую цель не меняем до контакта. Карта может быть бойцом или заклинанием.
 func damage(source,victim,origin):
 	z_index=field.spells.z_index+1
-	launch(Kind.DAMAGE,source,{"victim":victim})
-	active.back().start=origin
+	var style=field.game.card_data(source.kind).get("hit_style","")
+	launch(Kind.DAMAGE,source,{"victim":victim,"style":style})
+	var flight=active.back()
+	flight.start=origin
+	if style!="":
+		flight.age=LAUNCH
+		flight.duration_scale=styles.PACE[style]
 
 func impact(target,amount):
 	var p=field.reputation_pos(target) if target is int else field.unit_center(target)
-	impacts.append({"target":target,"amount":amount,"pos":p,"age":0.0})
+	impacts.append({"target":target,"amount":amount,"pos":p,"age":0.0,"seed":randf(),
+		"style":styles.fresh_style(target)})
 	field.dirty=true
 	queue_redraw()
-	lights.queue_redraw()
+	refresh_lights()
 
 func shake(target):
+	var push=styles.push(target)
+	if push!=Vector2.ZERO: return push
 	for h in impacts:
-		if is_same(h.target,target) and h.age<.24:
-			var t=h.age/.24
-			return Vector2(sin(28*t),sin(17*t)*.45)*(5+mini(h.amount,5))*pow(1-t,2)
+		if is_same(h.target,target) and h.age<SHAKE:
+			var t=h.age/SHAKE
+			return Vector2(sin(34*t),sin(21*t)*.5)*(6+mini(h.amount,5)*1.4)*pow(1-t,2)
 	return Vector2.ZERO
 
 func boost(source,target,bonus,barrier,had_barrier):
@@ -70,10 +95,11 @@ func boost(source,target,bonus,barrier,had_barrier):
 func begin_round():
 	z_index=12
 	impacts.clear()
+	styles.clear()
 	# Джози уже сработала в модели. Покажем её усиление после раздачи.
 	active=active.filter(func(f): return f.kind==Kind.BOOST and f.turn==field.game.turn)
 	queue_redraw()
-	lights.queue_redraw()
+	refresh_lights()
 
 func visible_barrier(unit):
 	if !unit.barrier: return false
@@ -114,9 +140,10 @@ func has_effects_from(source):
 func clear():
 	z_index=12
 	impacts.clear()
+	styles.clear()
 	active.clear()
 	queue_redraw()
-	lights.queue_redraw()
+	refresh_lights()
 
 func visible_reserve(side,amount):
 	for f in active:
@@ -130,18 +157,19 @@ func pending_mark(unit):
 	return false
 
 func advance(delta):
-	if field.intro: return
+	if field.intro or styles.hold(delta): return
+	styles.advance(delta)
 	if impacts:
 		for h in impacts: h.age+=delta
 		impacts=impacts.filter(func(h): return h.age<IMPACT_END)
 		queue_redraw()
-		lights.queue_redraw()
+		refresh_lights()
 		field.dirty=true
 	if !active: return
 	if field.game.ending:
 		active=active.filter(func(f): return is_same(f.source,field.spells.resolving_spell))
 		queue_redraw()
-		lights.queue_redraw()
+		refresh_lights()
 		field.dirty=true
 		if !active: return
 	var landed=false
@@ -164,13 +192,15 @@ func advance(delta):
 		if f.kind==Kind.HEAL: lifetime=HEAL_END
 		if f.kind==Kind.BOOST: lifetime=BOOST_END
 		if f.age>=lifetime:
-			if f.kind==Kind.DAMAGE: landed=true
+			if f.kind==Kind.DAMAGE:
+				landed=true
+				if f.style!="": styles.land(f)
 			active.remove_at(i)
 	if landed:
 		if !active.any(func(f): return f.kind==Kind.DAMAGE): z_index=12
 		damage_arrived.emit()
 	queue_redraw()
-	lights.queue_redraw()
+	refresh_lights()
 
 func endpoint(f):
 	if f.kind==Kind.DAMAGE:
@@ -181,6 +211,7 @@ func endpoint(f):
 	return field.reserve_center(f.source.side,f.slot)
 
 func path_point(f,t):
+	if f.get("style","")!="": return styles.point(f,t)
 	var a=f.start
 	var b=endpoint(f)
 	var diff=b-a
@@ -203,15 +234,48 @@ func path_point(f,t):
 func progress(f):
 	var arrival=SPLIT if f.kind==Kind.BOOST else HIT
 	var t=clampf((f.age-LAUNCH)/(arrival-LAUNCH),0,1)
+	if f.get("style","")!="": return styles.progress(f,t)
 	return t*t*(2.0-t)
 
 func glow(p,r,tint,opacity):
 	lights.draw_texture_rect(field.white_pixel,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(tint,opacity))
 
+# Лента повторяет изгиб полёта, поэтому пламя не рвётся на поворотах.
+func draw_trail(f,t):
+	var span=minf(t,.40)
+	if span<=.004: return
+	var charge=smoothstep(0,.12,t)
+	var last=[]
+	for i in TRAIL_STEPS+1:
+		var u=float(i)/TRAIL_STEPS
+		var p=path_point(f,t-span*u)
+		var ahead=path_point(f,minf(1,t-span*u+.012))
+		var behind=path_point(f,maxf(0,t-span*u-.012))
+		var n=(ahead-behind).normalized().orthogonal()*lerpf(30,16,u)*charge
+		if last:
+			var color=Color(0,0,0,charge)
+			fire.draw_primitive(PackedVector2Array([last[0],p+n,p-n,last[1]]),PackedColorArray([color,color,color,color]),
+				PackedVector2Array([Vector2(last[2],0),Vector2(u,0),Vector2(u,1),Vector2(last[2],1)]),field.white_pixel)
+		last=[p+n,p-n,u]
+
+func draw_fire():
+	if field.intro: return
+	for f in active:
+		if f.kind!=Kind.DAMAGE or f.style!="" or f.age>=HIT: continue
+		var t=progress(f)
+		if f.age>=LAUNCH: draw_trail(f,t)
+		var p=path_point(f,t)
+		var r=34*smoothstep(0,LAUNCH,f.age)
+		fire.draw_texture_rect(field.white_pixel,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(.5,0,0,1))
+	for h in impacts:
+		if h.age>=BLAST or h.style!="": continue
+		var r=104+mini(h.amount,5)*9
+		fire.draw_texture_rect(field.white_pixel,Rect2(h.pos-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(1,h.age/BLAST,h.seed,1))
+
 func draw_lights():
 	if field.intro: return
 	for h in impacts:
-		if h.age<.31: glow(h.pos,95+mini(h.amount,5)*5,RED,pow(1-h.age/.31,2))
+		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
 	for f in active:
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
@@ -227,6 +291,9 @@ func draw_lights():
 		if f.kind==Kind.ENERGY: tint=CYAN.lerp(GOLD,t)
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.HEAL: tint=MINT
+		if f.kind==Kind.DAMAGE:
+			if f.age<HIT and f.style=="": glow(path_point(f,t),74,tint,.6*smoothstep(0,LAUNCH,f.age))
+			continue
 		if f.age<HIT:
 			glow(path_point(f,t),42,tint,smoothstep(0,LAUNCH,f.age))
 			for i in range(1,9):
@@ -259,6 +326,7 @@ func _draw():
 			draw_arc(p,24-17*charge,0,TAU,40,Color(CYAN if energy else tint,charge),2,true)
 			continue
 		# После попадания хвост втягивается в цель.
+		if f.kind==Kind.DAMAGE: continue
 		var impact=maxf(0,(f.age-HIT)/(END-HIT))
 		var length=minf(t,.24)*maxf(0,1-impact*3)
 		var prev=p
@@ -287,8 +355,8 @@ func _draw():
 				draw_arc(p,11,0,TAU,40,GOLD,1.6,true)
 				for axis in [Vector2.RIGHT,Vector2.DOWN]:
 					draw_line(p-axis*7,p+axis*7,Color("c2ffe0"),4,true)
-			elif energy or f.kind==Kind.DAMAGE:
-				draw_circle(p,7,CYAN.lerp(GOLD,t) if energy else RED,true,-1,true)
+			elif energy:
+				draw_circle(p,7,CYAN.lerp(GOLD,t),true,-1,true)
 				draw_circle(p,4,Color.WHITE,true,-1,true)
 				for i in 4:
 					draw_line(p,p+Vector2.from_angle(i*PI*.5+t*PI)*12,Color.WHITE,1.6,true)
@@ -323,23 +391,64 @@ func draw_damage(h):
 		var rect=Rect2(p-size*.5+Vector2.DOWN*fade_out*16,size).grow(-fade_out*11)
 		draw_texture_rect_region(field.portraits[u.card_id],rect,field.portrait_crop(u,size),Color(1,.46,.48,1-fade_out))
 		draw_rect(rect,Color(RED,1-fade_out),false,2,true)
-	var burst=clampf(h.age/.30,0,1)
-	var fade=1-burst
-	var reach=36+mini(h.amount,5)*5
-	if fade>0:
-		draw_circle(p,29*fade,Color("fff1d8",fade*fade),true,-1,true)
-		draw_arc(p,9+reach*(1-fade*fade),0,TAU,48,Color(RED,fade*.9),3*fade,true)
-		for i in 14:
-			var direction=Vector2.from_angle(i*2.39996)
-			var tip=p+direction*(12+(reach+i%4*8)*(1-fade*fade))
-			draw_line(tip-direction*fade*(7+3*(i%4)),tip,Color(Color("ffdbb5") if i%3==0 else RED,fade),2.8*fade,true)
-	var alpha=1.0-smoothstep(.59,1.0,t)
-	var offset=Vector2(68,0) if h.target is int else Vector2(29,-14)
-	var origin=p+offset+Vector2(-44,8-38*(1-pow(1-t,3)))
+	if h.style=="":
+		draw_wound(h,p)
+		draw_shards(h,p)
+	if field.prediction!=null: return
+	# Число резко вырастает, держится и поднимается вместе с затуханием.
+	var alpha=1.0-smoothstep(.72,1.0,t)
+	var pop=1.0+.75*pow(1.0-smoothstep(0,.16,h.age),2)
+	var center=p+(Vector2(76,-4) if h.target is int else Vector2(field.card_width(h.target)*.5-3,-10))-Vector2(0,24*smoothstep(.35,1.0,t))
 	var number="−"+str(h.amount)
-	var size=roundi(30+6*sin(PI*minf(t*3,1)))
-	draw_string_outline(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,88,size,6,Color("200713",alpha))
-	draw_string(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,88,size,Color("ff5261",alpha))
+	var size=38+mini(h.amount,6)*2
+	var width=160.0
+	draw_set_transform(center,0,Vector2.ONE*pop)
+	var origin=Vector2(-width*.5,size*.35)
+	draw_string_outline(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,width,size,13,Color(Color("2a0209"),alpha))
+	draw_string_outline(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,width,size,5,Color(Color("ff3a48"),alpha))
+	draw_string(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,width,size,Color(Color("fff0df"),alpha))
+	draw_set_transform(Vector2.ZERO)
+
+# Трещины расходятся от места попадания и не выходят за портрет.
+func draw_wound(h,p):
+	if h.target is Dictionary and h.target.life<=0 and h.age>=.32: return
+	var center=field.reputation_pos(h.target)+shake(h.target) if h.target is int else field.unit_center(h.target)
+	var half=Vector2(33,33) if h.target is int else Vector2(field.card_width(h.target),field.unit_height(h.target))*.5-Vector2.ONE*5
+	var grow=1.0-pow(1.0-clampf(h.age/.11,0,1),2)
+	var fade=1.0-smoothstep(.34,.80,h.age)
+	if fade<=0: return
+	var flash=1.0-smoothstep(0,.20,h.age)
+	if flash>0 and h.target is Dictionary: draw_rect(Rect2(center-half,half*2),Color(1,.25,.2,.42*flash))
+	for i in 7:
+		var angle=TAU*(i+h.seed)/7.0+.5*sin(i*5.1+h.seed*9)
+		var points=PackedVector2Array([center])
+		var last=center
+		for j in range(1,5):
+			var bend=.42*sin(i*12.7+j*4.3+h.seed*31)
+			last+=Vector2.from_angle(angle+bend)*(8+3*sin(i*3.3+j))*grow*(1.0+.1*mini(h.amount,5))
+			points.append(center+(last-center).clamp(-half,half))
+		var ember=Color(Color("ffd9a8").lerp(RED,smoothstep(.05,.45,h.age)),fade)
+		for j in points.size()-1:
+			var taper=1.0-j/4.0
+			draw_line(points[j],points[j+1],Color(Color("22030a"),.8*fade),1.2+3.0*taper,true)
+			draw_line(points[j],points[j+1],ember,.5+1.5*taper,true)
+
+# Осколки летят по дуге вниз, крупные крутятся медленнее.
+func draw_shards(h,p):
+	var t=h.age/.72
+	if t>=1: return
+	var out=1-pow(1-t,3)
+	for i in 16+mini(h.amount,5)*2:
+		var kick=fposmod(sin(i*78.233+h.seed*17)*437.58,1.0)
+		var direction=Vector2.from_angle(i*2.39996+h.seed*TAU)
+		var pos=p+direction*(10+out*(42+78*kick))+Vector2(0,68*t*t)
+		var size=(2.5+5*kick)*(1-t)
+		if size<.4: continue
+		var spin=Vector2.from_angle(direction.angle()+t*(9-6*kick))*size
+		var side=spin.orthogonal()*.45
+		var tint=Color("ffe2bd").lerp(RED,minf(1,t*1.8+.25*kick))
+		draw_primitive(PackedVector2Array([pos+spin*1.5,pos+side,pos-spin,pos-side]),
+			PackedColorArray([tint,tint,Color(tint.darkened(.4)),tint]),PackedVector2Array())
 
 func heal_impact(p,amount,t,row):
 	var fade=1.0-smoothstep(.42,1.0,t)

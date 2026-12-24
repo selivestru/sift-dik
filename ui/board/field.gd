@@ -36,6 +36,9 @@ const SETTINGS="user://siftdik_controls.cfg"
 var auto_pass=true
 var auto_wait=0.0
 var replacement=null
+var swap=preload("res://ui/board/replacement.gd").new()
+# Карта над полем, но свободного места нет: отпускание начнёт замену.
+var swap_ready=false
 const Opponent=preload("res://core/match/opponent.gd")
 var choice=preload("res://ui/board/path_choice.gd").new()
 var mulligan=preload("res://ui/board/mulligan.gd").new()
@@ -128,7 +131,7 @@ func setup_zone_light():
 
 func animate_zone(delta):
 	var mode=0
-	if drag is Card and !drag.spell and can_play(drag): mode=1
+	if drag is Card and can_play(drag): mode=1
 	elif drag is Dictionary and game.can_arrange(drag): mode=2
 	if mode==0 and zone_fade==0: return
 	if mode!=0 and zone_mode!=mode:
@@ -143,7 +146,7 @@ func animate_zone(delta):
 		zone_shader.set_shader_parameter("combat",mode==2)
 	zone_age+=delta
 	zone_fade=move_toward(zone_fade,1.0 if mode else 0.0,delta/.2)
-	zone_accept=move_toward(zone_accept,1.0 if bench_slot>=0 or fight_slot>=0 else 0.0,delta/.15)
+	zone_accept=move_toward(zone_accept,1.0 if bench_slot>=0 or fight_slot>=0 or swap_ready or spells.over_board() else 0.0,delta/.15)
 	zone_light.visible=zone_fade>0
 	if !zone_light.visible: zone_mode=0
 	zone_shader.set_shader_parameter("strength",smoothstep(0.0,1.0,zone_fade))
@@ -211,6 +214,7 @@ func _ready():
 	game.drawn.connect(on_draw)
 	game.card_removed.connect(on_remove)
 	add_child(spells)
+	add_child(swap)
 	add_child(choice)
 	choice.decided.connect(finish_choice)
 	add_child(mulligan)
@@ -244,8 +248,8 @@ func clear_board():
 	if formation_motion!=null: formation_motion.kill()
 	formation_motion=null
 	formation_units.clear()
-	spells.resolving_spell=null
-	spells.casting=null
+	spells.clear()
+	swap.clear()
 	shatter.clear()
 	stun_fx.clear()
 	parts.catches.clear()
@@ -373,6 +377,10 @@ func opponent_action():
 				busy=true
 				choice.open(index,target,1,options,Opponent.choose(game,options))
 				return
+			if target!=null:
+				busy=true
+				swap.open(index,1,target)
+				return
 		if game.play(index,target,1):
 			enemy_summon_round=game.turn
 			tell("Ваш ход")
@@ -421,6 +429,8 @@ func on_spawn(u):
 	u.wide=0.0
 	u.aura=0.0
 	u.pos=Vector2(1020,120) if u.side else pointer
+	if choice.landing!=null: u.pos=choice.landing
+	elif swap.landing!=null: u.pos=swap.landing
 
 func hand_layer(index):
 	return badges.z_index+1+index
@@ -458,9 +468,11 @@ func bench_x(i,n):
 func update_slots():
 	bench_slot=-1
 	fight_slot=-1
+	swap_ready=false
 	if drag is Card and !drag.spell and can_play(drag):
-		if DROP_ZONE.has_point(pointer) and !game.needs_replacement(0):
-			bench_slot=game.group(0).size()
+		if DROP_ZONE.has_point(pointer):
+			if game.needs_replacement(0): swap_ready=true
+			else: bench_slot=game.group(0).size()
 	if drag is Dictionary:
 		if drag.side:
 			if FOE_FIGHT.has_point(pointer): fight_slot=nearest_lane()
@@ -493,10 +505,10 @@ func destination(u):
 	return Vector2(bench_x(index,count),132 if u.side else BENCH.get_center().y)
 
 func card_width(u):
-	return lerpf(95,spacing(lane_count())-12,u.wide)
+	return lerpf(95,spacing(lane_count())-12,u.wide)*flights.styles.squash(u).x
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -509,7 +521,18 @@ func at(p,side=-1):
 		if badge_at(u,u,p)>=0: return u
 	return null
 
-func hand_x(i,open,count=hand.size()):
+# Заклинания из очереди временно покидают руку, остальные карты смыкаются.
+func hand_slot(i):
+	var slot=i
+	for j in i:
+		if spells.holds(j): slot-=1
+	return slot
+
+func hand_count():
+	return hand_slot(hand.size())
+
+func hand_x(i,open,count=hand_count()):
+	i=hand_slot(i)
 	var spacing=minf(127 if open else 110,690.0/maxi(count-1,1))
 	return 640+(i-(count-1)*.5)*spacing
 
@@ -526,6 +549,7 @@ func pick_hand(p):
 	var nearest=-1
 	var dist=130.0 if hover>=0 else 69.0
 	for i in hand.size():
+		if spells.holds(i): continue
 		var dx=absf(p.x-hand_x(i,hover>=0))
 		if dx<dist:
 			dist=dx
@@ -534,9 +558,9 @@ func pick_hand(p):
 
 func update_focus():
 	var previous=hover
-	hover=-1 if drag!=null or (busy and !waiting_for_opponent()) or game.ending else pick_hand(pointer)
+	hover=-1 if drag!=null or replacement!=null or (busy and !waiting_for_opponent()) or game.ending else pick_hand(pointer)
 	if previous!=hover: dirty=true
-	focus=at(pointer) if hover<0 and drag==null and (!busy or waiting_for_opponent()) else null
+	focus=at(pointer) if hover<0 and drag==null and replacement==null and (!busy or waiting_for_opponent()) else null
 
 func waiting_for_opponent():
 	return busy and !intro and game.priority==1 and (opponent_wait>0 or formation_motion!=null or game.phase==MatchState.Phase.RESPONSE)
@@ -552,6 +576,7 @@ func update_indicators(delta):
 		dirty=true
 	var show_result=!busy and !game.ending and (tab_held or pointer.distance_to(EYE)<33)
 	spells.preview.modulate.a=0.0 if show_result else 1.0
+	swap.modulate.a=spells.preview.modulate.a
 	if show_result and (dirty or prediction==null):
 		prediction=game.forecast()
 		dirty=true
@@ -569,6 +594,7 @@ func _process(delta):
 	if paused: return
 	flights.advance(delta)
 	update_turn(delta)
+	swap.advance(delta)
 	update_indicators(delta)
 	stun_fx.advance(delta)
 	animate_zone(delta)
@@ -581,15 +607,24 @@ func _process(delta):
 	for i in 0 if mulligan.visible else hand.size():
 		var c=hand[i]
 		c.playable=can_play(c) and !game.reserved(i)
-		c.modulate.a=.38 if game.reserved(i) else 1.0
+		if spells.holds(i):
+			# Вернувшись, карта вылетит в руку из своего значка.
+			c.hide()
+			c.aura=0.0
+			c.position=Vector2(640,400)
+			c.scale=Vector2.ONE*.15
+			continue
+		if !intro: c.show()
+		c.modulate.a=1.0-spells.morph if is_same(drag,c) else 1.0
 		var old_aura=c.aura
 		c.aura=Card.fade_aura(c.aura,c.playable,delta)
 		var opened=hover>=0 and prediction==null
-		var count=hand.size()
+		var count=hand_count()
+		var slot=hand_slot(i)
 		if intro and intro.elapsed<RoundIntro.DRAW_START:
 			count=intro.hands[0]
 			if i>=count: continue
-		var a=(i-(count-1)*.5)/maxf(1,count*.5)
+		var a=(slot-(count-1)*.5)/maxf(1,count*.5)
 		var shift=signi(i-hover)*53 if opened else 0
 		var dest=Vector2(hand_x(i,opened,count)+shift,area.end.y+38+a*a*10)
 		var angle=a*.068
@@ -609,11 +644,6 @@ func _process(delta):
 			dest=pointer if is_same(drag,c) else Vector2(hand_x(i,true),area.end.y-189)
 			zoom=.53 if is_same(drag,c) else .72
 			angle=0
-			c.z_index=60
-		if spells.selected==i or (spells.casting!=null and !spells.casting.side and spells.casting.index==i and flights.has_effects_from(spells.casting)):
-			dest=Vector2(hand_x(i,false),area.end.y-40)
-			angle=0
-			zoom=.43
 			c.z_index=60
 		if old_aura!=c.aura or c.position.distance_squared_to(dest)>.001 or absf(c.rotation-angle)>.0001 or absf(c.scale.x-zoom)>.0001:
 			halos.queue_redraw()
@@ -670,6 +700,8 @@ func handle_end_screen(e):
 func cancel():
 	dirty=true
 	spells.clear_selection()
+	swap.close()
+	swap_ready=false
 	replacement=null
 	bench_slot=-1
 	fight_slot=-1
@@ -681,12 +713,16 @@ func can_play(c):
 	return !paused and !busy and (replacement==null or c==replacement) and game.can_play(c.data)
 
 func play(c):
-	if c.spell or !DROP_ZONE.has_point(pointer): return
+	if !DROP_ZONE.has_point(pointer): return
+	if c.spell:
+		spells.select_card(hand.find(c))
+		return
 	if !game.affordable(c.data):
 		tell("Недостаточно энергии")
 		return
 	if game.needs_replacement(0) and can_play(c):
 		replacement=c
+		swap.open(hand.find(c))
 		dirty=true
 		return
 	if bench_slot>=0: commit_card(c,null)
@@ -694,10 +730,20 @@ func play(c):
 func finish_choice(index,target,side,form):
 	busy=false
 	cancel()
-	if form<0: return
-	if game.play(index,target,side,form):
+	if form>=0: deploy(index,target,side,form)
+
+# Боец выходит на поле. При замене прежний раскалывается на том же месте.
+func deploy(index,target,side,form=-1):
+	busy=false
+	cancel()
+	swap.landing=target.pos if target!=null else null
+	var played=game.play(index,target,side,form)
+	swap.landing=null
+	if played:
+		if target!=null: swap.destroy(target)
 		if side: enemy_summon_round=game.turn
-		tell(("Соперник выбрал " if side else "Выбран ")+game.card_data(form).name)
+		if form>=0: tell(("Соперник выбрал " if side else "Выбран ")+game.card_data(form).name)
+		else: tell("Соперник заменил бойца" if side else "Боец заменён")
 	elif side:
 		pass_side(1)
 		return
@@ -710,10 +756,11 @@ func commit_card(c,target):
 		cancel()
 		choice.open(hand.find(c),target,0,options)
 		return
-	if !game.play(hand.find(c),target): return
-	if replacement!=null:
-		cancel()
-		tell("Боец заменён")
+	if target!=null:
+		busy=true
+		swap.drop(target)
+		return
+	if !game.play(hand.find(c),null): return
 	schedule_turn()
 
 func place(u):
@@ -733,8 +780,8 @@ func place(u):
 func action():
 	if busy: return "Ход соперника" if waiting_for_opponent() else "…"
 	if game.ending: return "В меню"
-	if replacement!=null: return "Отмена"
-	if spells.selected>=0: return "Отмена"
+	if replacement!=null or spells.selected>=0: return "Выбрать цель"
+	if spells.over_board(): return "Играть"
 	if game.phase==MatchState.Phase.RESPONSE:
 		if game.pending: return "Подтвердить"
 		if game.in_combat() and game.priority==game.round_owner and (!game.stack or game.stack.back().side==0): return "Начать бой"
@@ -763,7 +810,7 @@ func status_text():
 		if occupant!=null and !is_same(occupant,drag):
 			return "Поменять местами" if drag.lane>=0 else "Позиция уже занята"
 		if game.defending: return "Блок против атакующего № "+str(fight_slot+1)
-	if replacement!=null: return "Выберите бойца для замены   •   Esc — отмена"
+	if swap_ready: return "Скамейка заполнена • Отпустите карту, чтобы заменить бойца"
 	if striker!=null: return "Бой"
 	if game.can_attack(0) and game.group(0,true) and game.group(1).any(func(u): return game.Abilities.has_skill(u,"Уязвимость")):
 		return "Перетащите уязвимого врага напротив любого атакующего"
@@ -934,11 +981,9 @@ func hovered_control(p):
 
 func activate_button():
 	if busy or drag!=null or spells.pressed>=0: return
-	if spells.selected>=0: spells.escape()
-	elif replacement!=null: cancel()
-	else:
-		cancel()
-		confirm()
+	if spells.selected>=0 or replacement!=null: return
+	cancel()
+	confirm()
 
 func handle(e):
 	if choice.visible:
@@ -986,14 +1031,17 @@ func handle(e):
 		if e is InputEventMouseButton and e.pressed:
 			if e.button_index==MOUSE_BUTTON_RIGHT: cancel()
 			elif e.button_index==MOUSE_BUTTON_LEFT:
-				var target=at(pointer,0)
+				# Щелчок по самой карте возвращает её в руку, промах ничего не меняет.
+				var target=swap.pick(pointer)
 				if target!=null: commit_card(replacement,target)
-				else: cancel()
+				elif swap.hit(pointer): cancel()
 		return
+	if spells.dragging(): dirty=true
 	var old_bench=bench_slot
 	var old_fight=fight_slot
+	var old_swap=swap_ready
 	update_slots()
-	if old_bench!=bench_slot or old_fight!=fight_slot: dirty=true
+	if old_bench!=bench_slot or old_fight!=fight_slot or old_swap!=swap_ready: dirty=true
 	update_focus()
 	if !(e is InputEventMouseButton): return
 	if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed:
@@ -1010,7 +1058,9 @@ func handle(e):
 		if hover>=0:
 			var c=hand[hover]
 			if c.spell:
-				spells.select_card(hover)
+				if !spells.can_pick(hover): return
+				drag=c
+				update_focus()
 				return
 			if game.phase!=MatchState.Phase.ACTION or game.pending or game.group(0,true):
 				reject("Сначала завершите текущее действие")
@@ -1126,9 +1176,12 @@ func resources(side):
 	txt("СОПЕРНИК" if side else "ВЫ",111,y+dir*91,12,color)
 	var spend=0
 	var saved=0
-	if side==0 and drag is Card:
-		saved=mini(game.reserve[0],drag.data.energy) if drag.spell else 0
-		spend=drag.data.energy-saved
+	var paying=drag if drag is Card else null
+	if spells.selected>=0 and spells.editing<0: paying=hand[spells.selected]
+	elif spells.casting!=null and !spells.casting.side: paying=hand[spells.casting.index]
+	if side==0 and paying!=null:
+		saved=mini(game.reserve[0],paying.data.energy) if paying.spell else 0
+		spend=paying.data.energy-saved
 	var mana=game.mana[side]
 	var reserve=flights.visible_reserve(side,game.reserve[side])
 	if mulligan.visible: mana=0
@@ -1209,7 +1262,7 @@ func draw_halos():
 		if c.aura<=0: continue
 		halos.draw_set_transform_matrix(c.transform)
 		var kind=1.0 if c.spell else (.66 if c.data.factions.size()==2 else .33)
-		halos.draw_texture_rect(white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,c.aura))
+		halos.draw_texture_rect(white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,c.aura*c.modulate.a))
 	halos.draw_set_transform_matrix(Transform2D.IDENTITY)
 	for i in game.units.size():
 		var u=game.units[i]
@@ -1549,7 +1602,7 @@ func draw_token():
 	draw_line(p+Vector2(-8,15),p+Vector2(9,15),tint,2,true)
 
 func draw_action():
-	var enabled=!busy
+	var enabled=!busy and spells.selected<0 and replacement==null
 	var tint=SKY if enabled else EDGE
 	if enabled: draw_light(BUTTON,69,SKY)
 	ring(BUTTON,69,INK,GOLD if enabled else EDGE)
@@ -1557,7 +1610,7 @@ func draw_action():
 	ring(BUTTON,62,fill if enabled else Color("152233"),tint)
 	var label=action()
 	var color=WHITE if enabled else Color("a3b5c7")
-	if label in ["Завершить раунд","Не блокировать","Ход соперника","В меню"]:
+	if label in ["Завершить раунд","Не блокировать","Ход соперника","В меню","Выбрать цель"]:
 		var lines=label.split(" ")
 		txt(lines[0],BUTTON.x,BUTTON.y-11,16,color,true)
 		txt(lines[1],BUTTON.x,BUTTON.y+10,15,color,true)
@@ -1574,7 +1627,7 @@ func _draw():
 		box(battle,Color(tint,.035),Color(EDGE,.65),ZONE_RADIUS)
 		deck(side)
 		resources(side)
-	var count=game.enemy_hand.size()
+	var count=game.enemy_hand.size()-spells.hidden_enemy_cards()
 	var spread=float(count)
 	if intro:
 		spread=lerpf(intro.hands[1],count,intro.flight())
@@ -1590,7 +1643,7 @@ func _draw():
 	box(Rect2(190,14,126,39),INK,GOLD)
 	txt("Раунд "+str(game.turn),253,33,17,GOLD,true)
 	draw_eye()
-	if (!game.ending or spells.resolving_spell!=null) and !intro and !game.stack and !game.pending and spells.selected<0 and !flights.charging_spell():
+	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
 		txt(status_text(),640,400,15,GOLD)
 	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
@@ -1611,6 +1664,7 @@ func _draw():
 	else:
 		for u in game.units:
 			if !is_same(u,drag) and !is_same(u,striker): draw_unit(u)
+	for item in swap.debris: swap.Shatter.draw(self,item.unit,swap.Shatter.SPLIT+item.age)
 	if drag is Dictionary: draw_unit(drag)
 	if striker!=null: draw_unit(striker)
 	draw_impact()

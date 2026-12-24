@@ -38,11 +38,11 @@ static var _cards = {
 		"attack":[{"target":"self","effect":"round_power","amount":1}]}},
 	SNOW: {"name":"Кинуть снежком","art":"snow","energy":1,"factions":["jocks"],"rarity":"Редкая",
 	"quote":"Калеб прав. Нахуй ДИКов! Я не собираюсь отказываться и от этого. Я считаю, что СЕКСи должны нам и Новый год.",
-	"speed":"Взрывное","targets":1,"target_side":"any","target_damage":1,
+	"speed":"Взрывное","targets":1,"target_side":"any","target_damage":1,"hit_style":"snowball",
 	"description":"Нанесите 1 ед. урона любой цели."},
 	LOW_BLOW: {"name":"Удар в пах","art":"low_blow","energy":3,"factions":["hots"],"rarity":"Эпическая",
 	"quote":"Никогда больше не дерись с моими друзьями!",
-	"speed":"Быстрое","targets":1,"target_side":"enemy","target_damage":2,"stun":true,
+	"speed":"Быстрое","targets":1,"target_side":"enemy","target_damage":2,"stun":true,"hit_style":"kick",
 	"description":"Нанесите 2 ед. урона врагу\nи Оглушите его."},
 	TREMOLO: tremolo("Тремоло",3,3,[], "Розыгрыш: выберите путь —\nТремоло CHICK, Тремоло Neutral\nили Тремоло DIK.",{"play":{"choices":PATHS}}),
 	CHICK: tremolo("Тремоло CHICK",2,4,["Стойкость"],"Поддержка: дайте Щит\nподдерживаемому союзнику.",{

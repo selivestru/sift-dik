@@ -2,12 +2,13 @@ extends Node2D
 
 const Abilities=preload("res://core/match/abilities.gd")
 # Номера совпадают с ветвями шейдера. Один прямоугольник на деталь.
-enum Part { BOLT, ARMOR, CHAIN, GOLD_CHAIN, OVERWHELM, WARNING }
+enum Part { BOLT, ARMOR, CHAIN, GOLD_CHAIN, OVERWHELM, WARNING, VULNERABLE }
 @onready var field=get_parent()
 const CATCH_TIME=.48
 var catches=[]
 const ARMOR_TIME=1.12
 const LOCK=.76
+const VULNERABLE_MARGIN=12.0
 var armor_effects=[]
 const BLOCK_TIME=.60
 const Fonts=preload("res://ui/fonts.gd")
@@ -150,6 +151,10 @@ func _draw():
 			if field.drag is Dictionary and field.fight_slot==u.lane and game.can_force(u,field.drag):
 				target=field.drag
 				pulling=true
+		if vulnerable:
+			# Цепь выходит из плашки навыков и охватывает рамку. Цифры остаются чистыми.
+			var extent=half*2+Vector2.ONE*2*VULNERABLE_MARGIN
+			part(Part.VULNERABLE,center,extent,1.0,extent.y/512.0,Vector2(1,1 if u.side else -1))
 		var progress=catch_progress(target)
 		for x in [-1,1]:
 			var edge=center+Vector2(x*half.x,0)
@@ -158,12 +163,6 @@ func _draw():
 				var length=half.y*2+field.trail*64 if moving else half.y*2
 				var shift=Vector2(0,-forward*(length-half.y*2)*.5)
 				part(Part.BOLT,edge+shift,Vector2(30,length),1.0 if moving else strength,phase+x*.19,Vector2(x,forward))
-			for y in [-1,1]:
-				var corner=center+half*Vector2(x,y)
-				if vulnerable:
-					# Цепь проходит через угол, вдали от цифр и подписи навыка.
-					var offset=13
-					chain(corner+Vector2(-x*offset,y*3),corner+Vector2(x*3,-y*offset),false,1.0)
 		if target!=null and (pulling or progress<1.0):
 			var reach=1.0 if pulling else smoothstep(0.0,.32,progress)
 			var opacity=.85 if pulling else 1.0-smoothstep(.52,1.0,progress)

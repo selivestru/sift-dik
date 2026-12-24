@@ -78,6 +78,8 @@ func run():
 	await f.confirm()
 	check(hits.back()==[0,0,true] and f.game.hp[0]==0 and f.game.ending=="Поражение")
 	check(f.game.displayed_hp(0)==-2)
+	# Дальше точные тайминги не проверяются, поэтому ускоряем показ заклинаний соперника.
+	Engine.time_scale=3
 	# Начинаем со стороны игрока, чтобы длительность сценария не зависела от жеребьёвки.
 	seed(2)
 	f.reset()
@@ -109,7 +111,6 @@ func run():
 	while f.busy: await process_frame
 	check(f.hand.size()==7 and f.game.hand.size()==7)
 	check(f.action()=="Завершить раунд")
-	Engine.time_scale=2
 	f.auto_pass=false
 	seed(2)
 	f.reset()

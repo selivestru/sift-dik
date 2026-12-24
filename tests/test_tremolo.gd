@@ -124,9 +124,15 @@ func ui():
 	key.keycode=KEY_ESCAPE
 	key.pressed=true
 	table._input(key)
-	check(!f.busy and !f.choice.visible and g.mana[0]==6 and g.hand.size()==8)
+	# Отмена складывает веер, карта возвращается в руку.
+	check(f.choice.stage==f.choice.Stage.LEAVE and g.mana[0]==6)
+	f.choice.advance(f.choice.CANCEL_TIME)
+	check(!f.busy and !f.choice.visible and g.mana[0]==6 and g.hand.size()==8 and !f.spells.holds(4))
+	var start=f.hand[4].position
 	f.commit_card(f.hand[4],null)
-	check(f.choice.cards[0].position==f.DECK_POS[0] and !f.choice.cards[1].visible)
+	# Формы выходят из самой карты, а не из колоды.
+	check(f.choice.played.position==start and !f.choice.cards.any(func(c): return c.visible))
+	check(f.spells.holds(4) and f.hand_count()==7)
 	mouse(f.choice.center(1),true)
 	check(f.choice.visible and g.mana[0]==6)
 	f.choice.advance(f.choice.arrival())
@@ -138,12 +144,23 @@ func ui():
 	f.choice.advance(.05)
 	check(f.choice.cards[1].scale.x>.90 and f.choice.cards[1].scale.x<.97)
 	mouse(f.choice.center(1),true)
+	check(f.choice.stage==f.choice.Stage.LEAVE and g.mana[0]==6)
+	var landing=f.choice.landing
+	f.choice.advance(f.choice.LEAVE_TIME)
 	check(g.group(0).back().card_id==6 and g.mana[0]==3)
+	check(g.group(0).back().pos==landing and landing.is_equal_approx(f.destination(g.group(0).back())))
 	f.update_turn(1)
-	check(f.choice.visible and f.choice.side and !f.choice.cards and g.mana[1]==4)
-	f.choice.advance(.15)
-	check(f.choice.flight_progress(0)>0.0 and f.choice.flight_progress(2)==0.0)
-	f.update_turn(2)
+	check(f.choice.visible and f.choice.side and f.choice.cards.all(func(c): return c.face_down) and g.mana[1]==4)
+	f.choice.advance(f.choice.MERGE+f.choice.STAGGER*.5)
+	# Первой раскрывается средняя карта, крайние расходятся следом.
+	check(f.choice.flight_progress(1)>0.0 and f.choice.flight_progress(0)==0.0 and f.choice.flight_progress(2)==0.0)
+	f.choice.advance(f.choice.arrival())
+	# Соперник сначала показывает выбранную форму, остальные остаются закрытыми.
+	f.choice.advance(f.choice.AI_THINK+f.choice.AI_TURN)
+	check(f.choice.cards.filter(func(c): return !c.face_down).map(func(c): return c.card_id)==[6])
+	check(f.choice.card_at(table.to_global(f.choice.center(1)))==null)
+	f.choice.advance(f.choice.AI_SHOW)
+	f.choice.advance(f.choice.LEAVE_TIME)
 	check(!f.choice.visible and g.group(1).back().card_id==6 and g.mana[1]==1)
 	var neutral=g.group(0).back()
 	check(f.parts.attack_strength(neutral,0)>0 and f.parts.attack_strength(neutral,0)<1)
@@ -161,6 +178,27 @@ func ui():
 	check(!foe.forced and foe.lane==-1)
 	await create_timer(.06).timeout
 	check(f.parts.catches.is_empty())
+
+	# Замена через Тремоло: сначала вытесняемый боец, затем форма.
+	Fixture.board(f)
+	for i in 4: g.spawn(0)
+	var old=g.group(0)[3]
+	var count=g.hand.size()
+	f.pointer=Vector2(640,400)
+	f.play(f.hand[4])
+	check(f.swap.active() and f.replacement==f.hand[4])
+	f.commit_card(f.hand[4],old)
+	check(!f.swap.active() and f.choice.visible and f.choice.played.position==f.choice.origin)
+	f.choice.advance(f.choice.arrival())
+	f.choice.leave(-1)
+	f.choice.advance(f.choice.CANCEL_TIME)
+	check(is_same(g.group(0)[3],old) and g.hand.size()==count and f.swap.debris.is_empty() and !f.busy)
+	f.commit_card(f.hand[4],old)
+	f.choice.advance(f.choice.arrival())
+	f.choice.leave(C.CHICK)
+	check(f.choice.landing==old.pos)
+	f.choice.advance(f.choice.LEAVE_TIME)
+	check(g.group(0)[3].card_id==C.CHICK and g.group(0).size()==6 and f.swap.debris.size()==1)
 
 	# Два отдельных контакта только при выжившем защитнике.
 	var impacts=[]

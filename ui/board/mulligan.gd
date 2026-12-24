@@ -12,7 +12,7 @@ const SKY=Color("65ddf1")
 const CONFIRM=Rect2(510,684,260,56)
 const ZOOM=.76
 const STEP=290
-const FLIGHT=.52
+const FLIGHT=.62
 const STAGGER=.12
 const RETURN_TIME=.36
 const HOLD_TIME=.55
@@ -49,6 +49,8 @@ func close():
 	hide()
 	for card in cards():
 		card.modulate=Color.WHITE
+		card.face_down=false
+		card.skew=0
 		card.show()
 
 func enter(next):
@@ -74,9 +76,14 @@ func arrival(count):
 
 func place(i,progress):
 	var card=cards()[i]
-	card.position=get_parent().DECK_POS[0].lerp(center(i),progress)
-	card.scale=Vector2.ONE*lerpf(.22,ZOOM,progress)
-	card.rotation=0
+	# Карта летит по дуге от колоды и по пути переворачивается лицом.
+	var lift=sin(PI*progress) if progress<1 else 0.0
+	var angle=PI*(1-smoothstep(.15,.85,progress))
+	card.position=get_parent().DECK_POS[0].lerp(center(i),progress)-Vector2(0,70*lift)
+	card.scale=Vector2(maxf(.02,absf(cos(angle))),1)*lerpf(.22,ZOOM,progress)
+	card.skew=.10*sin(angle)*signf(cos(angle)) if progress<1 else 0.0
+	card.rotation=-.16*lift
+	card.face_down=cos(angle)<0
 	card.z_index=z_index+1+i
 
 func advance(delta):
