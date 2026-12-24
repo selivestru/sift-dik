@@ -67,7 +67,7 @@ func run():
 	await create_timer(.95).timeout
 	check(f.intro!=null and f.game.turn==7 and !f.hand.back().visible)
 	check(f.intro.energy(0,f.game.mana[0])==6 and !f.game.defending)
-	await create_timer(1.25).timeout
+	await create_timer(2.0).timeout
 	check(f.busy and f.hand.back().visible and !f.game.defending)
 	check(f.intro.energy(0,f.game.mana[0])==7)
 	while f.busy: await process_frame
@@ -79,7 +79,7 @@ func run():
 	check(hits.back()==[0,0,true] and f.game.hp[0]==0 and f.game.ending=="Поражение")
 	check(f.game.displayed_hp(0)==-2)
 	# Дальше точные тайминги не проверяются, поэтому ускоряем показ заклинаний соперника.
-	Engine.time_scale=3
+	Engine.time_scale=4
 	# Начинаем со стороны игрока, чтобы длительность сценария не зависела от жеребьёвки.
 	seed(2)
 	f.reset()
@@ -91,7 +91,10 @@ func run():
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.position=b.to_global(f.BUTTON)
 	b._input(click)
-	check(f.intro.speed>1 and f.game.turn==1 and !f.game.passed)
+	# Щелчок во время раздачи не ускоряет её и не делает ход.
+	var elapsed=f.intro.elapsed
+	await process_frame
+	check(f.intro.elapsed-elapsed<=Engine.time_scale/60.0+.001 and f.game.turn==1 and !f.game.passed)
 	while f.busy: await process_frame
 	check(f.game.turn==1 and f.hand.back().visible)
 	check(f.hand.size()==5 and f.game.hand.size()==5 and f.game.priority==0)
@@ -115,7 +118,7 @@ func run():
 	seed(2)
 	f.reset()
 	Fixture.keep_hand(f)
-	await create_timer(2.8).timeout
+	await create_timer(3.8).timeout
 	check(f.game.turn==1 and !f.busy and !f.auto_wait)
 	# Убираем доступную цель для автопаса первых двух раундов:
 	# снежок можно применить даже на пустом столе.

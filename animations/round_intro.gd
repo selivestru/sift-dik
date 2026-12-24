@@ -1,11 +1,13 @@
 extends RefCounted
 
 # Модель уже перешла в новый раунд. На экране раскрываем изменения по очереди.
-const DRAW_START=1.20
-const LAND=1.96
-const END=2.12
+# Сначала карту берёт соперник, затем игрок. Второй добор начинается, пока первый ещё в пути.
+# Индекс массива — сторона: 0 — игрок, 1 — соперник.
+const DRAW_START=[1.85,1.20]
+const DRAW_TIME=[1.35,.90]
+const LAND=3.20
+const END=3.36
 var elapsed=0.0
-var speed=1.0
 var mana
 var reserve
 var previous_owner
@@ -32,7 +34,7 @@ func _init(game,first=false):
 	decks=[36,36] if first else [game.decks[0].size(),game.decks[1].size()]
 
 func advance(delta):
-	elapsed+=delta*speed
+	elapsed+=delta
 	if expiring: return elapsed>=BREAK_END+.30
 	return elapsed>=END+(.65 if has_countdown else 0.0)
 
@@ -42,13 +44,14 @@ func energy(side,current):
 func saved(side,current):
 	return roundi(lerpf(reserve[side],current,smoothstep(.46,.76,elapsed)))
 
-func flight():
-	return smoothstep(DRAW_START,LAND,elapsed)
+# Доля пути карты стороны из колоды в руку, равномерно по времени.
+func draw_progress(side):
+	return clampf((elapsed-DRAW_START[side])/DRAW_TIME[side],0.0,1.0)
 
-func card_position(side,destination):
-	return draw_path(side,destination,flight())
+func draw_started(side):
+	return elapsed>=DRAW_START[side]
 
-# Общая дуга из колоды в руку для добора раунда и способностей.
+# Общая дуга из колоды в руку для добора способностями.
 static func draw_path(side,destination,t):
 	var start=Vector2(1092,127) if side else Vector2(188,673)
 	return start.lerp(destination,t)+Vector2(0,1 if side else -1)*sin(PI*t)*92

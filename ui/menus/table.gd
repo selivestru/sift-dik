@@ -45,6 +45,8 @@ func _ready():
 		playlist.volume=percent/100.0
 		player.volume=percent)
 	player.volume_released.connect(menu.save_volume)
+	menu.effects_changed.connect(func(percent):
+		if field: field.sounds.volume=percent/100.0)
 	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(menu)
 	pause.menu=menu
@@ -88,6 +90,7 @@ func start_match(deck,shuffle_cards=true):
 	field.inspect.connect(open_viewer)
 	field.leave_requested.connect(return_home)
 	add_child(field)
+	field.sounds.volume=menu.effects_percent/100.0
 	field.reset()
 	playlist.volume=menu.music_percent/100.0
 	# Без окна музыка не нужна: звучащий поток при выходе из теста считается утечкой.
@@ -352,7 +355,5 @@ func _input(e):
 	if field.busy:
 		if field.waiting_for_opponent():
 			field.handle(e)
-		elif field.intro and click and e.button_index==MOUSE_BUTTON_LEFT:
-			field.intro.speed=4.0
 		return
 	field.handle(e)

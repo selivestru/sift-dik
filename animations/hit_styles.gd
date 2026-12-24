@@ -31,6 +31,7 @@ func clear():
 func land(f):
 	marks.append({"style":f.style,"target":f.victim,"source":f.source,"pos":flights.endpoint(f),
 		"direction":(flights.endpoint(f)-f.start).normalized(),"age":0.0,"seed":randf()})
+	if f.style==SNOWBALL: field.sounds.play("snow")
 	if f.style==KICK: freeze=FREEZE
 
 # Удар замирает на миг контакта. Возвращает true, пока время остановлено.

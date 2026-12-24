@@ -319,7 +319,7 @@ func interface():
 		await press("Сдаться")
 		await press("Сдаться")
 		check(!paused and !screen.visible and field.game.ending=="Поражение" and field.end_screen.visible)
-		field.end_screen.skip()
+		field.end_screen.advance(field.end_screen.DONE)
 		check(field.end_screen.finished())
 		click(field.end_screen.MENU.get_center())
 		await frames(3)

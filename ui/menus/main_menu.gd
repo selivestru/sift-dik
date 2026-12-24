@@ -4,6 +4,7 @@ signal inspect(id)
 signal play(deck)
 signal changed
 signal volume_changed(percent)
+signal effects_changed(percent)
 
 const Browser=preload("res://ui/menus/card_browser.gd")
 const VolumeSlider=preload("res://ui/volume_slider.gd")
@@ -11,6 +12,9 @@ const HomeArt=preload("res://ui/menus/home_art.gd")
 const LOGO=preload("res://art/icon.png")
 enum Page { HOME, PLAY, DECKS, CARDS, EDIT, SOUND }
 const SIDEBAR=324
+const VOLUME_ROW=96
+# Две строки громкости с отступом между ними.
+const VOLUME_HEIGHT=220
 var library=Decks.new()
 var page=Page.HOME
 var body=Control.new()
@@ -23,6 +27,7 @@ var music_fade=1.0:
 		apply_volume()
 var audio_path="user://siftdik_audio.cfg"
 var music_percent=100
+var effects_percent=100
 var volume_unsaved=false
 var browser
 var modal
@@ -100,21 +105,29 @@ func set_volume(percent):
 	apply_volume()
 	volume_changed.emit(percent)
 
+func set_effects_volume(percent):
+	effects_percent=percent
+	volume_unsaved=true
+	effects_changed.emit(percent)
+
 func load_volume():
 	var config=ConfigFile.new()
 	if config.load(audio_path)==OK:
 		var value=config.get_value("audio","music",100)
 		if value is int: music_percent=clampi(value,0,100)
+		var effects=config.get_value("audio","effects",100)
+		if effects is int: effects_percent=clampi(effects,0,100)
 	apply_volume()
 
 func save_volume():
 	if !volume_unsaved: return
 	var config=ConfigFile.new()
 	config.set_value("audio","music",music_percent)
+	config.set_value("audio","effects",effects_percent)
 	if config.save(audio_path)==OK:
 		volume_unsaved=false
 	elif is_inside_tree() and toast.is_inside_tree():
-		notify("Не удалось сохранить громкость музыки")
+		notify("Не удалось сохранить громкость")
 
 func _exit_tree():
 	save_volume()
@@ -260,24 +273,31 @@ func sound_screen():
 	var x=SIDEBAR+36
 	var width=minf(size.x-x-36,920)
 	label(body,Rect2(x,25,width,54),"Звук",32,GOLD,true)
-	var row=panel(body,Rect2(x,95,width,146),PANEL,EDGE,14)
-	volume_controls(row,Rect2(30,22,width-60,102))
+	var row=panel(body,Rect2(x,95,width,264),PANEL,EDGE,14)
+	volume_controls(row,Rect2(30,22,width-60,VOLUME_HEIGHT))
 
-# Подпись, проценты и ползунок. Такой же блок стоит в меню паузы.
+# Музыка и эффекты. Такой же блок стоит в меню паузы.
 func volume_controls(parent,rect):
+	volume_row(parent,Rect2(rect.position,Vector2(rect.size.x,VOLUME_ROW)),
+		"Volume","Громкость музыки",music_percent,set_volume)
+	volume_row(parent,Rect2(rect.position+Vector2(0,VOLUME_HEIGHT-VOLUME_ROW),Vector2(rect.size.x,VOLUME_ROW)),
+		"EffectsVolume","Громкость эффектов",effects_percent,set_effects_volume)
+
+# Подпись, проценты и ползунок.
+func volume_row(parent,rect,id,caption,value,apply):
 	var group=place(parent,Control.new(),rect)
 	group.mouse_filter=MOUSE_FILTER_IGNORE
-	label(group,Rect2(0,0,rect.size.x-100,36),"Громкость музыки",22,IVORY,true)
-	var percent=label(group,Rect2(rect.size.x-100,0,100,36),str(music_percent)+"%",24,GOLD,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(group,Rect2(0,0,rect.size.x-100,36),caption,22,IVORY,true)
+	var percent=label(group,Rect2(rect.size.x-100,0,100,36),str(value)+"%",24,GOLD,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	var slider=VolumeSlider.new()
-	slider.name="Volume"
-	slider.value=music_percent
+	slider.name=id
+	slider.value=value
 	# Концы полосы выравниваем по краям подписей.
 	var overhang=slider.margin()-slider.thickness*.5
 	place(group,slider,Rect2(-overhang,rect.size.y-52,rect.size.x+overhang*2,48))
-	slider.changed.connect(func(value):
-		set_volume(value)
-		percent.text=str(value)+"%")
+	slider.changed.connect(func(next):
+		apply.call(next)
+		percent.text=str(next)+"%")
 	slider.released.connect(save_volume)
 
 func play_screen():

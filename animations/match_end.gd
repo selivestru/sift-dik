@@ -75,10 +75,6 @@ func advance(delta):
 func finished():
 	return age>=DONE
 
-func skip():
-	age=maxf(age,DONE)
-	advance(0)
-
 func phase(start,length):
 	return clampf((age-start)/length,0.0,1.0)
 

@@ -26,6 +26,8 @@ func run():
 	fx=f.flights
 	await create_timer(.4).timeout
 	var target=g.group(1)[0]
+	var heard=[]
+	f.sounds.played.connect(func(kind): heard.append(kind))
 	f.spells.select_card(1)
 	f.spells.targets.append(target)
 	f.spells.complete()
@@ -42,14 +44,17 @@ func run():
 	f.paused=true
 	var age=flight.age
 	await create_timer(.2).timeout
-	check(flight.age==age and target.life==3)
+	check(flight.age==age and target.life==3 and !heard)
 	f.paused=false
 	await fx.damage_arrived
 	await process_frame
+	# Снежок слышно в момент попадания.
+	check(heard==["snow"])
 	check(target.life==2 and fx.impacts.size()==1 and fx.impacts[0].amount==1)
 	check(fx.impacts[0].style==fx.styles.SNOWBALL and is_same(fx.styles.marks[0].target,target))
 	while f.busy: await process_frame
 	check(!fx.impacts and !fx.active and !g.pending and g.priority==0)
+	heard.clear()
 	for defense in ["Щит","Стойкость","Гибель"]:
 		Fixture.board(f)
 		g.enemy_hand=[]
@@ -89,6 +94,8 @@ func run():
 			check("Оглушение" in f.skill_icons(target) and !f.stun_fx.holding(target))
 		while f.busy: await process_frame
 		check(g.hp[1]==20)
+	# У удара в пах своего звука нет.
+	check(!heard)
 	Fixture.board(f)
 	target=g.group(1)[1]
 	g.Abilities.stun(g,g.group(0)[0],target)
@@ -117,5 +124,7 @@ func run():
 	check(!f.spells.preview.visible and !g.ending and fx.endpoint(fx.active[0])==f.reputation_pos(0))
 	while f.busy: await process_frame
 	check(g.ending=="Поражение" and !fx.active and !fx.impacts)
+	# Бросок соперника по Репутации звучит так же.
+	check(heard==["snow"])
 	if !failed: print("PASS damage_flight")
 	quit(int(failed))

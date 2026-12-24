@@ -101,9 +101,9 @@ func show_page(next,smooth=true):
 				["Сдаться",show_page.bind(Page.SURRENDER)],["Выйти из игры",show_page.bind(Page.QUIT)]])
 		Page.SETTINGS:
 			heading("Настройки")
-			menu.volume_controls(content,Rect2(34,98,WIDTH-68,96))
-			button(content,Rect2(34,214,WIDTH-68,52),"Назад",back,false,20)
-			goal=300
+			menu.volume_controls(content,Rect2(34,98,WIDTH-68,menu.VOLUME_HEIGHT))
+			button(content,Rect2(34,338,WIDTH-68,52),"Назад",back,false,20)
+			goal=424
 		Page.SURRENDER:
 			goal=question("Сдаться?","Партия сразу закончится поражением.","Сдаться",surrender)
 		Page.QUIT:

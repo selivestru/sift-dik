@@ -24,6 +24,7 @@ const DROP_ZONE=Rect2(FIGHT.position.x-24,FOE_BENCH.end.y,
 const MatchState=preload("res://core/match/match_state.gd")
 const Strike=preload("res://animations/strike.gd")
 const RoundIntro=preload("res://animations/round_intro.gd")
+var card_draw=preload("res://animations/card_draw.gd").new()
 const PRESENTATION_DURATION_SCALE=1.2
 const FORMATION_MOVE=.20*PRESENTATION_DURATION_SCALE
 const SPELL_HIGHLIGHT=.48*PRESENTATION_DURATION_SCALE
@@ -46,6 +47,7 @@ var choice=preload("res://ui/board/path_choice.gd").new()
 var mulligan=preload("res://ui/board/mulligan.gd").new()
 var mutual=false
 var overflow_hit=0
+var sounds=preload("res://audio/hit_sounds.gd").new()
 var end_screen=preload("res://animations/match_end.gd").new()
 var game=MatchState.new()
 var player_deck=null
@@ -100,6 +102,8 @@ var contact=Vector2.ZERO
 var impact_age=1.0
 var trail=0.0
 const IMPACT_TIME=.43
+# Во сколько раз луч Пробивания летит быстрее, чем гаснет вспышка удара.
+const OVERFLOW_SPEED=1.4
 signal struck(lane, target_side, direct)
 
 var bench_slot=-1
@@ -218,6 +222,8 @@ func _ready():
 	game.drawn.connect(on_draw)
 	game.card_fetched.connect(flights.fetch)
 	game.card_removed.connect(on_remove)
+	add_child(sounds)
+	add_child(card_draw)
 	add_child(spells)
 	add_child(swap)
 	add_child(choice)
@@ -271,6 +277,7 @@ func clear_board():
 	busy=false
 	auto_wait=0.0
 	intro=null
+	card_draw.clear()
 	opponent_wait=0.0
 	dirty=true
 	warning.modulate.a=0
@@ -320,6 +327,7 @@ func update_turn(delta):
 		if intro.advance(delta):
 			var overflow=intro.hands[0]==game.MAX_HAND
 			intro=null
+			card_draw.clear()
 			busy=false
 			if hand: hand.back().show()
 			if game.can_act(0): tell("Ваш ход")
@@ -648,7 +656,7 @@ func _process(delta):
 		var opened=hover>=0 and prediction==null
 		var count=hand_count()
 		var slot=hand_slot(i)
-		if intro and intro.elapsed<RoundIntro.DRAW_START:
+		if intro and !intro.draw_started(0):
 			count=intro.hands[0]
 			if i>=count: continue
 		var a=(slot-(count-1)*.5)/maxf(1,count*.5)
@@ -658,11 +666,12 @@ func _process(delta):
 		var zoom=.38
 		c.z_index=hand_layer(i)
 		if intro and i>=intro.hands[0]:
-			c.show()
-			c.position=intro.card_position(0,dest)
-			c.scale=Vector2.ONE*lerpf(.23,zoom,intro.flight())
-			c.rotation=lerpf(-.16,angle,intro.flight())
-			continue
+			var progress=intro.draw_progress(0)
+			if progress<1:
+				c.z_index=card_draw.z_index+1
+				card_draw.place(c,0,progress,DECK_POS[0],dest,angle,zoom)
+				continue
+			card_draw.finish(c,0)
 		var fetched=flights.fetch_progress(0,c)
 		if fetched<1:
 			c.position=RoundIntro.draw_path(0,dest,fetched)
@@ -684,6 +693,7 @@ func _process(delta):
 		c.position=c.position.lerp(dest,k)
 		c.rotation=lerpf(c.rotation,angle,k)
 		c.scale=c.scale.lerp(Vector2.ONE*zoom,k)
+	if intro: animate_enemy_draw()
 	for u in game.units:
 		var old_aura=u.aura
 		var highlight=u.side==0 and u.lane<0 if replacement!=null else can_enter(u) and !is_same(drag,u)
@@ -724,6 +734,7 @@ func update_end_screen(delta):
 func surrender():
 	if game.ending: return
 	surrendered=true
+	card_draw.clear()
 	cancel()
 	spells.clear()
 	flights.clear()
@@ -752,13 +763,10 @@ func can_cancel():
 func handle_end_screen(e):
 	if e is InputEventKey:
 		if e.keycode==KEY_TAB and !e.pressed: tab_held=false
-		if e.keycode==KEY_SPACE and e.pressed and !e.echo:
-			if end_screen.finished(): leave_requested.emit()
-			else: end_screen.skip()
+		if e.keycode==KEY_SPACE and e.pressed and !e.echo and end_screen.finished():
+			leave_requested.emit()
 	elif e is InputEventMouse:
 		end_screen.pointer=to_local(e.position)
-		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-			if !end_screen.finished(): end_screen.skip()
 
 func cancel():
 	dirty=true
@@ -897,6 +905,12 @@ func apply_hit():
 	var before=game.displayed_hp(target_side)
 	game.Combat.impact(game,striker,victim,mutual)
 	overflow_hit=before-game.displayed_hp(target_side) if victim!=null else 0
+	sounds.play("nexus" if victim==null else "unit")
+	if overflow_hit>0:
+		# Излишек Пробивания звучит, когда луч долетает до Репутации.
+		var flight=create_tween()
+		flight.tween_interval(IMPACT_TIME/OVERFLOW_SPEED)
+		flight.tween_callback(func(): if !surrendered: sounds.play("nexus"))
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
 
@@ -938,8 +952,8 @@ func draw_impact():
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 	if overflow_hit>0:
 		var end=reputation_pos(victim.side)
-		var head=contact.lerp(end,minf(1,t*1.4))
-		var tail=contact.lerp(end,maxf(0,t*1.4-.36))
+		var head=contact.lerp(end,minf(1,t*OVERFLOW_SPEED))
+		var tail=contact.lerp(end,maxf(0,t*OVERFLOW_SPEED-.36))
 		draw_line(tail,head,Color(1,.28,.03,.65),12,true)
 		draw_line(tail,head,light,4,true)
 
@@ -1208,7 +1222,10 @@ func deck(side):
 	for i in game.deck_factions[side].size():
 		var icon=Card.Catalog.Factions.icon(game.deck_factions[side][i])
 		draw_texture_rect(icon,Rect2(deck_badge_center(side,i)-size*.5,size),false)
-	var count=intro.decks[side] if intro and intro.elapsed<RoundIntro.DRAW_START else game.decks[side].size()+flights.undrawn_count(side)
+	var count=intro.decks[side] if intro and !intro.draw_started(side) else game.decks[side].size()+flights.undrawn_count(side)
+	# Колода светится, пока из неё выходит карта.
+	var glow=sin(PI*clampf(intro.draw_progress(side)*2,0,1)) if intro else 0.0
+	if glow>0: box(Rect2(p-Vector2(40,56),Vector2(80,112)).grow(6),Color.TRANSPARENT,Color(ROSE if side else SKY,glow),10,4)
 	for j in range(0,count,8): back(p+Vector2(j*.15,j*.20),.78)
 	box(Rect2(p.x-18,p.y+39,36,26),INK,GOLD)
 	txt(count,p.x,p.y+52,16)
@@ -1616,12 +1633,39 @@ func draw_combat_slots():
 		p.y=FOE_FIGHT.get_center().y
 		box(Rect2(p-size*.5,size).grow(5),Color.TRANSPARENT,SKY,7,3)
 
+func enemy_hand_count():
+	return game.enemy_hand.size()-spells.hidden_enemy_cards()-flights.undrawn_count(1)
+
+# Ширина веера соперника: пока новая карта в пути, остальные постепенно раздвигаются.
+func enemy_hand_spread():
+	if !intro: return float(enemy_hand_count())
+	return lerpf(intro.hands[1],enemy_hand_count(),smoothstep(0.0,1.0,intro.draw_progress(1)))
+
+func enemy_hand_angle(i,spread):
+	return -(i-(spread-1)*.5)/maxf(1,spread*.5)*.068
+
+func enemy_hand_pos(i,spread):
+	var offset=i-(spread-1)*.5
+	var a=offset/maxf(1,spread*.5)
+	return Vector2(640+offset*minf(73,588.0/maxf(1,spread-1)),area.position.y-12-a*a*9)
+
+# Новая карта соперника летит отдельным узлом поверх поля.
+func animate_enemy_draw():
+	var index=enemy_hand_count()-1
+	var progress=intro.draw_progress(1)
+	if !intro.draw_started(1) or index<intro.hands[1] or progress>=1:
+		card_draw.finish(card_draw.foe,1)
+		return
+	var spread=enemy_hand_spread()
+	card_draw.place(card_draw.foe,1,progress,DECK_POS[1],enemy_hand_pos(index,spread),
+		enemy_hand_angle(index,spread),card_draw.DECK_ZOOM)
+
 func draw_round_intro():
 	var t=intro.elapsed
 	for unit in intro.expiring:
 		RoundIntro.Shatter.draw(self,unit,t-RoundIntro.LAND)
 
-	var alpha=smoothstep(0,.22,t)*(1-smoothstep(1.42,1.88,t))
+	var alpha=smoothstep(0,.22,t)*(1-smoothstep(1.20,1.55,t))
 	if alpha<=0: return
 	var accent=ROSE if game.round_owner else SKY
 	var y=400+12*(1-alpha)
@@ -1697,19 +1741,15 @@ func _draw():
 		box(battle,Color(tint,.035),Color(EDGE,.65),ZONE_RADIUS)
 		deck(side)
 		resources(side)
-	var count=game.enemy_hand.size()-spells.hidden_enemy_cards()-flights.undrawn_count(1)
-	var spread=float(count)
-	if intro:
-		spread=lerpf(intro.hands[1],count,intro.flight())
-		if intro.elapsed<RoundIntro.DRAW_START: count=intro.hands[1]
+	var count=enemy_hand_count()
+	var spread=enemy_hand_spread()
+	if intro and !intro.draw_started(1): count=intro.hands[1]
 	for i in count:
-		var offset=i-(spread-1)*.5
-		var a=offset/maxf(1,spread*.5)
-		var dest=Vector2(640+offset*minf(73,588.0/maxf(1,spread-1)),area.position.y-12-a*a*9)
+		var dest=enemy_hand_pos(i,spread)
 		if intro and i>=intro.hands[1]:
-			dest=intro.card_position(1,dest)
+			if intro.draw_progress(1)<1: continue
 		elif i==count-1: dest=RoundIntro.draw_path(1,dest,flights.fetch_progress(1))
-		back(dest,.81,-a*.068)
+		back(dest,.81,enemy_hand_angle(i,spread))
 	draw_line(Vector2(area.position.x,400),Vector2(area.end.x,400),Color(GOLD,.55),2)
 	box(Rect2(18,14,126,39),INK,GOLD)
 	txt("Раунд "+str(game.turn),81,33,17,GOLD,true)

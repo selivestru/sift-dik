@@ -146,6 +146,9 @@ func run():
 	slider.change(100)
 	check(is_equal_approx(menu.music.volume_linear,1.0))
 	slider.change(37)
+	var effects=menu.body.find_child("EffectsVolume",true,false)
+	effects.change(25)
+	check(menu.effects_percent==25 and menu.music_percent==37)
 	await press("Назад")
 	check(menu.page==menu.Page.HOME)
 	await press("Настройки")
@@ -161,7 +164,7 @@ func run():
 	var restored=menu.get_script().new()
 	restored.audio_path=menu.audio_path
 	root.add_child(restored)
-	check(restored.music_percent==37 and is_equal_approx(restored.music.volume_linear,.37))
+	check(restored.effects_percent==25 and restored.music_percent==37 and is_equal_approx(restored.music.volume_linear,.37))
 	restored.free()
 	DirAccess.remove_absolute(menu.audio_path)
 	await press("Играть")

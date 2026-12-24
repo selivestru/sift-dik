@@ -33,8 +33,7 @@ func run():
 		check(derek.power==2 and derek.life==4)
 		fx.advance(1)
 		check(flight.age==0 and fx.visible_stats(derek,Vector2i(2,4))==Vector2i(1,3))
-		field.intro.speed=4
-		field.update_turn(.6)
+		field.update_turn(field.RoundIntro.END+1)
 		check(field.intro==null)
 		fx.advance(.56)
 		check(fx.visible_stats(derek,Vector2i(2,4))==Vector2i(2,4))

@@ -18,7 +18,7 @@ func key(code):
 	table._input(event)
 
 func click_menu():
-	field.end_screen.skip()
+	field.end_screen.advance(field.end_screen.DONE)
 	var event=InputEventMouseButton.new()
 	event.position=field.to_global(field.end_screen.MENU.get_center())
 	event.button_index=MOUSE_BUTTON_LEFT
@@ -159,7 +159,7 @@ func play_to_end(goal):
 	check(game.history==history and game.ending==goal)
 
 func run():
-	Engine.time_scale=18
+	Engine.time_scale=30
 	table=load("res://table.tscn").instantiate()
 	root.add_child(table)
 	table.set_process_input(false)
@@ -174,7 +174,7 @@ func run():
 		match goal:
 			"Победа": click_menu()
 			"Поражение":
-				field.end_screen.skip()
+				field.end_screen.advance(field.end_screen.DONE)
 				key(KEY_SPACE)
 			"Ничья": table.return_home()
 		check(!table.field and !table.menu.modal and table.menu.body.visible)

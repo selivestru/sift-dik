@@ -41,15 +41,16 @@ func run():
 	for result in ["Победа","Поражение","Ничья"]:
 		await start(result)
 		check(screen.visible and screen.result==result and !screen.finished())
-		# Пока крылья раскрываются, нажатие только досматривает анимацию.
+		# Пока крылья раскрываются, нажатия не ускоряют анимацию и не уводят с экрана.
+		var age=screen.age
 		click(screen.MENU.get_center())
-		check(screen.finished() and field.game.ending==result)
-		await frames(3)
+		space()
+		check(screen.age==age and !screen.finished() and table.field==field and field.game.ending==result)
+		screen.advance(screen.DONE)
 		click(field.BUTTON)
 		check(field.game.ending==result)
 	await start("Победа")
-	space()
-	check(screen.finished() and field.game.ending=="Победа")
+	screen.advance(screen.DONE)
 	space()
 	check(!table.field and !table.menu.modal and table.menu.body.visible)
 	table.start_match(null,false)
