@@ -26,8 +26,8 @@ func check_combat():
 	check(unit.card_id==TEST_ID and unit.power==2 and unit.life==9 and game.mana[0]==0)
 	check(game.pass_turn(1))
 	game.reserve[0]=2
-	check(game.play(0,unit) and unit.power==5)
 	var blocker=game.spawn(1)
+	check(game.play(0,blocker) and blocker.life==2)
 	check(game.enter_combat(unit) and game.declare_attack(0))
 	check(game.enter_combat(blocker,0) and game.confirm_blocks(1))
 	var prediction=game.forecast()
@@ -54,7 +54,7 @@ func click(point,button):
 func run():
 	# Отдельный процесс теста. Используем имеющуюся иллюстрацию для проверки выбора текстуры.
 	check(!Catalog.collection_ids().has(TEST_ID))
-	Catalog._cards[TEST_ID]={"name":"Проверка","art":"snow","energy":2,"factions":["nerds"],
+	Catalog._cards[TEST_ID]={"name":"Проверка","art":"derek","energy":2,"factions":["nerds"],
 		"rarity":"Обычная","quote":"Тест","attack":2,"health":9}
 	check_combat()
 	table=load("res://table.tscn").instantiate()
@@ -88,7 +88,7 @@ func run():
 	await process_frame
 	await process_frame
 	var browser=table.menu.browser
-	check(browser.cards.size()==9 and browser.grid.columns==4)
+	check(browser.cards.size()==10 and browser.grid.columns==4)
 	check(browser.grid.get_parent().get_v_scroll_bar().max_value>browser.grid.get_parent().size.y)
 	var event=InputEventMouseButton.new()
 	event.button_index=MOUSE_BUTTON_RIGHT
@@ -99,7 +99,7 @@ func run():
 	Fixture.start(table)
 	field=table.field
 	click(Vector2(field.hand_x(3,false),field.area.end.y-15),MOUSE_BUTTON_RIGHT)
-	check(table.viewing==2 and table.inspected.data.speed=="Быстрое")
+	check(table.viewing==Catalog.LOW_BLOW and table.inspected.data.speed=="Быстрое")
 	Catalog._cards.erase(TEST_ID)
 	if !failed: print("PASS fighters")
 	quit(int(failed))

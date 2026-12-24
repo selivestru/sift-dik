@@ -4,8 +4,7 @@ const Factions=preload("res://cards/factions.gd")
 
 const LILY = 0
 const SNOW = 1
-const FAST_SNOW = 2
-const SLOW_SNOW = 3
+const LOW_BLOW = 13
 const TREMOLO = 4
 const CHICK = 5
 const NEUTRAL = 6
@@ -18,7 +17,7 @@ const TRIAD = 12
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
-const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [SNOW, FAST_SNOW, SLOW_SNOW], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
+const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
@@ -29,7 +28,7 @@ static func related_ids(id,groups=RELATED_GROUPS):
 				if other not in ids: ids.append(other)
 	return ids
 
-# Ключ — постоянный ID. Варианты снежка 2 и 3 создаются только в lookup.
+# Ключ — постоянный ID. ID 2 и 3 выведены из обращения.
 static var _cards = {
 	LILY: {"name":"Лили","portrait_x":0.55,"art":"lily","energy":4,"factions":["purple_rose","hots"],"rarity":"Легендарная",
 	"quote":"Можешь думать обо мне что угодно, я всё равно буду делать всё по-своему",
@@ -37,9 +36,14 @@ static var _cards = {
 	"description":"Розыгрыш: даруйте сильнейшему\nврагу Уязвимость.\nАтака: дайте мне +1|+0\nв этом раунде.",
 	"triggers":{"play":[{"target":"strongest_enemy","effect":"grant","skill":"Уязвимость"}],
 		"attack":[{"target":"self","effect":"round_power","amount":1}]}},
-	SNOW: {"name":"Кинуть снежком","art":"snow","energy":2,"factions":["diks"],"rarity":"Редкая",
-	"quote":"Ты же сам сказал, что я не попаду.",
-	"speed":"Взрывное","targets":1,"power_bonus":3,"description":"Дайте союзнику +3 к атаке\nдо конца раунда."},
+	SNOW: {"name":"Кинуть снежком","art":"snow","energy":1,"factions":["jocks"],"rarity":"Редкая",
+	"quote":"Калеб прав. Нахуй ДИКов! Я не собираюсь отказываться и от этого. Я считаю, что СЕКСи должны нам и Новый год.",
+	"speed":"Взрывное","targets":1,"target_side":"any","target_damage":1,
+	"description":"Нанесите 1 ед. урона любой цели."},
+	LOW_BLOW: {"name":"Удар в пах","art":"low_blow","energy":3,"factions":["hots"],"rarity":"Эпическая",
+	"quote":"Никогда больше не дерись с моими друзьями!",
+	"speed":"Быстрое","targets":1,"target_side":"enemy","target_damage":2,"stun":true,
+	"description":"Нанесите 2 ед. урона врагу\nи Оглушите его."},
 	TREMOLO: tremolo("Тремоло",3,3,[], "Розыгрыш: выберите путь —\nТремоло CHICK, Тремоло Neutral\nили Тремоло DIK.",{"play":{"choices":PATHS}}),
 	CHICK: tremolo("Тремоло CHICK",2,4,["Стойкость"],"Поддержка: дайте Щит\nподдерживаемому союзнику.",{
 		"base":TREMOLO,"triggers":{"attack":[{"target":"right","effect":"barrier"}]}}),
@@ -86,17 +90,13 @@ static func collection_ids():
 static func valid_factions(data):
 	return Factions.valid(data.factions,2 if data.has("attack") else 1)
 
-static func deck_matches_factions(deck,chosen):
-	if !Factions.valid(chosen): return false
+static func deck_matches_factions(deck,chosen,limit=2):
+	if !Factions.valid(chosen,limit): return false
 	for id in deck:
-		if !_cards.has(id) and id not in [FAST_SNOW,SLOW_SNOW]: return false
+		if !_cards.has(id): return false
 		var data=lookup(id)
 		if base_id(id)!=id or !valid_factions(data) or !Factions.matches(data.factions,chosen): return false
 	return true
 
 static func lookup(kind):
-	if kind not in [FAST_SNOW,SLOW_SNOW]:
-		return _cards[kind]
-	var variant_data = _cards[SNOW].duplicate(true)
-	variant_data.speed = "Быстрое" if kind==FAST_SNOW else "Медленное"
-	return variant_data
+	return _cards[kind]

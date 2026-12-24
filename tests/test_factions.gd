@@ -26,18 +26,17 @@ func check_catalog():
 	check(!Catalog.deck_matches_factions([0,1],["diks","others"]))
 	check(!Catalog.deck_matches_factions([0,1],["hots","purple_rose"]))
 	check(!Catalog.deck_matches_factions([999],["hots"]))
-	check(Catalog.deck_matches_factions([1,2,3],["diks"]))
+	check(!Catalog.deck_matches_factions([1,2,3],["diks"]))
 	check(Catalog.lookup(0).factions==["purple_rose","hots"])
-	for id in [1,2,3]:
-		check(Catalog.lookup(id).factions==["diks"])
-	var spell=Catalog.lookup(2)
+	check(Catalog.lookup(1).factions==["jocks"])
+	var spell=Catalog.lookup(13).duplicate(true)
 	spell.factions=["diks","hots"]
 	check(!Catalog.valid_factions(spell))
 	var deck=[]
 	deck.resize(39)
 	deck.fill(1)
 	deck.append(0)
-	check(Catalog.deck_matches_factions(deck,["diks","hots"]))
+	check(Catalog.deck_matches_factions(deck,["jocks","hots"]))
 	# Одного бойца учитываем один раз, даже если подходят обе фракции.
 	var targets=[0,1].filter(func(id): return Factions.matches(Catalog.lookup(id).factions,["hots","purple_rose"]))
 	check(targets==[0])
@@ -57,11 +56,12 @@ func run():
 	table.set_process_input(false)
 	var f=table.field
 	var game=f.game
-	check(game.deck_factions==[["diks","hots"],["diks","purple_rose"]])
+	check(game.deck_factions==[["diks","hots","jocks"],["diks","hots","jocks"]])
 	for side in 2:
-		check(Catalog.deck_matches_factions(game.decks[side],game.deck_factions[side]))
+		check(Catalog.deck_matches_factions(game.decks[side],game.deck_factions[side],3))
 		tip(f.to_global(f.deck_badge_center(side,0)),"ДИКи")
-		tip(f.to_global(f.deck_badge_center(side,1)),"Пурпурная роза" if side else "СЕКСи")
+		tip(f.to_global(f.deck_badge_center(side,1)),"СЕКСи")
+		tip(f.to_global(f.deck_badge_center(side,2)),"Качки")
 		tip(f.to_global(f.DECK_POS[side]),"")
 	game.deck_factions[0]=["others"]
 	tip(f.to_global(f.deck_badge_center(0,0)),"Другие")
@@ -97,8 +97,8 @@ func run():
 	var snow=table.menu.browser.cards[1]
 	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
 	tip(lily.to_global(lily.badge_center(1)),"СЕКСи")
-	tip(snow.to_global(snow.badge_center(0)),"ДИКи")
-	tip(snow.to_global(snow.badge_center(0)+Vector2(24,0)),"ДИКи")
+	tip(snow.to_global(snow.badge_center(0)),"Качки")
+	tip(snow.to_global(snow.badge_center(0)+Vector2(24,0)),"Качки")
 	tip(lily.to_global(lily.badge_center(0)+Vector2(0,24)),"Пурпурная роза")
 	tip(lily.to_global(lily.badge_center(0).lerp(lily.badge_center(1),.5)),"")
 	tip(lily.to_global(lily.badge_center(1)-Vector2(0,24)),"СЕКСи")

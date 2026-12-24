@@ -52,9 +52,8 @@ func run():
 	check_tip(table.menu.browser.cards[1],speeds[0])
 	table.update_tips(table.menu.browser.cards[11].to_global(Vector2.ZERO))
 	check(!table.tooltip.visible)
-	table.open_viewer(1)
 	for i in 3:
-		table.fan.select(i)
+		table.open_viewer([1,13,10][i])
 		await create_timer(.3).timeout
 		check_tip(table.inspected,speeds[i])
 	var point=table.inspected.to_global(table.inspected.speed_rect.get_center())

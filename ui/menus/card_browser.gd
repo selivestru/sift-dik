@@ -174,6 +174,7 @@ static func normal(text):
 static func has_skill(data,key):
 	if key in data.get("keywords",[]): return true
 	for found in Card.glossary_pattern.search_all(data.get("description","").to_lower()):
+		if key=="Оглушение" and found.get_string() in ["оглушите","оглушить"]: return true
 		if found.get_string()==key.to_lower() or (key=="Отсчёт" and found.get_string()=="отсчитайте"): return true
 	return false
 

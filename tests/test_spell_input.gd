@@ -41,23 +41,26 @@ func run():
 	var allies=g.group(0)
 	card(1)
 	check(spells.selected==1 and field.drag==null)
-	click(g.group(1)[0].pos)
+	check(spells.accepts(g.group(1)[0]) and spells.accepts(0) and spells.accepts(1))
 	check(spells.selected==1 and g.reserve[0]==2)
 	click(Vector2.ZERO,MOUSE_BUTTON_RIGHT)
 	check(spells.selected<0 and g.hand.size()==8)
 	card(5)
 	click(allies[0].pos)
+	click(allies[1].pos)
 	check(g.pending.size()==1 and g.pending[0].speed=="Медленное")
 	click(spells.icon_pos(0))
 	click(allies[1].pos)
+	click(allies[0].pos)
 	check(is_same(g.pending[0].targets[0],allies[1]))
 	click(spells.icon_pos(0),MOUSE_BUTTON_RIGHT)
 	check(!g.pending and g.reserve[0]==2 and g.hand.size()==8)
 	card(5)
 	click(allies[0].pos)
-	card(3)
 	click(allies[1].pos)
-	check(g.pending.size()==2 and g.mana[0]==4)
+	card(3)
+	click(g.group(1)[0].pos)
+	check(g.pending.size()==2 and g.mana[0]==1)
 	var esc=InputEventKey.new()
 	esc.keycode=KEY_ESCAPE
 	esc.pressed=true
@@ -65,26 +68,29 @@ func run():
 	check(!g.pending and g.mana[0]==6 and g.reserve[0]==2)
 	card(5)
 	click(allies[0].pos)
-	card(3)
 	click(allies[1].pos)
+	card(3)
+	click(g.group(1)[0].pos)
 	click(field.BUTTON)
 	check(field.busy and g.hand.size()==6 and field.hand.size()==6)
 	await create_timer(.8).timeout
 	check(g.stack.size()==3 and field.action()=="Пропустить" and !field.busy)
 	card(1)
-	click(allies[0].pos)
-	check(allies[0].power==5 and field.hand.size()==5 and g.priority==0)
+	click(field.reputation_pos(1))
+	check(field.busy and g.hp[1]==20)
+	while field.busy: await process_frame
+	check(g.hp[1]==19 and field.hand.size()==5 and g.priority==0)
 	var entries=g.stack.duplicate()
 	click(field.BUTTON)
 	check(field.busy)
 	for i in range(entries.size()-1,-1,-1):
 		while g.stack.size()>i: await process_frame
 		var entry=entries[i]
-		check(is_same(spells.resolving_spell,entry) and field.flights.has_effects_from(entry))
-		while field.flights.has_effects_from(entry):
+		check(is_same(spells.resolving_spell,entry) and (field.flights.has_effects_from(entry) or field.stun_fx.pending(entry)))
+		while field.flights.has_effects_from(entry) or field.stun_fx.pending(entry):
 			check(field.busy and g.stack.size()==i and is_same(spells.resolving_spell,entry))
 			await process_frame
-	check(g.group(1)[0].power==5 and allies[0].power==8 and allies[1].power==4)
+	check(g.group(1)[0].stunned and allies[0].stunned and allies[0].power==4 and allies[1].power==3)
 	check(g.stack.is_empty() and g.priority==1 and g.turn==6)
 	while field.busy: await process_frame
 	check(g.hand.size()==field.hand.size())
@@ -94,14 +100,16 @@ func run():
 	allies=g.group(0)
 	g.enter_combat(allies[0])
 	card(3)
-	click(allies[1].pos)
+	click(g.group(1)[0].pos)
 	check(field.action()=="Атаковать")
 	click(field.BUTTON)
 	while field.busy: await process_frame
 	check(g.stack.size()==2 and field.action()=="Пропустить")
+	g.mana[1]=0
+	g.reserve[1]=0
 	click(field.BUTTON)
 	while field.busy: await process_frame
-	check(g.group(0).size()==1 and allies[1].power==4 and g.turn==6)
+	check(g.group(0).size()==2 and allies[0].stunned and g.turn==6)
 	Fixture.board(field)
 	check(field.hand[-2].card_id==g.Catalog.JOSY and g.can_play(field.hand[-2].data))
 	check(field.hand.back().card_id==g.Catalog.MAYA)
@@ -119,6 +127,14 @@ func run():
 	click(allies[1].pos)
 	check(g.pending.size()==1 and g.pending[0].targets.size()==2)
 	check(g.forecast().units[0].barrier and !allies[0].barrier)
+	Fixture.board(field)
+	g.units.clear()
+	await create_timer(.4).timeout
+	card(1)
+	click(field.reputation_pos(0))
+	check(field.busy and g.hp[0]==18)
+	while field.busy: await process_frame
+	check(g.hp[0]==17 and g.priority==0 and g.reserve[0]==1)
 	await opponent_formation()
 	if !failed: print("PASS spell_input")
 	quit(int(failed))

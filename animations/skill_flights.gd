@@ -7,7 +7,7 @@ const END=.82
 const HEAL_END=1.21
 const MINT=Color("59ffb4")
 const Fonts=preload("res://ui/fonts.gd")
-enum Kind { ENERGY, MARK, HEAL, BOOST }
+enum Kind { ENERGY, MARK, HEAL, BOOST, DAMAGE }
 const SPLIT=HIT-.14
 const BOOST_END=HIT+.60
 const STAT_COLORS=[Color("ffcc58"),Color("ff8caa")]
@@ -17,6 +17,10 @@ const PURPLE=Color("af54ff")
 const SHIELD=preload("res://art/skills/barrier.webp")
 const HOOK=preload("res://art/skills/vulnerable.webp")
 @onready var field=get_parent()
+signal damage_arrived
+const RED=Color("ff213d")
+const IMPACT_END=.54
+var impacts=[]
 var active=[]
 var lights=Node2D.new()
 
@@ -37,6 +41,26 @@ func launch(kind,source,details):
 		"duration_scale":field.PRESENTATION_DURATION_SCALE if from_queue else 1.0,
 		"start":start}.merged(details))
 
+# Игровую цель не меняем до контакта. Карта может быть бойцом или заклинанием.
+func damage(source,victim,origin):
+	z_index=field.spells.z_index+1
+	launch(Kind.DAMAGE,source,{"victim":victim})
+	active.back().start=origin
+
+func impact(target,amount):
+	var p=field.reputation_pos(target) if target is int else field.unit_center(target)
+	impacts.append({"target":target,"amount":amount,"pos":p,"age":0.0})
+	field.dirty=true
+	queue_redraw()
+	lights.queue_redraw()
+
+func shake(target):
+	for h in impacts:
+		if is_same(h.target,target) and h.age<.24:
+			var t=h.age/.24
+			return Vector2(sin(28*t),sin(17*t)*.45)*(5+mini(h.amount,5))*pow(1-t,2)
+	return Vector2.ZERO
+
 func boost(source,target,bonus,barrier,had_barrier):
 	# Щит и прибавки одного заклинания летят к цели вместе.
 	launch(Kind.BOOST,source,{"target":target,"bonus":bonus,"turn":field.game.turn,
@@ -44,6 +68,8 @@ func boost(source,target,bonus,barrier,had_barrier):
 	if is_same(source,target): active.back().age=SPLIT
 
 func begin_round():
+	z_index=12
+	impacts.clear()
 	# Джози уже сработала в модели. Покажем её усиление после раздачи.
 	active=active.filter(func(f): return f.kind==Kind.BOOST and f.turn==field.game.turn)
 	queue_redraw()
@@ -79,13 +105,15 @@ func visible_reputation(side,current):
 
 func charging_spell():
 	for f in active:
-		if f.age<LAUNCH and f.source.has("speed"): return f
+		if f.kind!=Kind.DAMAGE and f.age<LAUNCH and f.source.has("speed"): return f
 	return null
 
 func has_effects_from(source):
 	return active.any(func(f): return is_same(f.source,source))
 
 func clear():
+	z_index=12
+	impacts.clear()
 	active.clear()
 	queue_redraw()
 	lights.queue_redraw()
@@ -102,14 +130,21 @@ func pending_mark(unit):
 	return false
 
 func advance(delta):
-	if !active: return
 	if field.intro: return
+	if impacts:
+		for h in impacts: h.age+=delta
+		impacts=impacts.filter(func(h): return h.age<IMPACT_END)
+		queue_redraw()
+		lights.queue_redraw()
+		field.dirty=true
+	if !active: return
 	if field.game.ending:
 		active=active.filter(func(f): return is_same(f.source,field.spells.resolving_spell))
 		queue_redraw()
 		lights.queue_redraw()
 		field.dirty=true
 		if !active: return
+	var landed=false
 	for i in range(active.size()-1,-1,-1):
 		var f=active[i]
 		if f.has("target") and (f.target.life<=0 or !field.game.units.any(func(u): return is_same(u,f.target))):
@@ -118,19 +153,29 @@ func advance(delta):
 			continue
 		var age_step=delta/f.duration_scale
 		if f.age<LAUNCH:
-			if !f.source.has("speed"):
+			if f.kind==Kind.DAMAGE and f.source.has("speed"):
+				f.start=field.spells.damage_origin(f.source)
+			elif !f.source.has("speed"):
 				f.start=field.unit_center(f.source)
 			elif f.age+age_step>=LAUNCH: field.dirty=true
 		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
 		f.age+=age_step
-		var lifetime=END
+		var lifetime=HIT if f.kind==Kind.DAMAGE else END
 		if f.kind==Kind.HEAL: lifetime=HEAL_END
 		if f.kind==Kind.BOOST: lifetime=BOOST_END
-		if f.age>=lifetime: active.remove_at(i)
+		if f.age>=lifetime:
+			if f.kind==Kind.DAMAGE: landed=true
+			active.remove_at(i)
+	if landed:
+		if !active.any(func(f): return f.kind==Kind.DAMAGE): z_index=12
+		damage_arrived.emit()
 	queue_redraw()
 	lights.queue_redraw()
 
 func endpoint(f):
+	if f.kind==Kind.DAMAGE:
+		if f.victim is int: return field.reputation_pos(f.victim)
+		return field.unit_center(f.victim)
 	if f.kind==Kind.HEAL: return field.reputation_pos(f.source.side)
 	if f.has("target"): return field.unit_center(f.target)
 	return field.reserve_center(f.source.side,f.slot)
@@ -151,6 +196,8 @@ func path_point(f,t):
 		var rise=Vector2(0,1 if f.target.side else -1)*minf(diff.length()*.45,96)
 		return a.bezier_interpolate(a+diff*.28+rise,b-diff*.28+rise,b,t)
 	var bend=diff.orthogonal().normalized()*minf(diff.length()*.23,112)
+	if f.kind==Kind.DAMAGE:
+		bend=diff.orthogonal().normalized()*clampf(diff.length()*.23,59,112)
 	return a.bezier_interpolate(a+diff*.33+bend,b-diff*.27+bend*.35,b,t)
 
 func progress(f):
@@ -163,6 +210,8 @@ func glow(p,r,tint,opacity):
 
 func draw_lights():
 	if field.intro: return
+	for h in impacts:
+		if h.age<.31: glow(h.pos,95+mini(h.amount,5)*5,RED,pow(1-h.age/.31,2))
 	for f in active:
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
@@ -174,7 +223,7 @@ func draw_lights():
 				var p=endpoint(f).lerp(cell.get_center(),smoothstep(SPLIT,HIT,f.age))
 				glow(p,32,STAT_COLORS[i],.62*(1.0-smoothstep(HIT,BOOST_END,f.age)))
 			continue
-		var tint=GOLD
+		var tint=RED if f.kind==Kind.DAMAGE else GOLD
 		if f.kind==Kind.ENERGY: tint=CYAN.lerp(GOLD,t)
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.HEAL: tint=MINT
@@ -198,7 +247,7 @@ func _draw():
 		var t=progress(f)
 		var p=path_point(f,t)
 		var energy=f.kind==Kind.ENERGY
-		var tint=GOLD
+		var tint=RED if f.kind==Kind.DAMAGE else GOLD
 		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
@@ -238,8 +287,8 @@ func _draw():
 				draw_arc(p,11,0,TAU,40,GOLD,1.6,true)
 				for axis in [Vector2.RIGHT,Vector2.DOWN]:
 					draw_line(p-axis*7,p+axis*7,Color("c2ffe0"),4,true)
-			elif energy:
-				draw_circle(p,7,CYAN.lerp(GOLD,t),true,-1,true)
+			elif energy or f.kind==Kind.DAMAGE:
+				draw_circle(p,7,CYAN.lerp(GOLD,t) if energy else RED,true,-1,true)
 				draw_circle(p,4,Color.WHITE,true,-1,true)
 				for i in 4:
 					draw_line(p,p+Vector2.from_angle(i*PI*.5+t*PI)*12,Color.WHITE,1.6,true)
@@ -260,6 +309,37 @@ func _draw():
 			var tip=p+ray*(radius+(1-fade*fade)*(16 if energy else 63))
 			draw_line(tip-ray*fade*12,tip,Color(tint,fade),3*fade,true)
 			draw_circle(tip,2*fade,Color(Color.WHITE,fade))
+
+	for h in impacts: draw_damage(h)
+
+func draw_damage(h):
+	var t=h.age/IMPACT_END
+	var p=h.pos
+	# Удалённый из модели боец на мгновение остаётся в точке попадания.
+	if h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
+		var u=h.target
+		var size=Vector2(field.card_width(u),field.unit_height(u))
+		var fade_out=smoothstep(0,.32,h.age)
+		var rect=Rect2(p-size*.5+Vector2.DOWN*fade_out*16,size).grow(-fade_out*11)
+		draw_texture_rect_region(field.portraits[u.card_id],rect,field.portrait_crop(u,size),Color(1,.46,.48,1-fade_out))
+		draw_rect(rect,Color(RED,1-fade_out),false,2,true)
+	var burst=clampf(h.age/.30,0,1)
+	var fade=1-burst
+	var reach=36+mini(h.amount,5)*5
+	if fade>0:
+		draw_circle(p,29*fade,Color("fff1d8",fade*fade),true,-1,true)
+		draw_arc(p,9+reach*(1-fade*fade),0,TAU,48,Color(RED,fade*.9),3*fade,true)
+		for i in 14:
+			var direction=Vector2.from_angle(i*2.39996)
+			var tip=p+direction*(12+(reach+i%4*8)*(1-fade*fade))
+			draw_line(tip-direction*fade*(7+3*(i%4)),tip,Color(Color("ffdbb5") if i%3==0 else RED,fade),2.8*fade,true)
+	var alpha=1.0-smoothstep(.59,1.0,t)
+	var offset=Vector2(68,0) if h.target is int else Vector2(29,-14)
+	var origin=p+offset+Vector2(-44,8-38*(1-pow(1-t,3)))
+	var number="−"+str(h.amount)
+	var size=roundi(30+6*sin(PI*minf(t*3,1)))
+	draw_string_outline(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,88,size,6,Color("200713",alpha))
+	draw_string(Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,88,size,Color("ff5261",alpha))
 
 func heal_impact(p,amount,t,row):
 	var fade=1.0-smoothstep(.42,1.0,t)

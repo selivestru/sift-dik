@@ -13,10 +13,12 @@ func _initialize(): call_deferred("run")
 
 func run():
 	var decks=Decks.new()
+	var legacy=[C.DEREK,C.MAYA,C.SNOW]
+	check(!decks.valid(legacy) and decks.valid(legacy,true))
 	check(decks.valid([]) and !decks.playable({"cards":[]}))
-	check(!decks.valid([C.DIK]) and !decks.valid([C.FAST_SNOW]) and !decks.valid([999]))
+	check(!decks.valid([C.DIK]) and !decks.valid([2]) and !decks.valid([999]))
 	check(!decks.valid([0,0,0,0]) and decks.issue([0,0,0],0)!="")
-	check(Decks.factions([C.LILY,C.SNOW,C.MAYA])==["diks","hots"])
+	check(Decks.factions([C.LILY,C.DEREK,C.MAYA])==["diks","hots"])
 	# Моделируем расширенный каталог только в этом процессе.
 	var cards=[]
 	for i in 14:
@@ -26,7 +28,7 @@ func run():
 		data.energy=9
 		C._cards[id]=data
 		cards.append_array([id,id,id])
-	check(decks.issue([C.SNOW,C.LILY],200)!="")
+	check(decks.issue([C.DEREK,C.LILY],200)!="")
 	check(decks.issue([C.LILY],200)=="")
 	check(!decks.valid(cards.slice(0,41)))
 	cards.resize(40)

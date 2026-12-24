@@ -14,6 +14,7 @@ var targets=[]
 var pressed=-1
 var hovered=-1
 var resolving_spell=null
+var casting=null
 var preview=Card.new()
 
 func _ready():
@@ -45,6 +46,15 @@ func escape():
 func selected_side():
 	return game.target_side(field.hand[selected].data,0)
 
+func target_at(point):
+	if selected_side()==-1:
+		for side in 2:
+			if point.distance_to(field.reputation_pos(side))<=49: return side
+	return field.at(point)
+
+func target_pos(target):
+	return field.reputation_pos(target) if target is int else target.pos
+
 func accepts(unit):
 	return game.valid_target(unit,selected_side())
 
@@ -70,11 +80,54 @@ func select_card(index,edit=-1):
 
 func complete():
 	var burst=field.hand[selected].data.speed=="Взрывное"
+	if burst and field.hand[selected].data.has("target_damage"):
+		var index=selected
+		var victims=targets.duplicate()
+		clear_selection()
+		cast_burst(index,victims,0)
+		return
 	var ok=game.retarget(editing,targets) if editing>=0 else game.play(selected,targets)
 	clear_selection()
 	if !ok: return
 	if burst:
 		field.tell("Взрывное заклинание применено")
+	field.schedule_turn()
+
+func damage_origin(entry):
+	if entry.speed!="Взрывное": return icon_pos(game.stack.size()-1)
+	if entry.side:
+		var count=game.enemy_hand.size()
+		var offset=entry.index-(count-1)*.5
+		return Vector2(640+offset*minf(73,588.0/maxi(1,count-1)),field.area.position.y+35)
+	return field.to_local(field.hand[entry.index].to_global(Vector2(0,-99)))
+
+func launch_damage(entry):
+	var data=game.card_data(entry.kind)
+	if !data.has("target_damage"): return
+	var team=game.target_side(data,entry.side)
+	var live=entry.targets.filter(func(u): return game.valid_target(u,team))
+	if data.get("require_all",false) and live.size()!=data.targets: return
+	for victim in live: field.flights.damage(entry,victim,damage_origin(entry))
+
+func cast_burst(index,victims,side):
+	var cards=game.enemy_hand if side else game.hand
+	var entry={"index":index,"kind":cards[index],"side":side,"speed":"Взрывное","targets":victims}
+	casting=entry
+	field.busy=true
+	field.auto_wait=0
+	field.dirty=true
+	launch_damage(entry)
+	while field.flights.has_effects_from(entry):
+		await field.flights.damage_arrived
+		if !is_same(casting,entry): return
+	var played=game.play(index,victims,side)
+	field.dirty=true
+	while field.impact_pending():
+		await get_tree().process_frame
+		if !is_same(casting,entry): return
+	casting=null
+	field.busy=false
+	if played and !side: field.tell("Взрывное заклинание применено")
 	field.schedule_turn()
 
 func flight_origin(entry):
@@ -100,7 +153,7 @@ func handle(e):
 		queue_redraw()
 		if click and e.button_index==MOUSE_BUTTON_RIGHT: escape()
 		elif click and e.button_index==MOUSE_BUTTON_LEFT:
-			var u=field.at(point)
+			var u=target_at(point)
 			if u==null:
 				escape()
 			elif accepts(u) and !targets.any(func(t): return is_same(t,u)):
@@ -185,6 +238,7 @@ func draw_icon(p,entry,draft,active):
 	Card.speed_icon(self,badge,entry.speed,20)
 
 func _draw():
+	if casting!=null and casting.side and field.flights.has_effects_from(casting): draw_icon(damage_origin(casting),casting,false,true)
 	var burst=field.flights.charging_spell()
 	if burst: draw_icon(burst.start,burst.source,false,true)
 	var entries=game.stack+game.pending
@@ -195,17 +249,20 @@ func _draw():
 			if !accepts(u): continue
 			var size=Vector2(field.card_width(u),field.unit_height(u))+Vector2.ONE*10
 			draw_rect(Rect2(u.pos-size*.5,size),SKY,false,2)
-		for i in targets.size(): label_at(str(i+1),targets[i].pos)
-		var unit=field.at(field.pointer,selected_side())
-		var end=unit.pos if unit!=null else field.pointer
+		if selected_side()==-1:
+			for side in 2: draw_circle(field.reputation_pos(side),50,SKY,false,2,true)
+		for i in targets.size(): label_at(str(i+1),target_pos(targets[i]))
+		var unit=target_at(field.pointer)
+		var end=target_pos(unit) if unit!=null and accepts(unit) else field.pointer
 		var start=icon_pos(game.stack.size()+editing) if editing>=0 else Vector2(field.hand_x(selected,false),field.area.end.y-125)
 		if start.distance_to(end)>10: arrow(start,end)
 		var count=field.hand[selected].data.targets
 		var prompt="Выберите врага" if selected_side()==1 else "Выберите союзника"
+		if selected_side()==-1: prompt="Выберите бойца или Репутацию"
 		if count>1: prompt+=" %d из %d"%[targets.size()+1,count]
 		label_at(prompt,Vector2(640,400) if !entries else left)
 	if hovered>=0 and hovered<entries.size():
-		for u in entries[hovered].targets: draw_line(icon_pos(hovered),u.pos,GOLD,3,true)
+		for u in entries[hovered].targets: draw_line(icon_pos(hovered),target_pos(u),GOLD,3,true)
 	if pressed>=0: draw_line(icon_pos(game.stack.size()+pressed),field.pointer,SKY,3,true)
 	for i in entries.size():
 		var active=is_same(entries[i],resolving_spell)

@@ -32,30 +32,30 @@ func run():
 	field.auto_pass=false
 	var g=field.game
 	var a=g.group(0)
-	check(g.play(3,a[1]))
+	var foe=g.group(1)[0]
+	check(g.play(3,foe))
 	var before=snapshot(g)
 	var result=g.forecast()
-	check(result.units[0].power==2 and result.units[1].power==4)
-	check(snapshot(g)==before and is_same(g.pending[0].targets[0],a[1]))
+	check(result.units[0].power==2 and result.units[2].stunned)
+	check(snapshot(g)==before and is_same(g.pending[0].targets[0],foe))
 	check(g.enter_combat(a[0]) and g.enter_combat(a[1]))
-	check(g.forecast().hp[1]==13 and field.token_position().y>400)
+	check(g.forecast().hp[1]==16 and field.token_position().y>400)
 	g.hp[1]=3
 	before=snapshot(g)
-	check(g.forecast().displayed_hp[1]==-4 and snapshot(g)==before)
-	g.hp[1]=20
+	check(g.forecast().displayed_hp[1]==-1 and snapshot(g)==before)
+	g.hp[1]=10
 	check(g.declare_attack(0) and !g.attack_available)
-	var foe=g.group(1)[0]
-	check(g.enter_combat(foe,0) and g.play(3,foe,1) and g.confirm_blocks(1))
-	g.hp[1]=4
+	check(g.enter_combat(foe,0) and g.play(3,a[0],1) and g.confirm_blocks(1))
+	g.hp[1]=1
 	check(g.forecast().displayed_hp[1]==0)
-	g.hp[1]=2
+	g.hp[1]=1
 	before=snapshot(g)
 	key(KEY_TAB)
 	field.update_indicators(0)
 	result=field.prediction
 	check(result.ending=="Победа" and result.hp[1]==0)
-	check(result.displayed_hp[1]==-2)
-	check(result.units[0].life==0 and result.units[2].life==0 and result.units[2].power==5)
+	check(result.displayed_hp[1]==0)
+	check(result.units[0].stunned and result.units[2].stunned and result.units[2].life==1)
 	check(snapshot(g)==before)
 	key(KEY_TAB,false)
 	field.update_indicators(0)

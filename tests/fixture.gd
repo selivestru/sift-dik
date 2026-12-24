@@ -2,6 +2,12 @@ extends RefCounted
 
 const C=preload("res://cards/catalog.gd")
 
+# Для эффектов, которых ещё нет у коллекционных заклинаний.
+# Данные живут только в процессе соответствующего теста.
+static func spell_fixture(title,targets):
+	return {"name":title,"art":"low_blow","energy":0,"factions":["hots"],"rarity":"Редкая",
+		"speed":"Быстрое","targets":targets,"description":title,"quote":""}
+
 static func start(table):
 	table.start_match(null,false)
 	board(table.field)
@@ -22,7 +28,7 @@ static func round_six(g):
 	g.hp=[18,20]
 	g.mana=[6,4]
 	g.reserve=[2,1]
-	var pattern=[C.DEREK,C.SNOW,C.DEREK,C.FAST_SNOW,C.DEREK,C.SLOW_SNOW]
+	var pattern=[C.DEREK,C.SNOW,C.DEREK,C.LOW_BLOW,C.DEREK,C.TOGETHER]
 	for side in 2:
 		var cards=[]
 		for i in 40: cards.append(pattern[i%6])

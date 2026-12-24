@@ -38,7 +38,6 @@ var replacement=null
 const Opponent=preload("res://core/match/opponent.gd")
 var choice=preload("res://ui/board/path_choice.gd").new()
 var mutual=false
-var amounts=[]
 var overflow_hit=0
 var game=MatchState.new()
 var player_deck=null
@@ -148,6 +147,8 @@ func animate_zone(delta):
 	zone_shader.set_shader_parameter("accepted",zone_accept)
 	zone_shader.set_shader_parameter("elapsed",zone_age)
 
+var stun_fx=preload("res://ui/board/stun_effect.gd").new()
+
 func _ready():
 	var settings=ConfigFile.new()
 	if settings.load(SETTINGS)==OK:
@@ -172,6 +173,9 @@ func _ready():
 	add_child(shatter)
 	game.barrier_broken.connect(shatter.start)
 	add_child(parts)
+	add_child(stun_fx)
+	game.stun_applied.connect(stun_fx.start)
+	game.damage_dealt.connect(flights.impact)
 	badges.draw.connect(draw_badges)
 	add_child(badges)
 	add_child(flights)
@@ -216,7 +220,9 @@ func clear_board():
 	formation_motion=null
 	formation_units.clear()
 	spells.resolving_spell=null
+	spells.casting=null
 	shatter.clear()
+	stun_fx.clear()
 	parts.catches.clear()
 	parts.armor_effects.clear()
 	parts.blocks.clear()
@@ -310,12 +316,12 @@ func first_affordable_fighter():
 
 func opponent_action():
 	var enemies=game.group(1)
-	if game.can_attack(1) and enemies:
-		var first=enemies[0]
-		var snow=game.enemy_hand.find(Card.Catalog.SNOW)
-		if first.power==game.card_data(first.card_id).attack and game.play(snow,first,1):
-			schedule_turn()
-			return
+	var snow=game.enemy_hand.find(Card.Catalog.SNOW)
+	var snow_goal=Opponent.snow_target(game)
+	if snow>=0 and snow_goal!=null and game.can_play(game.card_data(Card.Catalog.SNOW),1):
+		spells.cast_burst(snow,[snow_goal],1)
+		return
+	if game.can_attack(1) and enemies.any(game.can_enter):
 		Opponent.arrange(game)
 		await animate_opponent_formation(enemies)
 		game.declare_attack(1)
@@ -406,7 +412,7 @@ func on_remove(index):
 	dirty=true
 
 func lane_count():
-	var count=game.group(game.attacker(),true).size()
+	var count=maxi(game.combat_width,game.group(game.attacker(),true).size())
 	if fight_slot>=0 and !game.defending and drag is Dictionary and !drag.side and drag.lane<0: count+=1
 	return count
 
@@ -433,7 +439,7 @@ func update_slots():
 		if drag.lane>=0 and BENCH.has_point(pointer):
 			bench_slot=game.bench_index(drag)
 		if !DROP_ZONE.has_point(pointer) or !game.can_arrange(drag): return
-		var n=game.group(game.attacker(),true).size()
+		var n=maxi(game.combat_width,game.group(game.attacker(),true).size())
 		if drag.lane<0 and !game.defending:
 			if can_enter(drag): fight_slot=n
 		elif n>0:
@@ -535,6 +541,7 @@ func _process(delta):
 	flights.advance(delta)
 	update_turn(delta)
 	update_indicators(delta)
+	stun_fx.advance(delta)
 	animate_zone(delta)
 	if striker!=null:
 		impact_age+=delta
@@ -574,7 +581,7 @@ func _process(delta):
 			zoom=.53 if is_same(drag,c) else .72
 			angle=0
 			c.z_index=60
-		if spells.selected==i:
+		if spells.selected==i or (spells.casting!=null and !spells.casting.side and spells.casting.index==i and flights.has_effects_from(spells.casting)):
 			dest=Vector2(hand_x(i,false),area.end.y-40)
 			angle=0
 			zoom=.43
@@ -590,6 +597,7 @@ func _process(delta):
 		if spells.selected>=0: highlight=spells.accepts(u)
 		u.aura=Card.fade_aura(u.aura,highlight,delta)
 		if old_aura!=u.aura: halos.queue_redraw()
+		if stun_fx.holding(u): continue
 		if formation_motion!=null and formation_units.any(func(unit): return is_same(unit,u)): continue
 		if intro and intro.expiring and intro.elapsed<RoundIntro.BREAK_END: continue
 		var dest=pointer if is_same(drag,u) else destination(u)
@@ -690,7 +698,7 @@ func status_text():
 	if spells.resolving_spell!=null: return "Применение заклинания"
 	if auto_wait>0: return "Нет доступных действий • Автопас"
 	if waiting_for_opponent(): return "Ход соперника"
-	if hover>=0 and hand[hover].spell and !game.group(0) and !game.group(0,true):
+	if hover>=0 and hand[hover].spell and !game.enough_targets(hand[hover].data,0):
 		return "Нет подходящих целей"
 	if game.phase==MatchState.Phase.RESPONSE: return "Ход соперника" if busy else "Можно ответить быстрым или взрывным заклинанием"
 	if drag is Dictionary and drag.side:
@@ -725,7 +733,7 @@ func apply_hit():
 	trail=0
 	var target_side=1-striker.side
 	var before=game.displayed_hp(target_side)
-	amounts=game.Combat.impact(game,striker,victim,mutual)
+	game.Combat.impact(game,striker,victim,mutual)
 	overflow_hit=before-game.displayed_hp(target_side) if victim!=null else 0
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
@@ -772,15 +780,9 @@ func draw_impact():
 		var tail=contact.lerp(end,maxf(0,t*1.4-.36))
 		draw_line(tail,head,Color(1,.28,.03,.65),12,true)
 		draw_line(tail,head,light,4,true)
-		txt("−"+str(overflow_hit),head.x,head.y-25,26,light,true)
-	var number_color=Color(WHITE,minf(1,fade*3))
-	var offset=-strike_direction*(30+40*t) if victim==null else Vector2(44,(-1 if victim.side else 1)*(26+37*t))
-	for i in amounts.size():
-		var point=contact+offset*(1 if i==0 else -1)
-		var number="−"+str(amounts[i]) if amounts[i] else "0"
-		var origin=point+Vector2(-60,10)
-		draw_string_outline(Card.Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,120,30,6,Color(INK,number_color.a))
-		draw_string(Card.Fonts.display,origin,number,HORIZONTAL_ALIGNMENT_CENTER,120,30,number_color)
+
+func impact_pending():
+	return !flights.impacts.is_empty() or !shatter.effects.is_empty() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -811,8 +813,11 @@ func confirm():
 
 func enemy_spell_response():
 	if !game.stack or game.stack.back().side!=0: return
-	var targets=game.group(1,true)+game.group(1)
-	if targets: game.play(game.enemy_hand.find(Card.Catalog.FAST_SNOW),targets[0],1)
+	var targets=game.group(0,true)+game.group(0)
+	for target in targets:
+		if target.life>0 and !target.stunned:
+			game.play(game.enemy_hand.find(Card.Catalog.LOW_BLOW),target,1)
+			return
 
 func continue_exchange():
 	busy=true
@@ -832,9 +837,13 @@ func continue_exchange():
 		dirty=true
 		await get_tree().create_timer(SPELL_HIGHLIGHT,false).timeout
 		if !is_same(spells.resolving_spell,entry): return
+		spells.launch_damage(entry)
+		while flights.has_effects_from(entry):
+			await flights.damage_arrived
+			if !is_same(spells.resolving_spell,entry): return
 		game.resolve_next()
 		dirty=true
-		while flights.has_effects_from(entry):
+		while flights.has_effects_from(entry) or impact_pending():
 			await get_tree().process_frame
 			if !is_same(spells.resolving_spell,entry): return
 		spells.resolving_spell=null
@@ -958,6 +967,9 @@ func handle(e):
 			if game.pending and game.pending[0].speed=="Медленное":
 				reject("Сначала разыграйте или отмените медленное заклинание")
 				return
+			if focus.stunned:
+				reject("Боец оглушён до конца раунда")
+				return
 			if focus.lane>=0 and !game.can_arrange(focus): return
 			if focus.lane<0 and !can_enter(focus):
 				if !game.defending and !game.can_attack(0):
@@ -1038,7 +1050,7 @@ func resources(side):
 	var dir=-1 if side else 1
 	var y=400+dir*100
 	var color=ROSE if side else SKY
-	var p=reputation_pos(side)
+	var p=reputation_pos(side)+flights.shake(side)
 	if striker!=null and victim==null and side!=striker.side and impact_age<IMPACT_TIME:
 		ring(p,52+impact_age*60,Color(ROSE,.4*(1-impact_age/IMPACT_TIME)),Color(ROSE,1-impact_age/IMPACT_TIME))
 	if active_side==side: draw_light(p,50,color)
@@ -1208,6 +1220,7 @@ func skill_icons(u):
 	keys.append_array(u.granted)
 	if flights.pending_mark(u): keys.erase("Уязвимость")
 	if flights.visible_barrier(u): keys.append("Щит")
+	if u.stunned and !stun_fx.applying(u): keys.push_front("Оглушение")
 	return keys
 
 const BADGE_WIDTH=40.0
@@ -1307,7 +1320,7 @@ func skill_tip(point):
 func unit_center(u):
 	if is_same(u,striker): return u.pos+strike_offset-recoil()
 	if is_same(u,victim): return u.pos+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return u.pos
+	return u.pos+flights.shake(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -1369,6 +1382,7 @@ func draw_unit(u):
 				draw_line(art.get_center()-d,art.get_center()+d,ROSE,5,true)
 		if result.life!=u.life or result.power!=u.power:
 			box(frame.grow(2),Color.TRANSPARENT,ROSE if result.life<u.life else SKY,6,3)
+	if result.stunned and result.life>0 and !stun_fx.applying(result): draw_rect(art,Color("100d284f"))
 	var stats=Vector2i(result.power,result.life)
 	if prediction==null: stats=flights.visible_stats(u,stats)
 	draw_stat_rail(frame.grow(-UNIT_BORDER),u.side,u.wide,stats.x,stats.y,stats.x>data.attack,parts.armored(result))
@@ -1522,6 +1536,13 @@ func _draw():
 		txt(status_text(),640,400,15,GOLD)
 	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
 	if fight_slot>=0 or game.defending: draw_combat_slots()
+	for attacker in game.group(game.round_owner,true):
+		if attacker.blocked and !stun_fx.holds_lane(attacker.lane) and game.unit_at_lane(1-attacker.side,attacker.lane)==null:
+			var row=FIGHT if attacker.side else FOE_FIGHT
+			var center=Vector2(lane_x(attacker.lane),row.get_center().y)
+			var extent=Vector2(spacing(lane_count())-12,BATTLE_HEIGHT)
+			box(Rect2(center-extent*.5,extent),Color(INK,.5),Color(GOLD,.5),7)
+			txt("Блок",center.x,center.y,15,GOLD)
 	if spells.selected>=0:
 		for u in game.units:
 			if !spells.accepts(u): draw_unit(u)
@@ -1545,6 +1566,6 @@ func _draw():
 		draw_round_intro()
 		if timeout>0: txt(hint,640,485,17,WHITE)
 	draw_token()
-	if game.ending and spells.resolving_spell==null:
+	if game.ending and spells.resolving_spell==null and spells.casting==null:
 		box(Rect2(430,348,420,104),INK,GOLD)
 		txt(game.ending,640,400,34,GOLD,true)

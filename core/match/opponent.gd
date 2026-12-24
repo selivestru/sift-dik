@@ -21,7 +21,7 @@ static func choose(game,options):
 	return Catalog.DIK if Catalog.DIK in options else options.front()
 
 static func arrange(game):
-	var row=game.group(1)
+	var row=game.group(1).filter(game.can_enter)
 	# Ставим поддержку слева от сильного союзника.
 	var supports=row.filter(Abilities.supports)
 	if supports:
@@ -36,8 +36,16 @@ static func arrange(game):
 static func block(game):
 	# Сначала оставляем подходящих защитников для изворотливых атакующих.
 	for elusive in [true,false]:
-		for lane in game.group(0,true).size():
+		for lane in game.combat_width:
 			var attacker=game.unit_at_lane(0,lane)
+			if attacker==null or attacker.life<=0: continue
 			if game.unit_at_lane(1,lane)!=null or Abilities.has_skill(attacker,"Изворотливость")!=elusive: continue
 			for defender in game.group(1):
 				if game.enter_combat(defender,lane): break
+
+static func snow_target(game):
+	if game.hp[0]==1: return 0
+	for unit in game.group(0):
+		if unit.life==1 and !unit.barrier and !Abilities.has_skill(unit,"Стойкость"): return unit
+	if game.can_attack(1) and game.group(1).any(game.can_enter): return 0
+	return null

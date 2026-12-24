@@ -72,12 +72,12 @@ func run():
 	check(f.intro.energy(0,f.game.mana[0])==7)
 	while f.busy: await process_frame
 	check(f.game.turn==7 and f.game.defending)
-	check(f.game.group(1,true)[0].card_id==f.game.Catalog.DIK and f.game.group(1,true)[0].power==8 and f.game.history.back().event=="attack")
+	check(f.game.group(1,true)[0].card_id==f.game.Catalog.DIK and f.game.group(1,true)[0].power==5 and f.game.history.back().event=="attack")
 	check(f.hand.size()==f.game.hand.size())
 	f.game.hp[0]=3
 	await f.confirm()
 	check(hits.back()==[0,0,true] and f.game.hp[0]==0 and f.game.ending=="Поражение")
-	check(f.game.displayed_hp(0)==-5)
+	check(f.game.displayed_hp(0)==-2)
 	# Начинаем со стороны игрока, чтобы длительность сценария не зависела от жеребьёвки.
 	seed(2)
 	f.reset()
@@ -108,14 +108,21 @@ func run():
 	while f.busy: await process_frame
 	check(f.hand.size()==7 and f.game.hand.size()==7)
 	check(f.action()=="Завершить раунд")
+	Engine.time_scale=2
 	f.auto_pass=false
 	seed(2)
 	f.reset()
 	await create_timer(2.8).timeout
 	check(f.game.turn==1 and !f.busy and !f.auto_wait)
+	# Убираем доступную цель для автопаса первых двух раундов:
+	# снежок можно применить даже на пустом столе.
+	for i in f.game.hand.size():
+		f.game.hand[i]=f.game.Catalog.DEREK
+		f.hand[i].setup(f.game.Catalog.DEREK)
+	f.game.decks[0][0]=f.game.Catalog.DEREK
 	f.auto_pass=true
 	f.schedule_turn()
-	for i in 660:
+	for i in 540:
 		if f.game.turn==3 and !f.busy: break
 		await process_frame
 	check(f.game.turn==3 and f.game.can_act(0) and !f.auto_wait)

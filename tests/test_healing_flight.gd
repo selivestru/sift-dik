@@ -21,11 +21,8 @@ func run():
 	var field=table.field
 	var g=field.game
 	var fx=field.flights
-	C._cards[TEST_ID]=C.lookup(C.SNOW).duplicate(true)
-	var data=C.lookup(TEST_ID)
-	data.erase("power_bonus")
-	data.targets=0
-	data.energy=0
+	var data=Fixture.spell_fixture("Восстановление Репутации",0)
+	C._cards[TEST_ID]=data
 	data.heal=3
 	for side in 2:
 		for before in [18,19,20]:

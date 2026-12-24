@@ -9,7 +9,7 @@ static func prepare(game):
 		var blocker=game.unit_at_lane(1-side,u.lane)
 		# Погибшие остаются на своих местах до finish_combat.
 		if u.life<=0: continue
-		if blocker!=null and blocker.life<=0:
+		if (blocker!=null and blocker.life<=0) or (blocker==null and u.blocked):
 			if !Abilities.has_skill(u,"Пробивание"): continue
 			blocker=null
 		pairs.append([u,blocker])

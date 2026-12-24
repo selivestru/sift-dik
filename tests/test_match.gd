@@ -21,14 +21,15 @@ func _initialize():
 
 	Fixture.round_six(game)
 	var ally = game.group(0)[0]
-	check(!game.play(1, game.group(1)[0]))
-	check(game.play(1, ally) and ally.power == 5)
-	check(game.reserve[0] == 0 and game.mana[0] == 6)
-	check(game.play(2, ally) and game.pending.size() == 1 and ally.power == 5)
+	var foe=game.group(1)[0]
+	check(!game.play(3,ally))
+	check(game.play(1, ally) and ally.life == 2)
+	check(game.reserve[0] == 1 and game.mana[0] == 6)
+	check(game.play(2, foe) and game.pending.size() == 1 and ally.life == 2)
 	check(game.confirm_spells(0) and game.skip_response(1) and game.resolve_next())
-	check(ally.power == 8 and game.mana[0] == 4)
+	check(foe.stunned and foe.life==1 and game.mana[0] == 4)
 	check(game.priority==1 and game.pass_turn(1) and game.pass_turn(0))
-	check(ally.power == 2 and game.turn == 7)
+	check(!foe.stunned and game.turn == 7)
 	check(game.mana[0] == 7 and game.reserve[0] == 3)
 	for i in 8: game.deal(0)
 	check(game.hand.size() == 10)
@@ -85,7 +86,9 @@ func _initialize():
 	check(game.pass_turn(1) and game.pass_turn(0) and game.ending=="Ничья")
 	for side in 2:
 		game.reset(false,side)
-		check(game.should_auto_pass(side) and !game.should_auto_pass(1-side))
+		check(!game.should_auto_pass(side) and !game.should_auto_pass(1-side))
+		game.mana[side]=0
+		check(game.should_auto_pass(side))
 		var unit=game.spawn(side)
 		check(!game.should_auto_pass(side))
 		game.attack_available=false
@@ -111,7 +114,7 @@ func _initialize():
 		check(game.mana[side]==0 and cards.is_empty() and !game.play(0,unit,side))
 	Fixture.round_six(game)
 	game.attack_available=false
-	game.mana[0]=0
-	check(game.play(3,game.group(0)[0]) and !game.should_auto_pass(0))
+	game.mana[0]=1
+	check(game.play(3,game.group(1)[0]) and !game.should_auto_pass(0))
 	if !failed: print("PASS match")
 	quit(int(failed))

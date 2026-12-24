@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ICONS={
+	"Оглушение":preload("res://art/skills/stun.webp"),
 	"Пробивание":preload("res://art/skills/overwhelm.webp"),
 	"Эзотерика":preload("res://art/skills/attune.webp"),
 	"Изворотливость":preload("res://art/skills/elusive.webp"),
@@ -11,6 +12,7 @@ const ICONS={
 	"Щит":preload("res://art/skills/barrier.webp")
 }
 const TIPS={
+	"Оглушение":"Выводит бойца из боя. До конца раунда владелец не может отправить его в атаку или защиту. Враг может заставить его блокировать.",
 	"Пробивание":"В атаке избыточный урон проходит в Репутацию противника. Если защитник погиб до удара, проходит весь урон.",
 	"Отсчёт":"В начале каждого раунда счётчик уменьшается на 1. На нуле боец погибает.",
 	"Эзотерика":"При призыве восполняет 1 ед. Энергии заклинаний. В резерве помещается до 3 ед.",
@@ -46,3 +48,11 @@ static func draw_icon(canvas,key,rect):
 	else:
 		canvas.draw_circle(rect.get_center(),rect.size.x*.47,Color("101929"))
 		canvas.draw_string(preload("res://ui/fonts.gd").display,rect.position+Vector2(0,rect.size.y*.72),key.left(1),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,15,Color("f4cc84"))
+
+static func draw_star(canvas,center,radius,angle,fill=Color("ffcc46"),edge=Color("fff5b4")):
+	var points=PackedVector2Array()
+	for i in 10:
+		points.append(center+Vector2.from_angle(angle-PI*.5+i*PI/5)*radius*(.46 if i%2 else 1.0))
+	canvas.draw_colored_polygon(points,fill)
+	points.append(points[0])
+	canvas.draw_polyline(points,edge,1.2,true)

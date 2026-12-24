@@ -27,8 +27,10 @@ static func icon(id):
 	return icons[id]
 
 static func valid(ids,limit=2):
-	return ids.size()>=1 and ids.size()<=limit and NAMES.has(ids[0]) \
-		and (ids.size()==1 or (ids[0]!=ids[1] and NAMES.has(ids[1])))
+	if ids.is_empty() or ids.size()>limit: return false
+	for id in ids:
+		if !NAMES.has(id) or ids.count(id)!=1: return false
+	return true
 
 # Одно совпадение достаточно и для колоды, и для одного применения эффекта.
 static func matches(ids,allowed):

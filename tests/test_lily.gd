@@ -26,7 +26,7 @@ func decks():
 			var cards=g.decks[side]+(g.enemy_hand if side else g.hand)
 			for u in g.group(side): cards.append(u.card_id)
 			check(cards.size()==40 and cards.count(C.LILY)==3)
-			check(C.deck_matches_factions(cards,g.deck_factions[side]))
+			check(C.deck_matches_factions(cards,g.deck_factions[side],3))
 
 func strongest():
 	var g=fresh()

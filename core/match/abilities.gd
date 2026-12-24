@@ -12,6 +12,18 @@ static func supports(unit):
 	var rules=Catalog.lookup(unit.card_id).get("triggers",{}).get("attack",[])
 	return rules.any(func(rule): return rule.get("target")=="right")
 
+static func stun(game,source,target):
+	if target.life<=0: return
+	var previous_lane=target.lane
+	if target.lane>=0:
+		if target.side!=game.round_owner:
+			var attacker=game.unit_at_lane(game.round_owner,target.lane)
+			if attacker!=null: attacker.blocked=true
+		target.lane=-1
+		target.forced=false
+	target.stunned=true
+	game.stun_applied.emit(source,target,previous_lane)
+
 static func grant_skill(game,source,target,skill):
 	var present=has_skill(target,skill)
 	if !present:
@@ -98,6 +110,7 @@ static func trigger(game,event,source,data=null,fallen=null):
 		if target==null or target.life<=0: continue
 		if rule.has("condition") and !rule.condition.matches(game,source,target): continue
 		match rule.effect:
+			"stun": stun(game,source,target)
 			"barrier": boost(game,source,target,0,0,false,true)
 			"round_stats":
 				if target.card_id==rule.get("barrier_instead",-1): boost(game,source,target,0,0,false,true)
@@ -125,4 +138,5 @@ static func damage(unit,amount,game=null):
 		amount-=1
 		if game!=null: game.toughness_blocked.emit(unit)
 	unit.life=maxi(0,unit.life-amount)
+	if game!=null and amount>0: game.damage_dealt.emit(unit,amount)
 	return amount

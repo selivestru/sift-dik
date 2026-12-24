@@ -261,6 +261,7 @@ func play_screen():
 	var ready=selected<0 or library.playable(deck)
 	var hint="Готовая колода с повторами для проверки игры" if selected<0 else deck.name
 	if !ready: hint="В колоде %d из 40 карт. Дополните её в коллекции." % deck.cards.size()
+	if selected>=0 and !library.valid(deck.cards): hint="Исправьте состав в редакторе. Допустимо до двух фракций."
 	label(body,Rect2(x,size.y-87,size.x-x-300,52),hint,18,DIM if ready else RED)
 	button(body,Rect2(size.x-268,size.y-88,228,54),"Играть",launch,true,23).disabled=!ready
 
@@ -361,6 +362,7 @@ func update_list():
 	var names=[]
 	for faction in Decks.factions(draft): names.append(C.Factions.NAMES[faction])
 	faction_caption.text="  ·  ".join(names) if names else "До двух фракций"
+	if draft and !names: faction_caption.text="Больше двух фракций"
 	var ids=[]
 	for id in draft:
 		if id not in ids: ids.append(id)
@@ -423,6 +425,9 @@ func remove_card(id):
 	update_list()
 
 func done():
+	if draft and !Decks.factions(draft):
+		notify("Оставьте в колоде не больше двух фракций")
+		return
 	if draft.size()!=Decks.SIZE:
 		var warning="«Сбросить» удалит сохранённую колоду." if edit_index>=0 else "«Сбросить» удалит черновик."
 		var message="В колоде %d из 40 карт. Для игры нужны все 40.\n%s" % [draft.size(),warning]

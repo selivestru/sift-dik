@@ -245,7 +245,7 @@ static var glossary_pattern=make_glossary_pattern()
 
 static func make_glossary_pattern():
 	var pattern=RegEx.new()
-	pattern.compile("(?<![\\p{L}])(отсчитайте|"+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
+	pattern.compile("(?<![\\p{L}])(отсчитайте|оглушите|оглушить|"+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
 	return pattern
 
 func description_parts(line,y):
@@ -256,6 +256,7 @@ func description_parts(line,y):
 	var parts=[]
 	for found in glossary_pattern.search_all(line.to_lower()):
 		var key="Отсчёт" if found.get_string()=="отсчитайте" else ""
+		if found.get_string() in ["оглушите","оглушить"]: key="Оглушение"
 		for candidate in Skills.TIPS:
 			if candidate.to_lower()==found.get_string().to_lower(): key=candidate
 		var start=font.get_string_size(line.substr(0,found.get_start()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x

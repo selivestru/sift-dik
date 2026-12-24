@@ -1,0 +1,48 @@
+extends SceneTree
+
+const C=preload("res://cards/catalog.gd")
+const Decks=preload("res://cards/decks.gd")
+const MatchState=preload("res://core/match/match_state.gd")
+var failed=false
+
+func check(ok):
+	if !ok:
+		failed=true
+		push_error("Каталог ",get_stack())
+
+func _initialize():
+	var collection=C.collection_ids()
+	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное"}
+	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW]
+	check(collection.size()==expected.size() and expected.all(func(id): return id in collection))
+	check(collection.filter(func(id): return C.lookup(id).has("speed")).size()==spells.size())
+	var snow_ids=[]
+	for retired in [2,3]:
+		check(!C._cards.has(retired) and !Decks.new().valid([retired]))
+	for id in C._cards:
+		var data=C.lookup(id)
+		if data.name=="Кинуть снежком" or data.art=="snow": snow_ids.append(id)
+		check(id in collection or id in C.PATHS)
+		check(C.valid_factions(data))
+		for related in C.related_ids(id): check(C._cards.has(related))
+		for suffix in ["","_short","_sidebar"]:
+			check(ResourceLoader.exists("res://art/"+data.art+suffix+".webp"))
+	check(snow_ids==[C.SNOW])
+	for id in [C.LOW_BLOW,C.SNOW]: check(C.related_ids(id)==[id])
+	for id in spells:
+		check(id in collection and C.lookup(id).speed==spells[id])
+	check(C.lookup(C.SNOW).energy==1 and C.lookup(C.SNOW).target_damage==1)
+	check(!C.lookup(C.SNOW).has("power_bonus") and C.lookup(C.SNOW).factions==["jocks"])
+	check(C.lookup(C.LOW_BLOW).energy==3 and C.lookup(C.LOW_BLOW).target_damage==2 and C.lookup(C.LOW_BLOW).stun)
+	var g=MatchState.new()
+	g.reset(false,0)
+	for side in 2:
+		var deck=Decks.starter(side)
+		check(deck.cards.size()==40 and deck.cards.all(func(id): return id in collection))
+		check(spells.keys().all(func(id): return deck.cards.has(id)))
+		check(!C.deck_matches_factions(deck.cards,deck.factions))
+		check(C.deck_matches_factions(deck.cards,deck.factions,3))
+		var hand=g.enemy_hand if side else g.hand
+		check(hand+g.decks[side]==deck.cards)
+	if !failed: print("PASS catalog")
+	quit(int(failed))

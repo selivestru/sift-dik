@@ -58,17 +58,18 @@ func decide(goal):
 				if game.unit_at_lane(0,i)!=null or game.Abilities.has_skill(enemy,"Изворотливость")!=elusive: continue
 				for defender in game.group(0):
 					if game.enter_combat(defender,i): break
-		for unit in game.group(0,true):
-			var foe=game.unit_at_lane(1,unit.lane)
-			if unit.power<foe.life and !foe.barrier:
-				for kind in [1,2]:
-					if game.play(game.hand.find(kind),unit): break
+		for foe in game.group(1,true):
+			var defender=game.unit_at_lane(0,foe.lane)
+			if defender==null or foe.power>=defender.life:
+				game.play(game.hand.find(game.Catalog.LOW_BLOW),foe)
 		key(KEY_SPACE)
 		return
 	if game.phase==game.Phase.RESPONSE:
 		key(KEY_SPACE)
 		return
 	var enemies=game.group(1)
+	for enemy in enemies:
+		if enemy.life==1 and game.play(game.hand.find(game.Catalog.SNOW),enemy): return
 	if goal=="Ничья" and game.can_attack(0):
 		for unit in allies:
 			if !game.Abilities.has_skill(unit,"Выбор противника"): continue
@@ -84,11 +85,8 @@ func decide(goal):
 		return
 	if goal=="Победа" and game.can_attack(0) and allies.size()>enemies.size():
 		key(KEY_A)
-		var striker=allies.back()
-		for kind in [1,2]:
-			for i in range(game.hand.size()-1,-1,-1):
-				if game.hand[i]==kind and game.can_play(game.card_data(kind)):
-					check(game.play(i,striker))
+		for i in range(game.hand.size()-1,-1,-1):
+			if game.hand[i]==game.Catalog.SNOW: game.play(i,1)
 		key(KEY_SPACE)
 		return
 	var choice=game.hand.find(game.Catalog.TREMOLO)
@@ -102,18 +100,16 @@ func decide(goal):
 		if index>=0 and !game.needs_replacement(0) and game.can_play(game.card_data(kind)):
 			field.commit_card(field.hand[index],null)
 			return
-	if goal=="Победа" and !game.needs_replacement(0):
+	if (goal=="Победа" or game.Catalog.DEREK not in game.decks[0]) and !game.needs_replacement(0):
 		index=game.hand.find(game.Catalog.MAYA)
 		if index>=0 and game.can_play(game.card_data(game.Catalog.MAYA)):
 			field.commit_card(field.hand[index],null)
 			return
-	if allies and game.hand.size()>=8:
-		for kind in [1,2,3]:
-			index=game.hand.find(kind)
-			if index>=0 and game.can_play(game.card_data(kind)):
-				check(game.play(index,allies[0]))
-				if game.pending: key(KEY_SPACE)
-				return
+	if game.hand.size()>=8:
+		if game.play(game.hand.find(game.Catalog.SNOW),1): return
+		if allies.size()>=2 and game.play(game.hand.find(game.Catalog.TOGETHER),allies.slice(0,2)):
+			key(KEY_SPACE)
+			return
 	key(KEY_SPACE)
 
 func play_to_end(goal):

@@ -12,7 +12,7 @@ var load_failed=false
 
 # Обе временные колоды превышают лимит повторов. В редактор они не попадают.
 static func starter(side=0):
-	var pattern=[C.DEREK,C.SNOW,C.DEREK,C.FAST_SNOW,C.DEREK,C.SLOW_SNOW]
+	var pattern=[C.DEREK,C.SNOW,C.DEREK,C.LOW_BLOW,C.DEREK,C.TOGETHER]
 	var cards=[]
 	for i in SIZE: cards.append(pattern[i%pattern.size()])
 	for i in [0,12,24]: cards[i]=C.LILY
@@ -23,7 +23,7 @@ static func starter(side=0):
 		for i in [11,14,26]: cards[i]=C.MAYA
 		cards[17]=C.TOGETHER
 		cards[23]=C.DEREK
-	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots" if side==0 else "purple_rose"]}
+	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots","jocks"]}
 
 # Перебираем решения заново после каждой правки. Сначала пробуем одну фракцию.
 static func factions(cards):
@@ -49,12 +49,18 @@ func issue(cards,id):
 	if !factions(cards+[id]): return "Для этих карт нужно больше двух фракций"
 	return ""
 
-func valid(cards):
+func valid(cards,loading=false):
 	if cards.size()>SIZE: return false
 	var allowed=C.collection_ids()
 	for id in cards:
 		if typeof(id)!=TYPE_INT or id not in allowed or cards.count(id)>owned_count(id): return false
-	return cards.is_empty() or !factions(cards).is_empty()
+	if cards.is_empty() or factions(cards): return true
+	# Сохранённая до смены фракции колода остаётся доступна для правки.
+	if loading and C.SNOW in cards:
+		var other_cards=cards.filter(func(id): return id!=C.SNOW)
+		for id in C.Factions.NAMES:
+			if C.deck_matches_factions(other_cards,["diks",id]): return true
+	return false
 
 func playable(deck):
 	return deck.cards.size()==SIZE and valid(deck.cards)
@@ -70,7 +76,7 @@ func load_local():
 	var data=cfg.get_value("collection","decks",null)
 	if data is Array:
 		for deck in data:
-			if !(deck is Dictionary and deck.get("name") is String and deck.get("cards") is Array and valid(deck.cards)):
+			if !(deck is Dictionary and deck.get("name") is String and deck.get("cards") is Array and valid(deck.cards,true)):
 				load_failed=true
 				return
 		items=data

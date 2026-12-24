@@ -5,6 +5,8 @@ const Abilities=preload("res://core/match/abilities.gd")
 const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
 signal toughness_gained(unit)
+signal damage_dealt(target,amount)
+signal stun_applied(source,target,previous_lane)
 signal toughness_blocked(unit)
 signal barrier_broken(unit)
 signal unit_boosted(source,target,bonus,barrier,had_barrier)
@@ -42,6 +44,8 @@ var history=[]
 var defending: bool:
 	get: return in_combat() and round_owner==1
 const Decks=preload("res://cards/decks.gd")
+var combat_width=0
+var preview_only=false
 var ending=""
 var hand=[]
 
@@ -51,16 +55,18 @@ func record(event,side=-1):
 func reset(shuffle_cards=true,first_side=-1,player_deck=null):
 	clear_match(randi_range(0,1) if first_side<0 else first_side)
 	for side in 2:
-		var source=player_deck if side==0 and player_deck!=null else Decks.starter(side)
+		var starter=Decks.starter(side)
+		var source=player_deck if side==0 and player_deck!=null else starter
 		decks[side]=source.cards.duplicate()
 		deck_factions[side]=source.factions.duplicate()
-		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side]))
+		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side],3 if source==starter else 2))
 		if shuffle_cards: decks[side].shuffle()
 		for i in 4: deal(side)
 	draw_round()
 
 func clear_match(owner):
 	history=[]
+	combat_width=0
 	hand=[]
 	units=[]
 	stack=[]
@@ -85,7 +91,7 @@ func spawn(side,card_id=Catalog.LILY,slot=-1):
 	if data.has("speed"): return null
 	var u={"side":side,"card_id":card_id,"lane":-1,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
-		"barrier":false,"forced":false,"life":data.health}
+		"blocked":false,"stunned":false,"barrier":false,"forced":false,"life":data.health}
 	if data.has("countdown"): u.countdown=data.countdown
 	if slot<0: units.append(u)
 	else: units[slot]=u
@@ -171,7 +177,7 @@ func needs_replacement(side):
 
 func should_auto_pass(side):
 	if !can_pass(side): return false
-	if can_attack(side) and group(side): return false
+	if can_attack(side) and group(side).any(can_enter): return false
 	var cards=enemy_hand if side else hand
 	for kind in cards:
 		if can_play(card_data(kind),side): return false
@@ -188,13 +194,13 @@ func pass_turn(side):
 	return true
 
 func can_arrange(u):
-	if u.forced or ending or u.side!=priority or u.life<=0: return false
+	if u.stunned or u.forced or ending or u.side!=priority or u.life<=0: return false
 	if !units.any(func(unit): return is_same(unit,u)): return false
 	return can_attack(u.side) or (phase==Phase.BLOCK and u.side!=round_owner)
 
 func can_block(u,lane):
 	var attacker_unit=unit_at_lane(round_owner,lane)
-	if attacker_unit==null: return false
+	if u.stunned or attacker_unit==null or attacker_unit.life<=0: return false
 	return !Abilities.has_skill(attacker_unit,"Изворотливость") or Abilities.has_skill(u,"Изворотливость")
 
 func valid_block_slot(u,lane):
@@ -228,10 +234,12 @@ func card_data(kind):
 	return Catalog.lookup(kind)
 
 func target_side(data,side):
+	if data.get("target_side")=="any": return -1
 	return 1-side if data.get("target_side","ally")=="enemy" else side
 
 func enough_targets(data,side):
 	var team=target_side(data,side)
+	if team==-1: return true
 	return units.filter(func(u): return u.side==team and u.life>0).size()>=data.targets
 
 func can_play(data,side=0):
@@ -254,7 +262,9 @@ func remove_card(index,side):
 	if side==0: card_removed.emit(index)
 
 func valid_target(unit,side):
-	return units.any(func(u): return is_same(u,unit) and u.side==side and u.life>0)
+	# Целое число обозначает сторону счётчика Репутации, словарь — бойца.
+	if unit is int: return side==-1 and unit in [0,1]
+	return units.any(func(u): return is_same(u,unit) and (side==-1 or u.side==side) and u.life>0)
 
 func valid_targets(targets,data,caster):
 	if targets.size()!=data.targets: return false
@@ -369,6 +379,7 @@ func damage_reputation(side,amount):
 	var remaining=hp[side]-amount
 	excess_damage[side]+=maxi(0,-remaining)
 	hp[side]=maxi(0,remaining)
+	if amount>0: damage_dealt.emit(side,amount)
 
 func apply_spell(entry):
 	var data=card_data(entry.kind)
@@ -377,6 +388,22 @@ func apply_spell(entry):
 	if data.targets>0 and !live: return
 	if data.get("require_all",false) and live.size()!=data.targets: return
 	for u in live:
+		if u is int:
+			damage_reputation(u,data.target_damage)
+			continue
+		if data.has("target_damage"):
+			Abilities.damage(u,data.target_damage,self)
+			if u.life<=0:
+				if phase==Phase.BLOCK and u.side!=round_owner and !u.forced:
+					u.lane=-1
+				if phase==Phase.ACTION and u.lane>=0:
+					if u.side==round_owner: withdraw_attacker(u)
+					else: u.lane=-1
+				Abilities.on_death(self,u)
+				if !preview_only and (!in_combat() or u.lane<0):
+					units=units.filter(func(v): return !is_same(v,u))
+				continue
+		if data.get("stun",false): Abilities.stun(self,entry,u)
 		Abilities.round_stats(self,entry,u,data)
 		if data.has("grant_skill"): Abilities.grant_skill(self,entry,u,data.grant_skill)
 	if data.has("damage"):
@@ -405,6 +432,7 @@ func resolve_next():
 # Только известные действия. Не запускаем сценарий соперника и следующий раунд.
 func forecast():
 	var sim=get_script().new()
+	sim.preview_only=true
 	sim.hp=hp.duplicate()
 	sim.excess_damage=excess_damage.duplicate()
 	sim.units=units.duplicate(true)
@@ -427,6 +455,9 @@ func forecast():
 		var copy=entry.duplicate()
 		copy.targets=[]
 		for target in entry.targets:
+			if target is int:
+				copy.targets.append(target)
+				continue
 			for i in units.size():
 				if is_same(units[i],target):
 					copy.targets.append(sim.units[i])
@@ -468,14 +499,20 @@ func challenge(u,enemy):
 
 func return_to_bench(u):
 	if u.lane<0 or !can_arrange(u): return false
+	if phase==Phase.ACTION: withdraw_attacker(u)
+	else: u.lane=-1
+	return true
+
+func withdraw_attacker(u):
 	var previous=u.lane
-	if phase==Phase.ACTION: challenge(u,null)
+	var defender=unit_at_lane(1-u.side,previous)
+	if defender!=null:
+		defender.lane=-1
+		defender.forced=false
 	u.lane=-1
 	# Только атакующие смыкают ряд. Блок остаётся напротив своей цели.
-	if phase==Phase.ACTION:
-		for ally in units:
-			if ally.lane>previous: ally.lane-=1
-	return true
+	for ally in units:
+		if ally.lane>previous: ally.lane-=1
 
 func enter_combat(u,lane=-1):
 	if !can_arrange(u): return false
@@ -503,6 +540,7 @@ func declare_attack(side):
 	if !can_attack(side) or !group(side,true): return false
 	_commit_spells()
 	attack_available=false
+	combat_width=group(side,true).size()
 	Abilities.on_attack(self)
 	passed=false
 	phase=Phase.BLOCK
@@ -536,6 +574,8 @@ func finish_combat():
 	for u in units:
 		u.lane=-1
 		u.forced=false
+		u.blocked=false
+	combat_width=0
 	phase=Phase.ACTION
 	priority=1-round_owner
 	record("combat",round_owner)
@@ -550,6 +590,7 @@ func check_result():
 func _next_round():
 	for u in units:
 		u.barrier=false
+		u.stunned=false
 		u.power=card_data(u.card_id).attack+u.granted_power
 		if u.life>0: u.life=maxi(1,u.life-u.round_health)
 		u.round_health=0

@@ -16,10 +16,12 @@ const COUNTDOWN_END=LAND+.48
 const BREAK_END=LAND+Shatter.DURATION
 var has_countdown=false
 var expiring=[]
+var stunned=[]
 
 func _init(game,first=false):
 	if !first:
 		for unit in game.units:
+			if unit.stunned: stunned.append(unit)
 			if unit.has("countdown"):
 				has_countdown=true
 				if unit.countdown==1: expiring.append(unit.duplicate())
