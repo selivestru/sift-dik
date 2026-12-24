@@ -127,7 +127,7 @@ func click(point,button=MOUSE_BUTTON_LEFT):
 func press(caption):
 	await process_frame
 	await process_frame
-	var buttons=table.menu.modal.find_children("*","Button",true,false).filter(func(b): return b.text==caption)
+	var buttons=table.pause.content.find_children("*","Button",true,false).filter(func(b): return b.text==caption)
 	check(buttons.size()==1)
 	if !buttons: return
 	for down in [true,false]:
@@ -171,7 +171,6 @@ func check_open():
 func ignored_input():
 	var before=[snapshot(game),screen.marked.duplicate(),screen.stage,table.viewing,field.auto_pass]
 	key(KEY_SPACE)
-	key(KEY_ESCAPE)
 	for i in 4:
 		click(screen.center(i))
 		click(screen.center(i),MOUSE_BUTTON_RIGHT)
@@ -205,13 +204,13 @@ func interface():
 	begin_match()
 	check_open()
 	ignored_input()
-	# Диалог выхода замораживает раздачу.
+	# Меню паузы замораживает раздачу.
 	await frames(3)
-	click(table.MENU.get_center())
-	check(paused and table.menu.modal)
+	key(KEY_ESCAPE)
+	check(paused and table.pause.opened)
 	await frozen()
-	await press("Отмена")
-	check(!paused and !table.menu.modal)
+	await press("Продолжить")
+	check(!paused and !table.pause.opened)
 	await wait_stage(screen.Stage.CHOOSE)
 	check(field.hand.all(func(c): return c.visible))
 	check(table.hovered_card(field.to_global(screen.center(1)))==field.hand[1])
@@ -226,7 +225,7 @@ func interface():
 	click(screen.center(2))
 	check(screen.marked==[false,false,false,false])
 
-	# Переключатель автопаса и Esc не действуют.
+	# Переключатель автопаса не действует, Esc открывает и закрывает паузу.
 	var auto=field.auto_pass
 	var before=snapshot(game)
 	click(field.AUTO_BUTTON.end-Vector2(3,3))
@@ -234,7 +233,9 @@ func interface():
 	# Если проверка провалилась, возвращаем настройку игрока.
 	if field.auto_pass!=auto: field.toggle_auto_pass()
 	key(KEY_ESCAPE)
-	check(screen.visible and screen.stage==screen.Stage.CHOOSE and !table.menu.modal and !paused)
+	check(paused and table.pause.opened)
+	key(KEY_ESCAPE)
+	check(screen.visible and screen.stage==screen.Stage.CHOOSE and !table.pause.opened and !paused)
 	check(snapshot(game)==before)
 
 	click(screen.center(1),MOUSE_BUTTON_RIGHT)
@@ -255,10 +256,10 @@ func interface():
 	click(screen.CONFIRM.get_center())
 	check(screen.stage==screen.Stage.RETURN)
 	ignored_input()
-	click(table.MENU.get_center())
-	check(paused and table.menu.modal)
+	key(KEY_ESCAPE)
+	check(paused and table.pause.opened)
 	await frozen()
-	await press("Отмена")
+	await press("Продолжить")
 	await wait_stage(screen.Stage.DRAW)
 	check([game.hand[0],game.hand[2]]==kept and sorted([game.hand[1],game.hand[3]])==sorted(top))
 	check_nodes()
@@ -300,7 +301,7 @@ func interface():
 	check(sorted(game.hand.slice(0,4))==sorted(top))
 	table.return_home()
 
-	# Выход в меню посреди раздачи, выбора и полётов.
+	# Сдача посреди раздачи, выбора и полётов.
 	for stage in ["DEAL","CHOOSE","RETURN","DRAW","HOLD"]:
 		begin_match()
 		if stage=="DEAL": await frames(3)
@@ -312,10 +313,16 @@ func interface():
 				if stage=="DRAW": await wait_stage(screen.Stage.DRAW)
 				if stage=="HOLD": await wait_stage(screen.Stage.HOLD)
 		check(screen.stage==screen.Stage[stage])
-		click(table.MENU.get_center())
-		check(paused and table.menu.modal)
-		await press("В меню")
-		await frames(60)
+		key(KEY_ESCAPE)
+		check(paused and table.pause.opened)
+		# Сдаться можно на любом этапе замены.
+		await press("Сдаться")
+		await press("Сдаться")
+		check(!paused and !screen.visible and field.game.ending=="Поражение" and field.end_screen.visible)
+		field.end_screen.skip()
+		check(field.end_screen.finished())
+		click(field.end_screen.MENU.get_center())
+		await frames(3)
 		check(!paused and !table.field and table.menu.page==table.menu.Page.HOME)
 
 	# clear_board закрывает экран: на этом держится расстановка в тестах.

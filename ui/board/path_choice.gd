@@ -279,8 +279,11 @@ func card_at(point):
 		if Rect2(center(i)-Vector2(158,239),Vector2(316,468)).has_point(p): return cards[i]
 	return null
 
+func can_cancel():
+	return !side and stage!=Stage.LEAVE
+
 func handle(e):
-	if side or stage==Stage.LEAVE: return
+	if !can_cancel(): return
 	if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
 		leave(-1)
 	elif e is InputEventMouse:

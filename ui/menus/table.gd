@@ -6,7 +6,6 @@ const MILK = Color("fff2d6")
 const Field=preload("res://ui/board/field.gd")
 var field
 var menu=preload("res://ui/menus/main_menu.gd").new()
-const MENU=Rect2(18,14,162,39)
 const CardView = preload("res://ui/cards/card.gd")
 var close_rect:Rect2
 var screen:Rect2
@@ -20,6 +19,7 @@ var viewer=Node2D.new()
 var tooltip=preload("res://ui/cards/hover_tip.gd").new()
 var background=GradientTexture2D.new()
 var playlist=preload("res://audio/playlist.gd").new()
+var pause=preload("res://ui/menus/pause_menu.gd").new()
 var player=preload("res://ui/board/music_player.gd").new()
 
 func _ready():
@@ -40,12 +40,18 @@ func _ready():
 	player.z_index=122
 	add_child(player)
 	player.hide()
-	player.volume_changed.connect(func(percent):
-		menu.set_volume(percent)
-		playlist.volume=percent/100.0)
+	player.volume_changed.connect(menu.set_volume)
+	menu.volume_changed.connect(func(percent):
+		playlist.volume=percent/100.0
+		player.volume=percent)
 	player.volume_released.connect(menu.save_volume)
 	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(menu)
+	pause.menu=menu
+	pause.z_index=124
+	add_child(pause)
+	pause.resumed.connect(resume_match)
+	pause.surrendered.connect(surrender)
 	menu.play.connect(start_match)
 	menu.inspect.connect(open_viewer)
 	menu.changed.connect(tooltip.hide)
@@ -90,13 +96,16 @@ func start_match(deck,shuffle_cards=true):
 	player.close_now()
 	player.show()
 
-func exit_match():
-	if field.game.ending:
-		return_home()
-		return
+func open_pause():
+	if field.game.ending: return
+	tooltip.hide()
 	field.tab_held=false
 	get_tree().paused=true
-	menu.confirm("Выйти в меню?","Текущая партия завершится. Вернуться к ней будет нельзя.","В меню",return_home,resume_match)
+	pause.open()
+
+func surrender():
+	resume_match()
+	field.surrender()
 
 func resume_match():
 	get_tree().paused=false
@@ -107,6 +116,7 @@ func return_home():
 	field=null
 	playlist.finish()
 	player.hide()
+	pause.close()
 	resume_match()
 	menu.go(menu.Page.HOME)
 
@@ -129,7 +139,7 @@ func over_player(point):
 	return player.visible and player.has_card_point(to_local(point))
 
 func update_tips(point):
-	if menu.modal or (menu.browser and menu.browser.popup_open()):
+	if menu.modal or pause.opened or (menu.browser and menu.browser.popup_open()):
 		tooltip.hide()
 		return
 	if viewing<0 and over_player(point):
@@ -195,6 +205,7 @@ func resize_table():
 	position=(size-Vector2(1280,800))*.5
 	screen=Rect2(-position,size)
 	menu.resize_menu(screen)
+	pause.resize(screen)
 	player.place(screen)
 	if field:
 		field.area=screen
@@ -285,6 +296,11 @@ func _input(e):
 			menu.dismiss()
 			get_viewport().set_input_as_handled()
 		return
+	if pause.opened:
+		if e.is_action_pressed("ui_cancel"):
+			pause.back()
+			get_viewport().set_input_as_handled()
+		return
 	if field and e is InputEventKey and e.keycode==KEY_TAB and !e.pressed:
 		field.handle(e)
 		return
@@ -305,6 +321,11 @@ func _input(e):
 			else: menu.back()
 			get_viewport().set_input_as_handled()
 		return
+	# Esc сначала отменяет начатое действие, а если отменять нечего, открывает меню паузы.
+	if e.is_action_pressed("ui_cancel") and !field.can_cancel():
+		open_pause()
+		get_viewport().set_input_as_handled()
+		return
 	# Щелчок по плееру достаётся только ему, а пока тянут громкость, поле не следит за мышью.
 	if click and over_player(e.position): return
 	if player.sliding and e is InputEventMouse: return
@@ -318,8 +339,8 @@ func _input(e):
 	if click and e.button_index==MOUSE_BUTTON_LEFT:
 		var p=field.to_local(e.position)
 		var ended=field.end_screen
-		if (ended.finished() and ended.MENU.has_point(p)) if ended.visible else MENU.has_point(p):
-			exit_match()
+		if ended.visible and ended.finished() and ended.MENU.has_point(p):
+			return_home()
 			get_viewport().set_input_as_handled()
 			return
 		if !field.mulligan.visible and !ended.visible and field.AUTO_BUTTON.has_point(p):

@@ -20,9 +20,7 @@ const PADDING=24
 const CAPTION=Rect2(PADDING,18,300-PADDING*2,28)
 const BUTTONS={"Volume":Rect2(13,62,40,40),"Prev":Rect2(71,62,40,40),"Play":Rect2(127,59,46,46),
 	"Next":Rect2(189,62,40,40),"Repeat":Rect2(247,62,40,40)}
-const SLIDER=Rect2(PADDING,112,300-PADDING*2,32)
-const TRACK_LEFT=4
-const TRACK_WIDTH=194
+const SLIDER=Rect2(PADDING-6,112,300-PADDING*2+8,32)
 const TEXT_SIZE=17
 const EMPTY="Нет треков"
 const OPEN_TIME=.3
@@ -47,14 +45,15 @@ var volume_open=0.0:
 var volume=100:
 	set(value):
 		volume=value
-		slider.queue_redraw()
+		slider.value=value
 		if buttons: buttons.Volume.queue_redraw()
-var sliding=false
+var sliding:
+	get: return slider.dragging
 var beat=0.0
 
 var shade=Control.new()
 var panel=Control.new()
-var slider=Control.new()
+var slider=preload("res://ui/volume_slider.gd").new()
 var content=Control.new()
 var title=Control.new()
 var buttons={}
@@ -62,7 +61,7 @@ var opening
 var volume_motion
 var tweens={}
 # Плавные значения от 0 до 1: наведение, нажатие, пауза, повтор и смена названия.
-var values={"playing":1.0,"repeat":0.0,"swap":1.0,"volume":0.0,"slider":0.0}
+var values={"playing":1.0,"repeat":0.0,"swap":1.0,"volume":0.0}
 var caption=""
 var old_caption=""
 var offset=0.0
@@ -93,11 +92,14 @@ func _ready():
 	slider.name="Slider"
 	slider.position=SLIDER.position
 	slider.size=SLIDER.size
-	slider.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-	slider.draw.connect(draw_slider)
-	slider.gui_input.connect(slide)
-	slider.mouse_entered.connect(func(): animate("slider",1.0,.14))
-	slider.mouse_exited.connect(func(): animate("slider",0.0,.2))
+	slider.thickness=6.0
+	slider.caption_width=48.0
+	slider.low=Color("2c8fb0")
+	slider.high=SKY
+	slider.changed.connect(func(percent):
+		volume=percent
+		volume_changed.emit(percent))
+	slider.released.connect(volume_released.emit)
 	content.add_child(slider)
 	make_button(self,"Toggle",TOGGLE)
 	buttons.Toggle.pressed.connect(toggle)
@@ -164,30 +166,9 @@ func hide_volume():
 	if volume_motion: volume_motion.kill()
 	if tweens.has("volume"): tweens.volume.kill()
 	volume_shown=false
-	sliding=false
+	slider.stop()
 	values.volume=0.0
 	volume_open=0.0
-
-# Ползунок: щелчок, перетаскивание и колесо мыши.
-func slide(e):
-	if e is InputEventMouseButton:
-		if e.button_index==MOUSE_BUTTON_LEFT:
-			sliding=e.pressed
-			if e.pressed: set_volume_at(e.position.x)
-			else: volume_released.emit()
-		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			change_volume(volume+(5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -5))
-			volume_released.emit()
-	elif e is InputEventMouseMotion and sliding: set_volume_at(e.position.x)
-
-func set_volume_at(x):
-	change_volume(roundi((x-TRACK_LEFT)/TRACK_WIDTH*100))
-
-func change_volume(percent):
-	percent=clampi(percent,0,100)
-	if percent==volume: return
-	volume=percent
-	volume_changed.emit(volume)
 
 func close_now():
 	if opening: opening.kill()
@@ -195,7 +176,6 @@ func close_now():
 	for key in tweens: tweens[key].kill()
 	tweens.clear()
 	expanded=false
-	values.slider=0.0
 	for key in buttons:
 		values[key+"_hover"]=0.0
 		values[key+"_press"]=0.0
@@ -252,7 +232,6 @@ func animate(key,target,duration):
 func set_value(value,key):
 	values[key]=value
 	if key=="swap": title.queue_redraw()
-	elif key=="slider": slider.queue_redraw()
 	elif key=="volume": buttons.Volume.queue_redraw()
 	elif key=="playing":
 		buttons.Play.queue_redraw()
@@ -451,16 +430,3 @@ func volume_icon(b,color):
 		# Вторая волна проступает к половине громкости.
 		var strength=1.0 if i==0 else clampf((volume-25)/25.0,.25,1.0)
 		b.draw_arc(Vector2(-1,0),5.5+i*4.5,-PI*.27,PI*.27,14,Color(color,color.a*strength),1.8,true)
-
-func draw_slider():
-	var y=SLIDER.size.y*.5
-	var from=Vector2(TRACK_LEFT,y)
-	var knob=from+Vector2(TRACK_WIDTH*volume/100.0,0)
-	var active=values.slider
-	pill(slider,Rect2(from.x-2,y-2,TRACK_WIDTH+4,4),Color("2b3c54"))
-	pill(slider,Rect2(from.x-2,y-2,knob.x-from.x+4,4),SKY)
-	slider.draw_circle(knob,11,Color(SKY,.2*active),true,-1,true)
-	slider.draw_circle(knob,6.5+active,MILK,true,-1,true)
-	var font=Fonts.display
-	var baseline=y+(font.get_ascent(14)-font.get_descent(14))*.5
-	slider.draw_string(font,Vector2(SLIDER.size.x-48,baseline),str(volume)+"%",HORIZONTAL_ALIGNMENT_RIGHT,46,14,MILK)

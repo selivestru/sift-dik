@@ -52,6 +52,8 @@ var spells=preload("res://ui/board/spell_controls.gd").new()
 var enemy_summon_round=-1
 var area=Rect2(0,0,1280,800)
 var paused=false
+# После сдачи поле замирает, движется только экран итога.
+var surrendered=false
 var hand=[]
 var pointer=Vector2(-500,-500)
 var hover=-1
@@ -243,6 +245,7 @@ func start_first_round():
 	start_intro(RoundIntro.new(game,true))
 
 func clear_board():
+	surrendered=false
 	tab_held=false
 	end_screen.close()
 	if formation_motion!=null: formation_motion.kill()
@@ -592,6 +595,9 @@ func _notification(what):
 
 func _process(delta):
 	if paused: return
+	if surrendered:
+		end_screen.advance(delta)
+		return
 	flights.advance(delta)
 	update_turn(delta)
 	swap.advance(delta)
@@ -685,6 +691,35 @@ func update_end_screen(delta):
 		cancel()
 		warning.modulate.a=0
 		end_screen.open(game.ending)
+
+# Сдаться можно в любой момент: незаконченные анимации обрываются, сразу виден итог.
+func surrender():
+	if game.ending: return
+	surrendered=true
+	cancel()
+	spells.clear()
+	flights.clear()
+	swap.clear()
+	choice.hide()
+	if mulligan.visible:
+		mulligan.hide()
+		for c in hand: c.hide()
+	intro=null
+	busy=false
+	prediction=null
+	active_side=-1
+	opponent_wait=0.0
+	auto_wait=0.0
+	warning.modulate.a=0
+	game.finish("Поражение")
+	end_screen.open(game.ending)
+	queue_redraw()
+
+# Есть ли у игрока начатое действие, которое отменяет Esc.
+func can_cancel():
+	if choice.visible: return choice.can_cancel()
+	if busy or mulligan.visible or game.ending: return false
+	return drag!=null or replacement!=null or spells.selected>=0 or spells.pressed>=0 or !game.pending.is_empty()
 
 func handle_end_screen(e):
 	if e is InputEventKey:
@@ -1640,8 +1675,8 @@ func _draw():
 			dest=intro.card_position(1,dest)
 		back(dest,.81,-a*.068)
 	draw_line(Vector2(area.position.x,400),Vector2(area.end.x,400),Color(GOLD,.55),2)
-	box(Rect2(190,14,126,39),INK,GOLD)
-	txt("Раунд "+str(game.turn),253,33,17,GOLD,true)
+	box(Rect2(18,14,126,39),INK,GOLD)
+	txt("Раунд "+str(game.turn),81,33,17,GOLD,true)
 	draw_eye()
 	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
@@ -1672,8 +1707,6 @@ func _draw():
 	txt("Автопас",1125,632,16,WHITE)
 	box(Rect2(1175,622,46,20),Color("246989") if auto_pass else EDGE,INK,10)
 	draw_circle(Vector2(1210 if auto_pass else 1186,632),7,SKY if auto_pass else WHITE)
-	box(Rect2(18,14,162,39),INK,GOLD)
-	txt("←   В меню",99,33,17,GOLD)
 	draw_action()
 	if intro:
 		draw_round_intro()

@@ -82,13 +82,8 @@ func run():
 	var foe=game.group(1)[0]
 	var badge=f.to_global(f.icon_rect(foe,foe.pos,0,1).get_center())
 	tip(badge,"Изворотливость")
-	var click=InputEventMouseButton.new()
-	click.button_index=MOUSE_BUTTON_LEFT
-	click.pressed=true
-	click.position=table.to_global(table.MENU.get_center())
-	table._input(click)
-	check(table.menu.modal and !table.tooltip.visible)
-	table.menu.dismiss()
+	table.open_pause()
+	check(table.pause.opened and !table.tooltip.visible)
 	table.return_home()
 	table.menu.go(table.menu.Page.CARDS)
 	await process_frame

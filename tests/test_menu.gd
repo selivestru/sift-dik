@@ -31,13 +31,19 @@ func click(pos,button=MOUSE_BUTTON_LEFT):
 		root.push_input(e,true)
 
 func find_button(caption):
-	var panel=menu.modal if menu.modal else menu.body
+	var panel=table.pause.content if table.pause.opened else (menu.modal if menu.modal else menu.body)
 	var buttons=panel.find_children("*","Button",true,false)
 	buttons.reverse()
 	for b in buttons:
 		if b.text==caption: return b
 	push_error("Нет кнопки ",caption)
 	return null
+
+func press_escape():
+	var e=InputEventKey.new()
+	e.keycode=KEY_ESCAPE
+	e.pressed=true
+	root.push_input(e,true)
 
 func press(caption):
 	var b=find_button(caption)
@@ -134,24 +140,24 @@ func run():
 	await press("Настройки")
 	check(!menu.modal and menu.page==menu.Page.SOUND)
 	check(find_button("Звук")!=null and find_button("Назад")!=null)
-	var slider=menu.body.find_children("*","HSlider",true,false)[0]
-	slider.value=0
+	var slider=menu.body.find_child("Volume",true,false)
+	slider.change(0)
 	check(is_zero_approx(menu.music.volume_linear))
-	slider.value=100
+	slider.change(100)
 	check(is_equal_approx(menu.music.volume_linear,1.0))
-	slider.value=37
+	slider.change(37)
 	await press("Назад")
 	check(menu.page==menu.Page.HOME)
 	await press("Настройки")
-	check(menu.body.find_children("*","HSlider",true,false)[0].value==37)
+	check(menu.body.find_child("Volume",true,false).value==37)
 	menu.back()
 	check(!menu.modal and menu.page==menu.Page.HOME)
 	# Ползунок плеера меняет ту же громкость, что и настройки.
-	table.player.change_volume(52)
+	table.player.slider.change(52)
 	check(menu.music_percent==52 and is_equal_approx(table.playlist.volume,.52))
-	table.player.change_volume(37)
+	table.player.slider.change(37)
 	table.player.volume_released.emit()
-	check(!menu.volume_changed)
+	check(!menu.volume_unsaved)
 	var restored=menu.get_script().new()
 	restored.audio_path=menu.audio_path
 	root.add_child(restored)
@@ -277,13 +283,13 @@ func run():
 	Fixture.keep_hand(table.field)
 	var g=table.field.game
 	var order=[g.hand+g.decks[0],g.enemy_hand+g.decks[1]]
-	click(table.to_global(table.MENU.get_center()))
-	check(paused and menu.modal)
+	press_escape()
+	check(paused and table.pause.opened and !menu.modal)
 	var elapsed=table.field.intro.elapsed
 	await process_frame
 	check(table.field.intro.elapsed==elapsed)
-	await press("Отмена")
-	check(!paused and !menu.modal)
+	await press("Продолжить")
+	check(!paused and !table.pause.opened)
 	table.field.reset()
 	for side in 2:
 		var cards=(g.enemy_hand if side else g.hand)+g.decks[side]
@@ -291,8 +297,7 @@ func run():
 		cards.sort()
 		order[side].sort()
 		check(cards==order[side] and cards.size()==40)
-	table.exit_match()
-	await press("В меню")
+	table.return_home()
 	check(!paused and !table.field and menu.page==menu.Page.HOME)
 	check(menu.music.playing==audio and !table.playlist.active and !table.player.visible)
 	menu.edit(0)

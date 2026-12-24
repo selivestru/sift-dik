@@ -58,7 +58,7 @@ func drag(player,index,down,x):
 	event.button_index=index
 	event.pressed=down
 	event.position.x=x
-	player.slide(event)
+	player.slider._gui_input(event)
 
 func run():
 	var stub=Stub.new()
@@ -116,11 +116,11 @@ func run():
 	press(player,"Volume")
 	await wait(.4)
 	check(slider.is_visible_in_tree() and player.volume_open==1.0 and player.has_card_point(Vector2(1100,190)))
-	drag(player,MOUSE_BUTTON_LEFT,true,player.TRACK_LEFT+player.TRACK_WIDTH*.3)
+	drag(player,MOUSE_BUTTON_LEFT,true,slider.margin()+slider.track_width()*.3)
 	check(player.sliding and player.volume==30)
 	var motion=InputEventMouseMotion.new()
 	motion.position.x=-50
-	player.slide(motion)
+	player.slider._gui_input(motion)
 	check(player.volume==0 and released[0]==0)
 	drag(player,MOUSE_BUTTON_LEFT,false,0)
 	check(!player.sliding and released[0]==1)

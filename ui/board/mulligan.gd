@@ -179,7 +179,6 @@ func draw_button(canvas,rect,value,fill,edge,size,color=Card.WHITE):
 func _draw():
 	var field=get_parent()
 	draw_rect(field.area,Color("050b17e4"))
-	draw_button(self,Rect2(18,14,162,39),"←   В меню",field.INK,GOLD,17,GOLD)
 	caption(self,"Стартовая рука",Vector2(640,66),36,GOLD)
 	var enemy=field.game.round_owner==1
 	caption(self,"Первая атака — соперника" if enemy else "Первая атака — ваша",Vector2(640,108),19,ROSE if enemy else SKY)

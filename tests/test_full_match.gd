@@ -176,7 +176,7 @@ func run():
 			"Поражение":
 				field.end_screen.skip()
 				key(KEY_SPACE)
-			"Ничья": table.exit_match()
+			"Ничья": table.return_home()
 		check(!table.field and !table.menu.modal and table.menu.body.visible)
 		await process_frame
 	if !failed: print("PASS full_match")
