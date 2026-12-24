@@ -527,6 +527,8 @@ func destination(u):
 	if !u.side and bench_slot>=0:
 		count+=1
 		if index>=bench_slot: index+=1
+	# Соседи освобождают место, пока выбранная форма ещё летит на скамейку.
+	if choice.landing!=null and choice.target==null and u.side==choice.side: count+=1
 	return Vector2(bench_x(index,count),132 if u.side else BENCH.get_center().y)
 
 func card_width(u):

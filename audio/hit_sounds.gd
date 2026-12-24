@@ -1,12 +1,13 @@
 extends Node
 
-# Звуки ударов: в бою по бойцу и по Репутации, и попадание снежка. Узел принадлежит полю и встаёт на паузу вместе с ним.
+# Звуки ударов: в бою по бойцу и по Репутации, попадание снежка и удар в пах. Узел принадлежит полю и встаёт на паузу вместе с ним.
 signal played(kind)
 
 const UNIT=preload("res://audio/sfx/unit.wav")
 const NEXUS=preload("res://audio/sfx/nexus.wav")
 const SNOW=preload("res://audio/sfx/snow.wav")
-const STREAMS={"unit":UNIT,"nexus":NEXUS,"snow":SNOW}
+const LOW_BLOW=preload("res://audio/sfx/low_blow.wav")
+const STREAMS={"unit":UNIT,"nexus":NEXUS,"snow":SNOW,"low_blow":LOW_BLOW}
 # Удары идут чаще, чем затухает звук, поэтому новый не обрывает предыдущий.
 const VOICES=4
 

@@ -200,6 +200,20 @@ func ui():
 	f.choice.advance(f.choice.LEAVE_TIME)
 	check(g.group(0)[3].card_id==C.CHICK and g.group(0).size()==6 and f.swap.debris.size()==1)
 
+	# Соседи расступаются до посадки, а карта растворяется уже над бойцом.
+	Fixture.board(f)
+	g.mana=[10,10]
+	var neighbour=g.spawn(0)
+	f.commit_card(f.hand[g.hand.find(C.TREMOLO)],null)
+	f.choice.advance(f.choice.arrival())
+	f.choice.leave(C.CHICK)
+	var room=f.destination(neighbour)
+	var seated=f.choice.cards[f.choice.picked]
+	f.choice.advance(f.choice.LEAVE_TIME)
+	check(room.is_equal_approx(f.destination(neighbour)) and seated.get_parent()==f)
+	await create_timer(f.choice.DISSOLVE+.1).timeout
+	check(!is_instance_valid(seated))
+
 	# Два отдельных контакта только при выжившем защитнике.
 	var impacts=[]
 	f.struck.connect(func(_lane,side,_direct): impacts.append(side))

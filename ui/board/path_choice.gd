@@ -17,6 +17,9 @@ const SPLIT=.66
 const STAGGER=.07
 const LEAVE_TIME=.56
 const CANCEL_TIME=.26
+# Села на место: карта принимает размер бойца и растворяется уже над ним.
+const SEAT=Vector2(101.0/316,120.0/466)
+const DISSOLVE=.22
 # Соперник думает, открывает карту и даёт её прочитать.
 const AI_THINK=.25
 const AI_TURN=.40
@@ -115,13 +118,24 @@ func finish(form):
 	# Запоминаем посадку только после полёта, иначе боец появляется как обычно.
 	if stage!=Stage.LEAVE or form<0: landing=null
 	hide()
-	for card in cards: card.queue_free()
+	var seated=cards[picked] if landing!=null else null
+	for card in cards:
+		if card!=seated: card.queue_free()
 	if played!=null: played.queue_free()
 	played=null
 	cards.clear()
 	decided.emit(index,target,side,form)
+	if seated: dissolve(seated)
 	target=null
 	landing=null
+
+# Боец уже стоит под картой, поэтому подмена идёт плавным наплывом.
+func dissolve(card):
+	card.reparent(field)
+	card.z_index=65
+	var fade=card.create_tween()
+	fade.tween_property(card,"modulate:a",0.0,DISSOLVE).set_trans(Tween.TRANS_SINE)
+	fade.tween_callback(card.queue_free)
 
 func arrival():
 	return MERGE+SPLIT+STAGGER
@@ -254,8 +268,8 @@ func place_leaving():
 			var fall=glide(clampf((t-.20)/.80,0,1))
 			card.position=(pose[0]+Vector2(0,-20*lift)).lerp(landing,fall)
 			card.rotation=(landing.x-pose[0].x)*.00035*sin(PI*fall)
-			card.scale=pose[1]*lerpf(1+.05*lift,.31/ZOOM,fall)
-			card.modulate=Color(1,1,1,1-smoothstep(.90,1.0,t))
+			card.scale=(pose[1]*(1+.05*lift)).lerp(SEAT,fall)
+			card.modulate=Color.WHITE
 			card.z_index=2
 			focus[i]=lerpf(1.0,0.0,smoothstep(.3,.9,t))
 			continue

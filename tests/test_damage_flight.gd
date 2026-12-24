@@ -94,8 +94,9 @@ func run():
 			check("Оглушение" in f.skill_icons(target) and !f.stun_fx.holding(target))
 		while f.busy: await process_frame
 		check(g.hp[1]==20)
-	# У удара в пах своего звука нет.
-	check(!heard)
+	# Удар в пах звучит в каждом из трёх случаев: Щит, Стойкость и гибель.
+	check(heard.filter(func(kind): return kind=="low_blow").size()==3)
+	heard.clear()
 	Fixture.board(f)
 	target=g.group(1)[1]
 	g.Abilities.stun(g,g.group(0)[0],target)
