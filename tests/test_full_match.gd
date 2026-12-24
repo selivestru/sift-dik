@@ -39,7 +39,9 @@ func check_start():
 	check(game.priority==game.round_owner and game.attack_available and !game.passed)
 	check(!game.pending and !game.stack and !game.units and game.phase==game.Phase.ACTION)
 	check(field.busy and field.intro and !field.hand.back().visible)
-	check(game.history.size()==11 and game.history.front().event=="round")
+	# Раунд, по 4 стартовые карты, 2 замены и по 1 карте первого раунда.
+	check(game.history.size()==13 and game.history.front().event=="round")
+	check(game.history.slice(9,11).map(func(e): return [e.event,e.side])==[["mulligan",0],["mulligan",1]])
 	check_hand()
 
 func _initialize():
@@ -112,7 +114,20 @@ func decide(goal):
 			return
 	key(KEY_SPACE)
 
+# Оставляем стартовую руку через настоящий экран замены; соперник меняет по своему правилу.
+func keep_hand():
+	check(field.mulligan.visible and game.phase==game.Phase.MULLIGAN)
+	for frame in 600:
+		if field.mulligan.stage==field.mulligan.Stage.CHOOSE: break
+		await process_frame
+	key(KEY_SPACE)
+	for frame in 600:
+		if !field.mulligan.visible: break
+		await process_frame
+	check(!field.mulligan.visible)
+
 func play_to_end(goal):
+	await keep_hand()
 	check_start()
 	var first=game.round_owner
 	for frame in 1200:

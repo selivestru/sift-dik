@@ -3,6 +3,22 @@ extends RefCounted
 const Catalog=preload("res://cards/catalog.gd")
 const Abilities=preload("res://core/match/abilities.gd")
 
+# Без бойца на первые раунды меняем всю руку. Иначе оставляем карты до 3 Энергии
+# и одного бойца за 4.
+static func mulligan(game):
+	var cards=game.enemy_hand.map(Catalog.lookup)
+	var ready=cards.any(func(data): return !data.has("speed") and data.energy<=3)
+	var late=false
+	var replaced=[]
+	for i in cards.size():
+		var data=cards[i]
+		if ready and data.energy<=3: continue
+		if ready and !late and data.energy==4 and !data.has("speed"):
+			late=true
+			continue
+		replaced.append(i)
+	return replaced
+
 static func prey(game,power,life,attacker=null):
 	var best=null
 	for foe in game.group(0):

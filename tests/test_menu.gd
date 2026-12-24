@@ -2,6 +2,7 @@ extends SceneTree
 
 const Decks=preload("res://cards/decks.gd")
 const C=Decks.C
+const Fixture=preload("res://tests/fixture.gd")
 var table
 var menu
 var failed=false
@@ -266,6 +267,8 @@ func run():
 	menu.choose(-1)
 	await press("Играть")
 	check(table.field and table.field.game.turn==1 and !menu.music.playing)
+	check(table.field.mulligan.visible)
+	Fixture.keep_hand(table.field)
 	var g=table.field.game
 	var order=[g.hand+g.decks[0],g.enemy_hand+g.decks[1]]
 	click(table.to_global(table.MENU.get_center()))

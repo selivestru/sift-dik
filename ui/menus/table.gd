@@ -95,6 +95,7 @@ func hovered_card(point):
 		return inspected
 	if !field: return menu.card_at(point)
 	if field.choice.visible: return field.choice.card_at(point)
+	if field.mulligan.visible: return field.mulligan.card_at(point)
 	if field.drag!=null or field.game.ending or field.intro: return null
 	var top=null
 	for card in field.hand:
@@ -112,7 +113,7 @@ func update_tips(point):
 	var cursor=to_local(point)
 	if card:
 		# При перелистывании предыдущая карта ещё может быть выше новой.
-		if card.get_parent()==field:
+		if card.get_parent()==field and !field.mulligan.visible:
 			if field.hover<0 or field.prediction!=null or field.hand[field.hover]!=card:
 				tooltip.hide()
 				return
@@ -124,7 +125,7 @@ func update_tips(point):
 		id=card.faction_at(local)
 	elif viewing<0 and !field and menu.browser and menu.preview_id<0:
 		id=menu.browser.faction_at(point)
-	elif viewing<0 and field and !field.choice.visible and field.drag==null and !field.game.ending and !field.intro:
+	elif viewing<0 and field and !field.choice.visible and !field.mulligan.visible and field.drag==null and !field.game.ending and !field.intro:
 		# Между движущимися картами курсор может на мгновение попасть на скамейку.
 		if field.hover<0:
 			skills=field.skill_tip(field.to_local(point))
@@ -169,6 +170,7 @@ func resize_table():
 	if field:
 		field.area=screen
 		field.choice.queue_redraw()
+		field.mulligan.queue_redraw()
 		field.dirty=true
 	close_rect=Rect2(screen.end.x-90,screen.position.y+20,64,64)
 	fan.resize(screen)
@@ -283,9 +285,12 @@ func _input(e):
 			exit_match()
 			get_viewport().set_input_as_handled()
 			return
-		if field.AUTO_BUTTON.has_point(p):
+		if !field.mulligan.visible and field.AUTO_BUTTON.has_point(p):
 			field.toggle_auto_pass()
 			return
+	if field.mulligan.visible:
+		field.handle(e)
+		return
 	if field.busy:
 		if field.waiting_for_opponent():
 			field.handle(e)

@@ -37,6 +37,7 @@ var auto_wait=0.0
 var replacement=null
 const Opponent=preload("res://core/match/opponent.gd")
 var choice=preload("res://ui/board/path_choice.gd").new()
+var mulligan=preload("res://ui/board/mulligan.gd").new()
 var mutual=false
 var overflow_hit=0
 var game=MatchState.new()
@@ -207,11 +208,29 @@ func _ready():
 	add_child(spells)
 	add_child(choice)
 	choice.decided.connect(finish_choice)
+	add_child(mulligan)
+	mulligan.confirmed.connect(swap_cards)
+	mulligan.finished.connect(start_first_round)
+	game.card_swapped.connect(on_swap)
 	game.hand_full.connect(tell.bind("Рука заполнена"))
 
 func reset():
 	clear_board()
-	game.reset(shuffle_cards,-1,player_deck)
+	game.prepare(shuffle_cards,-1,player_deck)
+	busy=true
+	mulligan.open()
+
+func swap_cards(indices):
+	game.mulligan(0,indices)
+	game.mulligan(1,Opponent.mulligan(game))
+	dirty=true
+
+func on_swap(index,kind):
+	hand[index].setup(kind)
+	hand[index].queue_redraw()
+
+func start_first_round():
+	game.begin()
 	start_intro(RoundIntro.new(game,true))
 
 func clear_board():
@@ -229,6 +248,7 @@ func clear_board():
 	parts.impact_layer.queue_redraw()
 	flights.clear()
 	if choice.visible: choice.finish(-1)
+	mulligan.close()
 	prediction=null
 	active_side=-1
 	busy=false
@@ -274,6 +294,9 @@ func toggle_auto_pass():
 func update_turn(delta):
 	if choice.visible:
 		choice.advance(delta)
+		return
+	if mulligan.visible:
+		mulligan.advance(delta)
 		return
 	if intro:
 		dirty=true
@@ -549,7 +572,7 @@ func _process(delta):
 	if timeout>0 and timeout<=delta: dirty=true
 	timeout-=delta
 	var k=1-exp(-delta*20)
-	for i in hand.size():
+	for i in 0 if mulligan.visible else hand.size():
 		var c=hand[i]
 		c.playable=can_play(c) and !game.reserved(i)
 		c.modulate.a=.38 if game.reserved(i) else 1.0
@@ -893,6 +916,9 @@ func handle(e):
 		if e is InputEventKey and e.keycode==KEY_TAB and !e.pressed: tab_held=false
 		choice.handle(e)
 		return
+	if mulligan.visible:
+		mulligan.handle(e)
+		return
 	if e is InputEventKey and e.keycode==KEY_TAB:
 		tab_held=e.pressed
 		return
@@ -1073,6 +1099,7 @@ func resources(side):
 		spend=drag.data.energy-saved
 	var mana=game.mana[side]
 	var reserve=flights.visible_reserve(side,game.reserve[side])
+	if mulligan.visible: mana=0
 	if intro:
 		mana=intro.energy(side,mana)
 		reserve=intro.saved(side,reserve)

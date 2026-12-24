@@ -8,6 +8,12 @@ static func spell_fixture(title,targets):
 	return {"name":title,"art":"low_blow","energy":0,"factions":["hots"],"rarity":"Редкая",
 		"speed":"Быстрое","targets":targets,"description":title,"quote":""}
 
+# Закрыть стартовую замену, оставив обеим сторонам все карты, и начать первый раунд.
+static func keep_hand(field):
+	field.mulligan.close()
+	for side in 2: field.game.mulligan(side,[])
+	field.start_first_round()
+
 static func start(table):
 	table.start_match(null,false)
 	board(table.field)

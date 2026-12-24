@@ -2,6 +2,7 @@ extends SceneTree
 
 const Decks=preload("res://cards/decks.gd")
 const C=Decks.C
+const Fixture=preload("res://tests/fixture.gd")
 var failed=false
 
 func check(ok):
@@ -61,6 +62,8 @@ func run():
 	var field=table.field
 	var game=field.game
 	for i in 2:
+		check(field.mulligan.visible)
+		Fixture.keep_hand(field)
 		check(game.turn==1 and game.deck_factions[0]==["jocks"])
 		var order=game.hand+game.decks[0]
 		check(order!=cards and m.library.items[0].cards==cards)

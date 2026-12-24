@@ -73,6 +73,8 @@ func run():
 	check(g.ending==result.ending and g.hp==result.hp and field.action()=="Новая партия")
 	check(g.displayed_hp(1)==result.displayed_hp[1])
 	key(KEY_SPACE)
+	check(field.mulligan.visible and g.phase==g.Phase.MULLIGAN)
+	Fixture.keep_hand(field)
 	check(field.intro!=null and g.turn==1)
 	before=snapshot(g)
 	key(KEY_SPACE)

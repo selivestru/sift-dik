@@ -81,6 +81,7 @@ func run():
 	# Начинаем со стороны игрока, чтобы длительность сценария не зависела от жеребьёвки.
 	seed(2)
 	f.reset()
+	Fixture.keep_hand(f)
 	check(f.game.displayed_hp(0)==20)
 	check(f.busy and !f.hand.back().visible)
 	var click=InputEventMouseButton.new()
@@ -112,6 +113,7 @@ func run():
 	f.auto_pass=false
 	seed(2)
 	f.reset()
+	Fixture.keep_hand(f)
 	await create_timer(2.8).timeout
 	check(f.game.turn==1 and !f.busy and !f.auto_wait)
 	# Убираем доступную цель для автопаса первых двух раундов:

@@ -16,8 +16,10 @@ signal vulnerability_applied(source,target,already_present)
 signal drawn(kind)
 signal hand_full
 signal card_removed(index)
+signal card_swapped(index,kind)
 
 const MAX_HAND=10
+const OPENING_HAND=4
 const MAX_UNITS=6
 var decks=[[],[]]
 # Выбор фракций не зависит от оставшихся после добора карт.
@@ -34,12 +36,13 @@ var excess_damage=[0,0]
 var mana=[1,1]
 var reserve=[0,0]
 var turn=1
-enum Phase { ACTION, BLOCK, RESPONSE, RESOLVING, LOCKED, STRIKES }
+enum Phase { ACTION, BLOCK, RESPONSE, RESOLVING, LOCKED, STRIKES, MULLIGAN }
 var phase=Phase.ACTION
 var round_owner=0
 var priority=0
 var attack_available=true
 var passed=false
+var mulligan_done=[true,true]
 var history=[]
 var defending: bool:
 	get: return in_combat() and round_owner==1
@@ -52,7 +55,14 @@ var hand=[]
 func record(event,side=-1):
 	history.append({"round":turn,"event":event,"side":side})
 
+# Сразу первый раунд, обе стороны оставляют стартовые карты.
 func reset(shuffle_cards=true,first_side=-1,player_deck=null):
+	prepare(shuffle_cards,first_side,player_deck)
+	for side in 2: mulligan(side,[])
+	begin()
+
+# Раздаём по четыре карты и ждём замену от обеих сторон.
+func prepare(shuffle_cards=true,first_side=-1,player_deck=null):
 	clear_match(randi_range(0,1) if first_side<0 else first_side)
 	for side in 2:
 		var starter=Decks.starter(side)
@@ -61,8 +71,34 @@ func reset(shuffle_cards=true,first_side=-1,player_deck=null):
 		deck_factions[side]=source.factions.duplicate()
 		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side],3 if source==starter else 2))
 		if shuffle_cards: decks[side].shuffle()
-		for i in 4: deal(side)
+		for i in OPENING_HAND: deal(side)
+	phase=Phase.MULLIGAN
+	mulligan_done=[false,false]
+
+# Замена разрешена один раз. Новые карты берём до возврата старых,
+# поэтому отложенная копия не может сразу прийти обратно.
+func mulligan(side,indices):
+	if phase!=Phase.MULLIGAN or mulligan_done[side]: return false
+	var cards=enemy_hand if side else hand
+	for i in indices.size():
+		if indices[i]<0 or indices[i]>=cards.size() or indices.find(indices[i])!=i: return false
+	mulligan_done[side]=true
+	var returned=[]
+	for index in indices:
+		returned.append(cards[index])
+		cards[index]=decks[side].pop_front()
+		if side==0: card_swapped.emit(index,cards[index])
+	for kind in returned:
+		decks[side].insert(randi_range(0,decks[side].size()),kind)
+	record("mulligan",side)
+	history.back().count=indices.size()
+	return true
+
+func begin():
+	if phase!=Phase.MULLIGAN or false in mulligan_done: return false
+	phase=Phase.ACTION
 	draw_round()
+	return true
 
 func clear_match(owner):
 	history=[]
@@ -80,6 +116,7 @@ func clear_match(owner):
 	priority=round_owner
 	attack_available=true
 	passed=false
+	mulligan_done=[true,true]
 	record("round",round_owner)
 	hp=[20,20]
 	excess_damage.fill(0)
