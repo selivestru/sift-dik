@@ -7,6 +7,7 @@ if not exist "%GODOT%" (
     exit /b 1
 )
 pushd "%~dp0" || exit /b 1
+if not exist "audio\playlist\*.ogg" echo WARNING: audio\playlist has no songs. The match will have no music. See tools\music.py.
 "%GODOT%" --headless --path . --import || goto failed
 "%GODOT%" --headless --path . --export-release "Windows Desktop" SiftDIK.exe || goto failed
 popd

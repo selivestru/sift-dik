@@ -13,6 +13,12 @@ var library=Decks.new()
 var page=Page.HOME
 var body=Control.new()
 var music=AudioStreamPlayer.new()
+const MUSIC_FADE=.8
+var music_motion
+var music_fade=1.0:
+	set(value):
+		music_fade=value
+		apply_volume()
 var audio_path="user://siftdik_audio.cfg"
 var music_percent=100
 var volume_changed=false
@@ -41,9 +47,7 @@ func _ready():
 	load_volume()
 	if DisplayServer.get_name()!="headless":
 		music.play()
-		body.visibility_changed.connect(func():
-			if body.is_visible_in_tree(): music.play()
-			else: music.stop())
+		body.visibility_changed.connect(switch_music)
 	toast=label(self,Rect2(),"",19,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
 	toast.add_theme_stylebox_override("normal",box(Color("401929f8"),RED,9))
 	toast.z_index=100
@@ -73,12 +77,32 @@ func notify(message):
 	toast_motion.tween_property(toast,"modulate:a",0,.25)
 	toast_motion.tween_callback(toast.hide)
 
+func apply_volume():
+	music.volume_linear=music_percent/100.0*music_fade
+
+# Музыка меню плавно уступает место плейлисту матча и так же возвращается.
+func switch_music():
+	if !is_inside_tree(): return
+	var home=body.is_visible_in_tree()
+	if music_motion: music_motion.kill()
+	if home:
+		music_fade=0
+		music.play()
+	music_motion=create_tween()
+	music_motion.tween_property(self,"music_fade",float(home),MUSIC_FADE)
+	if !home: music_motion.tween_callback(music.stop)
+
+func set_volume(percent):
+	music_percent=percent
+	volume_changed=true
+	apply_volume()
+
 func load_volume():
 	var config=ConfigFile.new()
 	if config.load(audio_path)==OK:
 		var value=config.get_value("audio","music",100)
 		if value is int: music_percent=clampi(value,0,100)
-	music.volume_linear=music_percent/100.0
+	apply_volume()
 
 func save_volume():
 	if !volume_changed: return
@@ -248,10 +272,8 @@ func sound_screen():
 	slider.add_theme_stylebox_override("grabber_area",box(GOLD,GOLD,4))
 	slider.add_theme_stylebox_override("grabber_area_highlight",box(MINT,MINT,4))
 	slider.value_changed.connect(func(value):
-		music_percent=int(value)
-		music.volume_linear=music_percent/100.0
-		percent.text=str(music_percent)+"%"
-		volume_changed=true)
+		set_volume(int(value))
+		percent.text=str(music_percent)+"%")
 
 func play_screen():
 	var x=SIDEBAR+36

@@ -19,6 +19,8 @@ var inspected:
 var viewer=Node2D.new()
 var tooltip=preload("res://ui/cards/hover_tip.gd").new()
 var background=GradientTexture2D.new()
+var playlist=preload("res://audio/playlist.gd").new()
+var player=preload("res://ui/board/music_player.gd").new()
 
 func _ready():
 	get_tree().auto_accept_quit=false
@@ -32,6 +34,16 @@ func _ready():
 	background.gradient.offsets=PackedFloat32Array([0,.5,1])
 	background.gradient.colors=PackedColorArray([Color("192f42"),Color("142537"),Color("090e1c")])
 	process_mode=PROCESS_MODE_ALWAYS
+	add_child(playlist)
+	# Плеер стоит в дереве раньше меню, чтобы окно подтверждения перехватывало щелчки.
+	player.playlist=playlist
+	player.z_index=122
+	add_child(player)
+	player.hide()
+	player.volume_changed.connect(func(percent):
+		menu.set_volume(percent)
+		playlist.volume=percent/100.0)
+	player.volume_released.connect(menu.save_volume)
 	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(menu)
 	menu.play.connect(start_match)
@@ -71,6 +83,12 @@ func start_match(deck,shuffle_cards=true):
 	field.leave_requested.connect(return_home)
 	add_child(field)
 	field.reset()
+	playlist.volume=menu.music_percent/100.0
+	# Без окна музыка не нужна: звучащий поток при выходе из теста считается утечкой.
+	if DisplayServer.get_name()!="headless": playlist.begin()
+	player.volume=menu.music_percent
+	player.close_now()
+	player.show()
 
 func exit_match():
 	if field.game.ending:
@@ -87,6 +105,8 @@ func return_home():
 	field.hide()
 	field.queue_free()
 	field=null
+	playlist.finish()
+	player.hide()
 	resume_match()
 	menu.go(menu.Page.HOME)
 
@@ -105,8 +125,14 @@ func hovered_card(point):
 		if Rect2(-173,-250,346,504).has_point(card.to_local(point)): top=card
 	return top
 
+func over_player(point):
+	return player.visible and player.has_card_point(to_local(point))
+
 func update_tips(point):
 	if menu.modal or (menu.browser and menu.browser.popup_open()):
+		tooltip.hide()
+		return
+	if viewing<0 and over_player(point):
 		tooltip.hide()
 		return
 	var card=hovered_card(point)
@@ -169,6 +195,7 @@ func resize_table():
 	position=(size-Vector2(1280,800))*.5
 	screen=Rect2(-position,size)
 	menu.resize_menu(screen)
+	player.place(screen)
 	if field:
 		field.area=screen
 		field.choice.queue_redraw()
@@ -278,6 +305,13 @@ func _input(e):
 			else: menu.back()
 			get_viewport().set_input_as_handled()
 		return
+	# Щелчок по плееру достаётся только ему, а пока тянут громкость, поле не следит за мышью.
+	if click and over_player(e.position): return
+	if player.sliding and e is InputEventMouse: return
+	# Под карточкой плеера ничего не подсвечиваем, если игрок не тянет карту и не выбирает цель.
+	if e is InputEventMouse and over_player(e.position) and field.drag==null and field.replacement==null and field.spells.selected<0:
+		e=e.duplicate()
+		e.position=Vector2(-5000,-5000)
 	if field.choice.visible:
 		field.handle(e)
 		return

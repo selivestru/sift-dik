@@ -146,6 +146,12 @@ func run():
 	check(menu.body.find_children("*","HSlider",true,false)[0].value==37)
 	menu.back()
 	check(!menu.modal and menu.page==menu.Page.HOME)
+	# Ползунок плеера меняет ту же громкость, что и настройки.
+	table.player.change_volume(52)
+	check(menu.music_percent==52 and is_equal_approx(table.playlist.volume,.52))
+	table.player.change_volume(37)
+	table.player.volume_released.emit()
+	check(!menu.volume_changed)
 	var restored=menu.get_script().new()
 	restored.audio_path=menu.audio_path
 	root.add_child(restored)
@@ -266,7 +272,7 @@ func run():
 	check(!table.field)
 	menu.choose(-1)
 	await press("Играть")
-	check(table.field and table.field.game.turn==1 and !menu.music.playing)
+	check(table.field and table.field.game.turn==1 and table.playlist.active==audio and table.player.visible)
 	check(table.field.mulligan.visible)
 	Fixture.keep_hand(table.field)
 	var g=table.field.game
@@ -288,7 +294,7 @@ func run():
 	table.exit_match()
 	await press("В меню")
 	check(!paused and !table.field and menu.page==menu.Page.HOME)
-	check(menu.music.playing==audio)
+	check(menu.music.playing==audio and !table.playlist.active and !table.player.visible)
 	menu.edit(0)
 	await press("Удалить")
 	await press("Отмена")
