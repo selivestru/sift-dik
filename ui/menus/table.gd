@@ -68,6 +68,7 @@ func start_match(deck,shuffle_cards=true):
 	field.shuffle_cards=shuffle_cards
 	field.area=screen
 	field.inspect.connect(open_viewer)
+	field.leave_requested.connect(return_home)
 	add_child(field)
 	field.reset()
 
@@ -281,11 +282,12 @@ func _input(e):
 		return
 	if click and e.button_index==MOUSE_BUTTON_LEFT:
 		var p=field.to_local(e.position)
-		if MENU.has_point(p):
+		var ended=field.end_screen
+		if (ended.finished() and ended.MENU.has_point(p)) if ended.visible else MENU.has_point(p):
 			exit_match()
 			get_viewport().set_input_as_handled()
 			return
-		if !field.mulligan.visible and field.AUTO_BUTTON.has_point(p):
+		if !field.mulligan.visible and !ended.visible and field.AUTO_BUTTON.has_point(p):
 			field.toggle_auto_pass()
 			return
 	if field.mulligan.visible:

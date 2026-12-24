@@ -17,13 +17,12 @@ func key(code):
 	event.pressed=true
 	table._input(event)
 
-func click_restart():
+func click_menu():
+	field.end_screen.skip()
 	var event=InputEventMouseButton.new()
-	event.position=field.to_global(field.BUTTON)
+	event.position=field.to_global(field.end_screen.MENU.get_center())
 	event.button_index=MOUSE_BUTTON_LEFT
 	event.pressed=true
-	table._input(event)
-	event.pressed=false
 	table._input(event)
 
 func check_hand():
@@ -144,7 +143,7 @@ func play_to_end(goal):
 		decide(goal)
 		if failed: return
 	print(goal," / старт ",first," / раунд ",game.turn," / ",game.hp," / ",game.ending)
-	check(game.ending==goal and field.action()=="Новая партия")
+	check(game.ending==goal and field.action()=="В меню")
 	check(game.history.back().event==goal)
 	if goal=="Ничья":
 		check(game.turn==37 and game.decks==[[],[]] and game.hp.min()>0)
@@ -165,18 +164,20 @@ func run():
 	root.add_child(table)
 	table.set_process_input(false)
 	seed(1)
-	table.start_match(null,false)
-	field=table.field
-	game=field.game
-	field.auto_pass=true
 	for goal in ["Победа","Поражение","Ничья"]:
+		table.start_match(null,false)
+		field=table.field
+		game=field.game
+		field.auto_pass=true
 		await play_to_end(goal)
 		if failed: break
 		match goal:
-			"Победа": click_restart()
-			"Поражение": key(KEY_SPACE)
-			"Ничья":
-				table.exit_match()
-				check(!table.field and !table.menu.modal and table.menu.body.visible)
+			"Победа": click_menu()
+			"Поражение":
+				field.end_screen.skip()
+				key(KEY_SPACE)
+			"Ничья": table.exit_match()
+		check(!table.field and !table.menu.modal and table.menu.body.visible)
+		await process_frame
 	if !failed: print("PASS full_match")
 	quit(int(failed))

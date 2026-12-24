@@ -1,5 +1,6 @@
 extends Node2D
 signal inspect(index)
+signal leave_requested
 const Card=preload("res://ui/cards/card.gd")
 const GOLD=Color("dbba7b")
 const SKY=Color("65ddf1")
@@ -40,6 +41,7 @@ var choice=preload("res://ui/board/path_choice.gd").new()
 var mulligan=preload("res://ui/board/mulligan.gd").new()
 var mutual=false
 var overflow_hit=0
+var end_screen=preload("res://animations/match_end.gd").new()
 var game=MatchState.new()
 var player_deck=null
 var shuffle_cards=true
@@ -200,6 +202,9 @@ func _ready():
 	warning.modulate.a=0
 	warning.z_index=90
 	add_child(warning)
+	end_screen.field=self
+	end_screen.z_index=120
+	add_child(end_screen)
 	game.spawned.connect(on_spawn)
 	game.toughness_blocked.connect(parts.block_damage)
 	game.toughness_gained.connect(parts.armor.bind(.5))
@@ -235,6 +240,7 @@ func start_first_round():
 
 func clear_board():
 	tab_held=false
+	end_screen.close()
 	if formation_motion!=null: formation_motion.kill()
 	formation_motion=null
 	formation_units.clear()
@@ -637,6 +643,29 @@ func _process(delta):
 		spells.queue_redraw()
 		halos.queue_redraw()
 		dirty=false
+	update_end_screen(delta)
+
+# Итог показываем только после того, как доиграли удары и эффекты.
+func update_end_screen(delta):
+	if !game.ending:
+		if end_screen.visible: end_screen.close()
+	elif end_screen.visible:
+		end_screen.advance(delta)
+	elif !busy and !intro and striker==null and spells.resolving_spell==null and spells.casting==null and !impact_pending():
+		cancel()
+		warning.modulate.a=0
+		end_screen.open(game.ending)
+
+func handle_end_screen(e):
+	if e is InputEventKey:
+		if e.keycode==KEY_TAB and !e.pressed: tab_held=false
+		if e.keycode==KEY_SPACE and e.pressed and !e.echo:
+			if end_screen.finished(): leave_requested.emit()
+			else: end_screen.skip()
+	elif e is InputEventMouse:
+		end_screen.pointer=to_local(e.position)
+		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			if !end_screen.finished(): end_screen.skip()
 
 func cancel():
 	dirty=true
@@ -703,7 +732,7 @@ func place(u):
 
 func action():
 	if busy: return "Ход соперника" if waiting_for_opponent() else "…"
-	if game.ending: return "Новая партия"
+	if game.ending: return "В меню"
 	if replacement!=null: return "Отмена"
 	if spells.selected>=0: return "Отмена"
 	if game.phase==MatchState.Phase.RESPONSE:
@@ -811,7 +840,7 @@ func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
 	dirty=true
 	if game.ending:
-		reset()
+		leave_requested.emit()
 		return
 	spells.clear_selection()
 	if game.phase==MatchState.Phase.RESPONSE:
@@ -918,6 +947,9 @@ func handle(e):
 		return
 	if mulligan.visible:
 		mulligan.handle(e)
+		return
+	if end_screen.visible:
+		handle_end_screen(e)
 		return
 	if e is InputEventKey and e.keycode==KEY_TAB:
 		tab_held=e.pressed
@@ -1525,7 +1557,7 @@ func draw_action():
 	ring(BUTTON,62,fill if enabled else Color("152233"),tint)
 	var label=action()
 	var color=WHITE if enabled else Color("a3b5c7")
-	if label in ["Завершить раунд","Не блокировать","Ход соперника","Новая партия"]:
+	if label in ["Завершить раунд","Не блокировать","Ход соперника","В меню"]:
 		var lines=label.split(" ")
 		txt(lines[0],BUTTON.x,BUTTON.y-11,16,color,true)
 		txt(lines[1],BUTTON.x,BUTTON.y+10,15,color,true)
@@ -1593,6 +1625,3 @@ func _draw():
 		draw_round_intro()
 		if timeout>0: txt(hint,640,485,17,WHITE)
 	draw_token()
-	if game.ending and spells.resolving_spell==null and spells.casting==null:
-		box(Rect2(430,348,420,104),INK,GOLD)
-		txt(game.ending,640,400,34,GOLD,true)

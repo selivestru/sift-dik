@@ -72,7 +72,7 @@ func run():
 		field.intro=null
 		field.busy=false
 		game.finish("Победа")
-		field.confirm()
+		field.reset()
 	table.return_home()
 	DirAccess.remove_absolute(m.library.path)
 	# Дождаться завершения фоновой загрузки обложки до очистки каталога.

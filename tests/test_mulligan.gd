@@ -273,9 +273,9 @@ func interface():
 		if !field.busy: break
 		await process_frame
 
-	# Новая партия снова открывает замену; Пробел оставляет всё.
+	# Повторный reset снова открывает замену; Пробел оставляет всё.
 	game.finish("Победа")
-	key(KEY_SPACE)
+	field.reset()
 	check_open()
 	await wait_stage(screen.Stage.CHOOSE)
 	var hand=game.hand.duplicate()
@@ -289,7 +289,7 @@ func interface():
 	game.finish("Поражение")
 	field.busy=false
 	field.intro=null
-	field.confirm()
+	field.reset()
 	check_open()
 	await wait_stage(screen.Stage.CHOOSE)
 	for i in 4: click(screen.center(i))
