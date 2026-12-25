@@ -118,7 +118,6 @@ var impact_age=1.0
 var trail=0.0
 const IMPACT_TIME=.43
 # Во сколько раз луч Пробивания летит быстрее, чем гаснет вспышка удара.
-const OVERFLOW_SPEED=1.4
 signal struck(lane, target_side, direct)
 
 var bench_slot=-1
@@ -1097,6 +1096,10 @@ func apply_hit():
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
 
+# Дальний край ряда соперника напротив бойца: сюда приходит удар по Репутации.
+func far_rail(u):
+	return Vector2(destination(u).x,FIGHT.end.y if u.side else FOE_FIGHT.position.y)
+
 func strike(u,opponent,both=true):
 	mutual=both
 	striker=u
@@ -1107,7 +1110,7 @@ func strike(u,opponent,both=true):
 	var reach=BATTLE_HEIGHT*.5+RIM
 	if opponent==null:
 		# Stay in the game.attacker's lane and strike the far rail of the opposing row.
-		contact=Vector2(start.x,FIGHT.end.y if u.side else FOE_FIGHT.position.y)
+		contact=far_rail(u)
 	else:
 		contact=start.lerp(destination(opponent),.5)
 	var travel=contact-start-strike_direction*reach
@@ -1121,26 +1124,25 @@ func strike(u,opponent,both=true):
 
 func draw_impact():
 	if striker==null or impact_age>=IMPACT_TIME: return
+	draw_burst(contact,victim==null)
+	# Излишек Пробивания бьёт по краю ряда так же, как удар без защитника.
+	if victim!=null and overflow_hit>0: draw_burst(far_rail(striker),true)
+
+func draw_burst(point,direct):
 	var t=impact_age/IMPACT_TIME
 	var fade=1.0-t
 	var light=Color("ffd478")
 	var radius=1.0-fade*fade
-	if victim==null:
+	if direct:
 		var span=Vector2(32+65*radius,0)
-		draw_line(contact-span,contact+span,Color(light,fade*.38),12*fade,true)
-		draw_line(contact-span,contact+span,Color(WHITE,fade),3,true)
-	draw_circle(contact,37*fade,Color(WHITE,fade*fade*.77),true,-1,true)
-	draw_arc(contact,8+75*radius,0,TAU,48,Color(light,fade*fade),3,true)
+		draw_line(point-span,point+span,Color(light,fade*.38),12*fade,true)
+		draw_line(point-span,point+span,Color(WHITE,fade),3,true)
+	draw_circle(point,37*fade,Color(WHITE,fade*fade*.77),true,-1,true)
+	draw_arc(point,8+75*radius,0,TAU,48,Color(light,fade*fade),3,true)
 	for i in 20:
 		var axis=Vector2.from_angle(i*2.39996+strike_direction.angle())
-		var pos=contact+axis*(10+radius*(40+i%5*13))+Vector2.DOWN*24*t*t
+		var pos=point+axis*(10+radius*(40+i%5*13))+Vector2.DOWN*24*t*t
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
-	if overflow_hit>0:
-		var end=reputation_pos(victim.side)
-		var head=contact.lerp(end,minf(1,t*OVERFLOW_SPEED))
-		var tail=contact.lerp(end,maxf(0,t*OVERFLOW_SPEED-.36))
-		draw_line(tail,head,Color(1,.28,.03,.65),12,true)
-		draw_line(tail,head,light,4,true)
 
 func impact_pending():
 	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or flights.styles.silencing()
@@ -1474,7 +1476,7 @@ func resources(side):
 	var y=400+dir*100
 	var color=ROSE if side else SKY
 	var p=reputation_pos(side)+flights.shake(side)
-	if striker!=null and victim==null and side!=striker.side and impact_age<IMPACT_TIME:
+	if striker!=null and (victim==null or overflow_hit>0) and side!=striker.side and impact_age<IMPACT_TIME:
 		ring(p,52+impact_age*60,Color(ROSE,.4*(1-impact_age/IMPACT_TIME)),Color(ROSE,1-impact_age/IMPACT_TIME))
 	ring(p,49,Color("122235"),color if active_side==side else EDGE,2)
 	ring(p,43,INK,EDGE,1)
