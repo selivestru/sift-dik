@@ -9,6 +9,8 @@ const SKY=Color("65ddf1")
 const ROSE=Color("ff818b")
 const WHITE=Color("f8eed9")
 const INK=Color("0b1322")
+const ARMOR_RAISED=Color("0d5a24")
+const ARMOR_LOWERED=Color("b80000")
 const EDGE=Color("40546b")
 const EYE=Vector2(111,400)
 var tab_held=false
@@ -48,6 +50,7 @@ var swap=preload("res://ui/board/replacement.gd").new()
 var swap_ready=false
 const Opponent=preload("res://core/match/opponent.gd")
 var choice=preload("res://ui/board/path_choice.gd").new()
+var deployment=preload("res://ui/board/deploy_flight.gd").new()
 var picker=preload("res://ui/board/target_picker.gd").new()
 # Отложенный урон, пришедший при смене раунда: показываем его позже.
 var round_hits=[]
@@ -253,6 +256,7 @@ func _ready():
 	add_child(spells)
 	add_child(swap)
 	add_child(picker)
+	add_child(deployment)
 	game.delayed_applied.connect(flights.delayed)
 	game.delayed_struck.connect(func(unit,amount): round_hits.append({"unit":unit,"amount":amount}))
 	add_child(choice)
@@ -312,6 +316,7 @@ func clear_board():
 	parts.impact_layer.queue_redraw()
 	flights.clear()
 	entrance.clear()
+	deployment.clear()
 	if choice.visible: choice.finish(-1)
 	mulligan.close()
 	prediction=null
@@ -525,6 +530,7 @@ func on_spawn(u):
 	u.aura=0.0
 	u.pos=Vector2(1020,120) if u.side else pointer
 	if choice.landing!=null: u.pos=choice.landing
+	elif deployment.landing!=null: u.pos=deployment.landing
 	elif swap.landing!=null: u.pos=swap.landing
 
 # Призванный в атаку спускается сразу на своё место в ряду.
@@ -616,6 +622,7 @@ func destination(u):
 		if index>=bench_slot: index+=1
 	# Соседи освобождают место, пока выбранная форма ещё летит на скамейку.
 	if choice.landing!=null and choice.target==null and u.side==choice.side: count+=1
+	if deployment.active() and !u.side: count+=1
 	return Vector2(bench_x(index,count),132 if u.side else BENCH.get_center().y)
 
 func card_width(u):
@@ -698,7 +705,7 @@ func drawn_card(p):
 
 # Просмотр во время эффектов: ищем карту по тому, что видно на экране.
 func inspect_at(p):
-	var shown=[swap.card_at(to_global(p)) if swap.active() else null,drawn_card(p)]
+	var shown=[swap.card_at(to_global(p)) if swap.active() else null,deployment.card_at(to_global(p)),drawn_card(p)]
 	if spells.preview.visible and Rect2(-173,-250,346,504).has_point(spells.preview.to_local(to_global(p))): shown.push_front(spells.preview)
 	for c in shown:
 		if c!=null and !c.face_down:
@@ -744,6 +751,7 @@ func update_indicators(delta):
 	spells.preview.modulate.a=0.0 if show_result else 1.0
 	swap.modulate.a=spells.preview.modulate.a
 	picker.modulate.a=spells.preview.modulate.a
+	deployment.modulate.a=spells.preview.modulate.a
 	if show_result and (dirty or prediction==null):
 		prediction=game.forecast()
 		dirty=true
@@ -770,6 +778,7 @@ func _process(delta):
 	if busy: update_focus()
 	swap.advance(delta)
 	picker.advance(delta)
+	deployment.advance(delta)
 	update_indicators(delta)
 	stun_fx.advance(delta)
 	animate_zone(delta)
@@ -887,6 +896,7 @@ func surrender():
 	flights.clear()
 	entrance.clear()
 	swap.clear()
+	deployment.clear()
 	choice.hide()
 	if mulligan.visible:
 		mulligan.hide()
@@ -987,8 +997,13 @@ func commit_card(c,target):
 		busy=true
 		swap.drop(target)
 		return
-	if !game.play(hand.find(c),null): return
-	schedule_turn()
+	if !can_play(c): return
+	# Карта сначала показывается в центре, боец выходит после перелёта.
+	var index=hand.find(c)
+	cancel()
+	busy=true
+	auto_wait=0.0
+	deployment.open(index)
 
 # Враги выбраны: боец выходит на поле, на полной скамейке — через замену.
 func finish_pick(index,target,chosen):
@@ -1076,12 +1091,8 @@ func apply_hit():
 	var before=game.displayed_hp(target_side)
 	game.Combat.impact(game,striker,victim,mutual)
 	overflow_hit=before-game.displayed_hp(target_side) if victim!=null else 0
-	sounds.play("nexus" if victim==null else "unit")
-	if overflow_hit>0:
-		# Излишек Пробивания звучит, когда луч долетает до Репутации.
-		var flight=create_tween()
-		flight.tween_interval(IMPACT_TIME/OVERFLOW_SPEED)
-		flight.tween_callback(func(): if !surrendered: sounds.play("nexus"))
+	# Удар с излишком Пробивания звучит одной записью: и по бойцу, и по Репутации.
+	sounds.play("nexus" if victim==null else "overwhelm" if overflow_hit>0 else "unit")
 	struck.emit(striker.lane,target_side,victim==null)
 	dirty=true
 
@@ -1553,7 +1564,9 @@ func draw_stat_rail(inner,side,wide,power,life,base,armored):
 		else:
 			draw_rect(stat,fill)
 		var value=life if i else power
-		txt(value,x,center.y,21,Card.stat_color(value,base.y if i else base.x))
+		# На золоте Стойкости бледные оттенки сливаются с фоном, поэтому цвета гуще.
+		var tint=Card.stat_color(value,base.y,Card.WHITE,ARMOR_RAISED,ARMOR_LOWERED) if i and armored else Card.stat_color(value,base.y if i else base.x)
+		txt(value,x,center.y,21,tint)
 	draw_rect(Rect2(center.x-UNIT_BORDER*.5,top,UNIT_BORDER,height),GOLD)
 	var seam=rail.position.y if side else rail.end.y
 	draw_rect(Rect2(rail.position.x,seam-UNIT_BORDER*.5,rail.size.x,UNIT_BORDER),GOLD)
@@ -2015,7 +2028,7 @@ func _draw():
 	box(Rect2(18,14,126,39),INK,GOLD)
 	txt("Раунд "+str(game.turn),81,33,17,GOLD,true)
 	draw_eye()
-	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !picker.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
+	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !deployment.active() and !picker.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
 		txt(status_text(),640,400,15,GOLD)
 	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)

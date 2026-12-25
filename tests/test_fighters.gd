@@ -73,7 +73,8 @@ func run():
 	game.enemy_hand=[1,0,TEST_ID]
 	game.mana[1]=2
 	field.commit_card(field.hand.back(),null)
-	await create_timer(1.1).timeout
+	while field.busy: await process_frame
+	await create_timer(.3).timeout
 	check(!field.busy and game.can_act(0))
 	for side in 2:
 		var unit=game.group(side).back()

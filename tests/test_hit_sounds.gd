@@ -46,9 +46,9 @@ func run():
 	check(await strike(C.DEREK,false)==["nexus"])
 	# Щит гасит урон, но удар всё равно слышно.
 	check(await strike(C.DEREK,true,true,func(_a,b): b.barrier=true)==["unit"])
-	# Пробивание: сначала удар по бойцу, затем излишек долетает до Репутации.
+	# Пробивание с излишком: один общий звук, луч до Репутации летит без своего.
 	var weak=func(_a,b): b.life=1
-	check(await strike(C.TRIAD,true,false,weak)==["unit","nexus"])
+	check(await strike(C.TRIAD,true,false,weak)==["overwhelm"])
 	# Без излишка Пробивание звучит как обычный удар.
 	var tough=func(_a,b): b.life=20
 	check(await strike(C.TRIAD,true,false,tough)==["unit"])

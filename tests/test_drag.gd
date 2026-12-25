@@ -65,6 +65,14 @@ func run():
 	check(f.bench_slot==2)
 	await create_timer(.35).timeout
 	mouse(Vector2(305,262),1,false)
+	# Сначала карта выходит в центр, модель меняется только после посадки.
+	check(f.busy and f.deployment.active() and f.spells.holds(0) and f.hand_count()==7)
+	check(f.hand.size()==8 and f.game.mana[0]==6 and f.game.group(0).size()==2)
+	await create_timer(f.deployment.RISE+f.deployment.HOLD*.5).timeout
+	check(f.deployment.card.position.distance_to(f.deployment.CENTER)<1)
+	var seat=f.deployment.seat()
+	while f.deployment.active(): await process_frame
+	check(f.game.group(0).back().pos.distance_to(seat)<1)
 	check(f.hand.size()==7 and f.game.mana[0]==2)
 	check(f.game.group(0).size()==3)
 	while f.busy: await process_frame

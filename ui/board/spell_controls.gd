@@ -68,7 +68,7 @@ func queue():
 
 # Карта руки, которая уже лежит на поле значком.
 func holds(index):
-	if game.reserved(index) or field.choice.holds(index) or field.swap.holds(index) or field.picker.holds(index): return true
+	if game.reserved(index) or field.choice.holds(index) or field.swap.holds(index) or field.picker.holds(index) or field.deployment.holds(index): return true
 	if draft!=null and draft.index==index: return true
 	return casting!=null and casting.side==0 and casting.index==index
 
