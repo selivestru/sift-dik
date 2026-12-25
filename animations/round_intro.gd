@@ -18,17 +18,25 @@ const COUNTDOWN_END=LAND+.48
 const BREAK_END=LAND+Shatter.DURATION
 var has_countdown=false
 var expiring=[]
+# Эфемерные погибают в конце прошлого раунда, поэтому раскалываются сразу, до добора.
+var fading=[]
 var stunned=[]
 # Бойцы с отсчётами в прежнем виде, чтобы раскрыть изменения по очереди.
 var watched=[]
+# Все бойцы до смены раунда: просмотр не должен раскрывать будущие изменения.
+var states=[]
 var hits=[]
 var landed=false
 
 func _init(game,first=false):
 	if !first:
 		for unit in game.units:
+			var state=unit.duplicate(true)
+			state.effects=state.effects.filter(func(e): return !e.temporary)
+			states.append({"unit":unit,"before":state})
 			if unit.stunned: stunned.append(unit)
-			if unit.has("countdown") or !unit.delayed.is_empty():
+			if unit.life>0 and game.Abilities.has_skill(unit,"Эфемерность"): fading.append(unit.duplicate(true))
+			elif unit.has("countdown") or !unit.delayed.is_empty():
 				has_countdown=true
 				var old=unit.duplicate(true)
 				watched.append({"unit":unit,"before":old})
@@ -50,6 +58,11 @@ func before(unit):
 	for item in watched:
 		if is_same(item.unit,unit): return item.before
 	return null
+
+func state(unit):
+	for item in states:
+		if is_same(item.unit,unit): return item.before
+	return unit
 
 func lost(unit):
 	var total=0

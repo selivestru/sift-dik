@@ -22,6 +22,9 @@ var draft=null
 var views=[]
 var morph=0.0
 var beams=Node2D.new()
+# Рамки целей. Вместе с лучами лежат под плашками навыков и картами руки.
+var frames=Node2D.new()
+var outlines=[]
 var preview=Card.new()
 const ICON_RADIUS=33.0
 const ICON_STEP=78.0
@@ -32,9 +35,12 @@ func _ready():
 	z_index=72
 	beams.material=ShaderMaterial.new()
 	beams.material.shader=preload("res://shaders/target_beam.gdshader")
-	beams.show_behind_parent=true
 	beams.draw.connect(draw_beams)
-	add_child(beams)
+	frames.draw.connect(draw_frames)
+	for layer in [beams,frames]:
+		layer.z_as_relative=false
+		layer.z_index=field.badges.z_index-1
+		add_child(layer)
 	preview.setup(1)
 	preview.scale=Vector2.ONE*.58
 	preview.hide()
@@ -131,7 +137,7 @@ func selected_side():
 	return game.target_side(field.hand[selected].data,0)
 
 func target_at(point):
-	if selected_side()==-1:
+	if selected_side()==game.ANY_TARGET:
 		for side in 2:
 			if point.distance_to(field.reputation_pos(side))<=49: return side
 	return field.at(point)
@@ -345,8 +351,14 @@ func beam_end(start,target):
 	return center+delta*minf(1,ratio*.94)
 
 func outline(target,tint):
+	outlines.append({"target":target,"tint":tint})
+
+func draw_frames():
+	for item in outlines: draw_frame(item.target,item.tint)
+
+func draw_frame(target,tint):
 	if target is int:
-		for i in 7: draw_circle(target_pos(target),50+i*1.6,Color(tint,.24*(1-i/7.0)),false,2.4,true)
+		for i in 7: frames.draw_circle(target_pos(target),50+i*1.6,Color(tint,.24*(1-i/7.0)),false,2.4,true)
 		return
 	var size=Vector2(field.card_width(target),field.unit_height(target))+Vector2.ONE*2*field.RIM
 	var style=StyleBoxFlat.new()
@@ -356,7 +368,7 @@ func outline(target,tint):
 	style.set_border_width_all(2)
 	style.shadow_color=Color(tint,.5)
 	style.shadow_size=9
-	draw_style_box(style,Rect2(field.unit_center(target)-size*.5,size).grow(1))
+	frames.draw_style_box(style,Rect2(field.unit_center(target)-size*.5,size).grow(1))
 
 # Замена бойца: луч от карты к тому, кого она вытеснит.
 func draw_swap_beam():
@@ -500,7 +512,8 @@ func draw_caption(entry,edge):
 	var note=data.name
 	if selected>=0:
 		note="Выберите врага" if selected_side()==1 else "Выберите союзника"
-		if selected_side()==-1: note="Выберите бойца или Репутацию"
+		if selected_side()==game.ANY_TARGET: note="Выберите бойца или Репутацию"
+		elif selected_side()==game.ANY_FIGHTER: note="Выберите любого бойца"
 		if data.targets>1: note+=" %d из %d"%[targets.size()+1,data.targets]
 	elif entry.side: note="Соперник: "+data.name
 	if width<150: return
@@ -515,6 +528,8 @@ func draw_caption(entry,edge):
 
 func _draw():
 	beams.queue_redraw()
+	frames.queue_redraw()
+	outlines.clear()
 	if field.picker.active():
 		draw_picker()
 		return

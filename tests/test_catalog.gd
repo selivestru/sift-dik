@@ -12,8 +12,8 @@ func check(ok):
 
 func _initialize():
 	var collection=C.collection_ids()
-	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное"}
-	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS]
+	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое"}
+	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH]
 	check(collection.size()==expected.size() and expected.all(func(id): return id in collection))
 	check(collection.filter(func(id): return C.lookup(id).has("speed")).size()==spells.size())
 	var snow_ids=[]
@@ -22,10 +22,12 @@ func _initialize():
 	for id in C._cards:
 		var data=C.lookup(id)
 		if data.name=="Кинуть снежком" or data.art=="snow": snow_ids.append(id)
-		check(id in collection or id in C.PATHS)
+		var guest=id in [C.GUESTS,C.GUESTS_ALT]
+		check(id in collection or id in C.PATHS or guest)
 		check(C.valid_factions(data))
 		for related in C.related_ids(id): check(C._cards.has(related))
-		for suffix in ["","_short","_sidebar"]:
+		# Гостей нет в списках колод, поэтому полоска им не нужна.
+		for suffix in ["","_short"] if guest else ["","_short","_sidebar"]:
 			check(ResourceLoader.exists("res://art/"+data.art+suffix+".webp"))
 	check(snow_ids==[C.SNOW])
 	for id in [C.LOW_BLOW,C.SNOW]: check(C.related_ids(id)==[id])
@@ -40,8 +42,10 @@ func _initialize():
 		var deck=Decks.starter(side)
 		check(deck.cards.size()==40 and deck.cards.all(func(id): return id in collection))
 		# Новые карты есть только в колоде игрока.
-		for id in spells: check(deck.cards.has(id)==(side==0 or id not in [C.LICE,C.SECRETS]))
-		for id in [C.ARIET,C.LICE,C.NICK,C.SECRETS]: check(deck.cards.count(id)==1-side)
+		for id in spells: check(deck.cards.has(id)==(side==0 or id not in [C.LICE,C.SECRETS,C.JAW_PUNCH]))
+		for id in [C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH]: check(deck.cards.has(id)==(side==0))
+		# У игрока каждая карта коллекции есть в двух или трёх копиях.
+		if side==0: check(collection.all(func(id): return deck.cards.count(id) in [2,3]))
 		check(C.deck_matches_factions(deck.cards,deck.factions))
 		var hand=g.enemy_hand if side else g.hand
 		check(hand+g.decks[side]==deck.cards)

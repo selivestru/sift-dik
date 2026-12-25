@@ -16,7 +16,7 @@ func advance(g):
 func _initialize():
 	var g=Game.new()
 	g.reset(false,0)
-	check(C.related_ids(C.JOSY)==[C.JOSY,C.TRIAD] and g.decks[0].count(C.JOSY)==1)
+	check(C.related_ids(C.JOSY)==[C.JOSY,C.TRIAD] and g.decks[0].count(C.JOSY)==3)
 	check(C.deck_matches_factions([C.JOSY],["hots"]) and !C.deck_matches_factions([C.JOSY],["diks"]))
 	g.hand=[C.JOSY]
 	g.mana[0]=2

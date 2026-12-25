@@ -194,12 +194,17 @@ func update_effects():
 	if inspected_unit==null or !field or viewing<0:
 		effects.clear()
 		return
-	# До конца смены раунда не показываем будущие значения.
-	if field.intro and !field.intro.landed: return
 	var present=field.game.units.any(func(u): return is_same(u,inspected_unit))
-	fan.cards[0].current=Vector2i(inspected_unit.power,maxi(0,inspected_unit.life)) if present else null
-	if !present or inspected_unit.life<=0 or full_art or fan.index!=0: effects.clear()
-	else: effects.display(effects.Rows.build(inspected_unit),screen,fan.BAR_HEIGHT)
+	var source=inspected_unit
+	var stats=Vector2i(source.power,maxi(0,source.life))
+	# До конца смены раунда не показываем будущие значения.
+	if field.intro and !field.intro.landed:
+		source=field.intro.state(inspected_unit)
+		stats=field.flights.visible_stats(inspected_unit,stats)
+		stats.y+=field.intro.lost(inspected_unit)
+	fan.cards[0].current=stats if present else null
+	if !present or stats.y<=0 or full_art or fan.index!=0: effects.clear()
+	else: effects.display(effects.Rows.build(source),screen,fan.BAR_HEIGHT)
 
 func open_viewer(card_id):
 	inspected_unit=null
@@ -207,7 +212,10 @@ func open_viewer(card_id):
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))
 	tooltip.hide()
-	if field: field.paused=true
+	# Останавливаем и таймеры, и удары, чтобы за просмотром ничего не пропустить.
+	if field:
+		field.paused=true
+		get_tree().paused=true
 	else:
 		menu.hide_preview()
 		menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
@@ -229,7 +237,9 @@ func close_viewer():
 		fan.clear()
 		inspected_unit=null
 		effects.clear()
-		if field: field.paused=false
+		if field:
+			field.paused=false
+			get_tree().paused=false
 		else: menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
 	viewer.queue_redraw()
 
@@ -384,7 +394,7 @@ func _input(e):
 		field.handle(e)
 		return
 	if field.busy:
-		if field.waiting_for_opponent():
+		if field.waiting_for_opponent() or (click and e.button_index==MOUSE_BUTTON_RIGHT):
 			field.handle(e)
 		return
 	field.handle(e)

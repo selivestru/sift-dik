@@ -2,6 +2,9 @@ extends RefCounted
 
 const Catalog=preload("res://cards/catalog.gd")
 
+# Сколько здоровья нужно бойцу, чтобы блокировать Вспыльчивость.
+const BRASH_HEALTH=3
+
 static func has_skill(unit,skill):
 	return skill in unit.get("granted",[]) or skill in Catalog.lookup(unit.card_id).get("keywords",[])
 
@@ -100,6 +103,14 @@ static func advance_countdowns(game):
 		game.units=game.units.filter(func(unit): return unit.life>0)
 		for unit in expired: on_death(game,unit)
 
+# Эфемерные, которые за раунд так и не ударили, погибают в его конце.
+static func expire_ephemeral(game):
+	var expired=game.units.filter(func(u): return u.life>0 and has_skill(u,"Эфемерность"))
+	if !expired: return
+	for unit in expired: unit.life=0
+	game.units=game.units.filter(func(u): return u.life>0)
+	for unit in expired: on_death(game,unit)
+
 static func on_death(game,fallen):
 	trigger(game,"death",fallen)
 	for unit in game.units:
@@ -170,6 +181,7 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 				if rule.has("skill"): grant_skill(game,source,target,rule.skill)
 			"draw_card": game.draw_card(source.side,rule.card,source)
 			"create_card": game.create_card(source.side,rule.card,source)
+			"summon_attackers": game.summon_attackers(source,rule.cards)
 			"heal": game.heal_reputation(source.side,rule.amount,source)
 			"round_power": boost(game,source,target,rule.amount,0)
 			_: assert(false,"Неизвестный эффект")

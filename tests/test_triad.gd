@@ -78,7 +78,7 @@ func _initialize():
 	check(g.pass_turn(1))
 	check(g.recall(other) and g.play(g.hand.find(C.TRIAD)) and g.units.back().countdown==3)
 	g.reset(false,0)
-	check(g.decks[0].count(C.TRIAD)==1 and !g.decks[1].has(C.TRIAD))
+	check(g.decks[0].count(C.TRIAD)==2 and !g.decks[1].has(C.TRIAD))
 	var josy=g.spawn(0,C.JOSY)
 	triad=g.spawn(0,C.TRIAD)
 	triad.countdown=1

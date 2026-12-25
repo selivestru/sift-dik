@@ -33,7 +33,7 @@ func _initialize():
 		var derek=g.spawn(1,C.DEREK)
 		if defense=="Щит": foe.barrier=true
 		if defense=="Стойкость": foe.granted.append(defense)
-		check(!g.play(0,friend) and !g.play(0,1) and g.play(0,foe))
+		check(g.play(0,friend) and g.cancel_spell(0) and !g.play(0,1) and g.play(0,foe))
 		var preview=g.forecast()
 		check(!foe.stunned and !derek.granted and g.mana[0]==7)
 		resolve(g)

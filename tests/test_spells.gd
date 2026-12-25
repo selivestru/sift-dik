@@ -43,7 +43,7 @@ func _initialize():
 	check(g.mana[0]==1 and g.reserve[0]==0 and g.hand.size()==8)
 	check(g.play(1,1) and g.hp[1]==19)
 	check(g.pending[0].index==4 and g.pending[1].index==2)
-	check(!g.retarget(1,[ally]) and g.retarget(1,[g.group(1)[1]]))
+	check(g.retarget(1,[ally]) and !g.retarget(1,[0]) and g.retarget(1,[g.group(1)[1]]))
 	check(g.cancel_spell(1) and g.cancel_spell(0))
 	check(g.mana[0]==5 and g.reserve[0]==2 and g.hand.size()==7)
 	check(g.can_attack(0) and g.hp[1]==19)

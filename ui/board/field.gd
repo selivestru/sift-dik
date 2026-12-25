@@ -198,7 +198,7 @@ func _ready():
 	badges.draw.connect(draw_badges)
 	add_child(badges)
 	add_child(flights)
-	badges.z_index=flights.z_index+1
+	badges.z_index=flights.z_index+2
 	game.unit_boosted.connect(flights.boost)
 	game.reputation_restored.connect(flights.heal)
 	game.attuned.connect(flights.attune)
@@ -222,6 +222,7 @@ func _ready():
 	end_screen.z_index=120
 	add_child(end_screen)
 	game.spawned.connect(on_spawn)
+	game.reinforced.connect(on_reinforced)
 	game.toughness_blocked.connect(parts.block_damage)
 	game.toughness_gained.connect(parts.armor.bind(.5))
 	game.drawn.connect(on_draw)
@@ -486,6 +487,11 @@ func on_spawn(u):
 	if choice.landing!=null: u.pos=choice.landing
 	elif swap.landing!=null: u.pos=swap.landing
 
+# Призванный в атаку выходит из-за призвавшего и сдвигается на своё место в ряду.
+func on_reinforced(source,unit):
+	unit.pos=source.pos
+	unit.wide=1.0
+
 func hand_layer(index):
 	return badges.z_index+1+index
 
@@ -616,6 +622,40 @@ func pick_hand(p):
 			nearest=i
 	return nearest
 
+# Карта руки там, где она сейчас нарисована, в том числе на лету из колоды.
+func drawn_card(p):
+	var top=null
+	for c in hand:
+		if !c.visible or c.face_down or (top!=null and c.z_index<top.z_index): continue
+		if Rect2(-173,-250,346,504).has_point(c.to_local(to_global(p))): top=c
+	return top
+
+# Просмотр во время эффектов: ищем карту по тому, что видно на экране.
+func inspect_at(p):
+	var shown=[swap.card_at(to_global(p)) if swap.active() else null,drawn_card(p)]
+	if spells.preview.visible and Rect2(-173,-250,346,504).has_point(spells.preview.to_local(to_global(p))): shown.push_front(spells.preview)
+	for c in shown:
+		if c!=null and !c.face_down:
+			inspect.emit(c.card_id)
+			return
+	var unit=at(p)
+	if unit!=null:
+		inspect_unit.emit(unit)
+		return
+	var icon=spells.icon_at(p)
+	if icon>=0:
+		inspect.emit(spells.queue()[icon].kind)
+		return
+	if intro==null: return
+	# Погибшие при смене раунда уже ушли из модели, но ещё видны.
+	var fallen=intro.expiring if intro.elapsed<RoundIntro.BREAK_END else []
+	if intro.elapsed<RoundIntro.Shatter.DURATION: fallen=fallen+intro.fading
+	for old in fallen:
+		var d=(p-old.pos).abs()
+		if d.x<card_width(old)*.5 and d.y<unit_height(old)*.5:
+			inspect.emit(old.card_id)
+			return
+
 func update_focus():
 	var previous=hover
 	hover=-1 if drag!=null or replacement!=null or picker.active() or (busy and !waiting_for_opponent()) or game.ending else pick_hand(pointer)
@@ -737,6 +777,7 @@ func _process(delta):
 		if stun_fx.holding(u): continue
 		if formation_motion!=null and formation_units.any(func(unit): return is_same(unit,u)): continue
 		if intro and intro.expiring and intro.elapsed<RoundIntro.BREAK_END: continue
+		if intro and intro.fading and intro.elapsed<RoundIntro.Shatter.DURATION: continue
 		var dest=pointer if is_same(drag,u) else destination(u)
 		var wide=1.0 if u.lane>=0 or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
 		if u.pos.distance_squared_to(dest)>.001 or absf(u.wide-wide)>.0001: dirty=true
@@ -1098,7 +1139,7 @@ func continue_exchange():
 		await get_tree().create_timer(.30,false).timeout
 		for pair in pairs:
 			for step in game.Combat.steps(pair[0],pair[1]):
-				if step[0].life>0: await strike(step[0],step[1],step[2])
+				if game.Combat.can_strike(step): await strike(step[0],step[1],step[2])
 				while flights.creating() and !game.ending: await get_tree().process_frame
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
@@ -1129,6 +1170,10 @@ func activate_button():
 func handle(e):
 	if choice.visible:
 		if e is InputEventKey and e.keycode==KEY_TAB and !e.pressed: tab_held=false
+		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+			var shown=choice.card_at(e.position)
+			if shown!=null and !shown.face_down: inspect.emit(shown.card_id)
+			return
 		choice.handle(e)
 		return
 	if mulligan.visible:
@@ -1141,12 +1186,14 @@ func handle(e):
 		tab_held=e.pressed
 		return
 	if busy:
-		if waiting_for_opponent() and e is InputEventMouse:
+		if !(e is InputEventMouse): return
+		var waiting=waiting_for_opponent()
+		if waiting:
 			pointer=to_local(e.position)
 			update_focus()
-			if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
-				if hover>=0: inspect.emit(hand[hover].card_id)
-				elif focus!=null: inspect_unit.emit(focus)
+		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+			if waiting and hover>=0: inspect.emit(hand[hover].card_id)
+			else: inspect_at(to_local(e.position))
 		return
 	if picker.active():
 		handle_picker(e)
@@ -1549,6 +1596,8 @@ func draw_badges():
 		var old=intro.before(u) if intro and intro.elapsed<RoundIntro.COUNTDOWN_END else null
 		draw_delays(u,result.delayed if old==null else old.delayed,old!=null)
 	if intro:
+		for unit in intro.fading:
+			if intro.elapsed<.25: draw_skill_badge(unit,unit.pos,skill_icons(unit))
 		for unit in intro.expiring:
 			if intro.elapsed<RoundIntro.LAND+.25:
 				draw_skill_badge(unit,unit.pos,skill_icons(unit))
@@ -1789,6 +1838,7 @@ func animate_enemy_draw():
 
 func draw_round_intro():
 	var t=intro.elapsed
+	for unit in intro.fading: RoundIntro.Shatter.draw(self,unit,t)
 	for unit in intro.expiring:
 		RoundIntro.Shatter.draw(self,unit,t-RoundIntro.LAND)
 

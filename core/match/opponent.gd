@@ -50,12 +50,12 @@ static func arrange(game):
 		if target!=null: game.challenge(unit,target)
 
 static func block(game):
-	# Сначала оставляем подходящих защитников для изворотливых атакующих.
-	for elusive in [true,false]:
+	# Сначала оставляем подходящих защитников для тех, кого может блокировать не каждый.
+	for picky in [true,false]:
 		for lane in game.combat_width:
 			var attacker=game.unit_at_lane(0,lane)
 			if attacker==null or attacker.life<=0: continue
-			if game.unit_at_lane(1,lane)!=null or Abilities.has_skill(attacker,"Изворотливость")!=elusive: continue
+			if game.unit_at_lane(1,lane)!=null or ["Изворотливость","Вспыльчивость"].any(func(key): return Abilities.has_skill(attacker,key))!=picky: continue
 			for defender in game.group(1):
 				if game.enter_combat(defender,lane): break
 

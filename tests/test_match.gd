@@ -22,7 +22,7 @@ func _initialize():
 	Fixture.round_six(game)
 	var ally = game.group(0)[0]
 	var foe=game.group(1)[0]
-	check(!game.play(3,ally))
+	check(game.play(3,ally) and game.cancel_spell(0))
 	check(game.play(1, ally) and ally.life == 2)
 	check(game.reserve[0] == 1 and game.mana[0] == 6)
 	check(game.play(2, foe) and game.pending.size() == 1 and ally.life == 2)

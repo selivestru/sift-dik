@@ -18,11 +18,16 @@ const ARIET = 14
 const LICE = 15
 const NICK = 16
 const SECRETS = 17
+const TOMMY = 18
+const GUESTS = 19
+const GUESTS_ALT = 20
+const JAW_PUNCH = 21
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
-	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS]]
+	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
+	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -46,8 +51,8 @@ static var _cards = {
 	"description":"Нанесите 1 ед. урона любой цели."},
 	LOW_BLOW: {"name":"Удар в пах","art":"low_blow","energy":3,"factions":["hots"],"rarity":"Эпическая",
 	"quote":"Никогда больше не дерись с моими друзьями!",
-	"speed":"Быстрое","targets":1,"target_side":"enemy","target_damage":2,"stun":true,"hit_style":"kick",
-	"description":"Нанесите 2 ед. урона врагу\nи Оглушите его."},
+	"speed":"Быстрое","targets":1,"target_side":"fighter","target_damage":2,"stun":true,"hit_style":"kick",
+	"description":"Нанесите 2 ед. урона любому\nбойцу и Оглушите его."},
 	TREMOLO: tremolo("Тремоло",3,3,[], "Розыгрыш: выберите путь —\nТремоло CHICK, Тремоло Neutral\nили Тремоло DIK.",{"play":{"choices":PATHS}}),
 	CHICK: tremolo("Тремоло CHICK",2,4,["Стойкость"],"Поддержка: дайте Щит\nподдерживаемому союзнику.",{
 		"base":TREMOLO,"triggers":{"attack":[{"target":"right","effect":"barrier"}]}}),
@@ -85,8 +90,8 @@ static var _cards = {
 	"triggers":{"summon":[{"target":"chosen","count":2,"effect":"delayed_damage","card":LICE}]}},
 	LICE: {"name":"Лобковые вши","art":"pubic_lice","energy":1,"factions":["hots"],"rarity":"Редкая",
 	"quote":"Это не аллергия, да?",
-	"speed":"Медленное","targets":1,"target_side":"enemy","delay":2,"delayed_damage":2,
-	"description":"Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nвражескому бойцу."},
+	"speed":"Медленное","targets":1,"target_side":"fighter","delay":2,"delayed_damage":2,
+	"description":"Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nлюбому бойцу."},
 	NICK: {"name":"Ник","art":"nick","energy":3,"factions":["diks"],"rarity":"Обычная",
 	"quote":"ДИКи заставили меня почувствовать, что я кто-то.",
 	"attack":3,"health":2,"keywords":[],
@@ -95,8 +100,25 @@ static var _cards = {
 	SECRETS: {"name":"Выложить все секреты","art":"nick_secrets","energy":4,"factions":["diks"],"rarity":"Эпическая",
 	"quote":"И меня легко обвинить! Как будто вы все такие охуенно идеальные?",
 	"speed":"Медленное","targets":0,"everyone":true,"target_damage":3,"hit_style":"shockwave",
-	"description":"Нанесите 3 ед. урона\nВСЕМ бойцам на поле."}
+	"description":"Нанесите 3 ед. урона\nВСЕМ бойцам на поле."},
+	TOMMY: {"name":"Томми","art":"tommy","energy":5,"factions":["diks"],"rarity":"Легендарная",
+	"quote":"ДИК — это звание, которое зарабатывается ценой жертв и верности.",
+	"attack":3,"health":4,"keywords":["Вспыльчивость"],
+	"description":"Атака: призовите в атаку\n2 карты Гости вечеринки.",
+	"triggers":{"attack":[{"target":"self","effect":"summon_attackers","cards":[GUESTS,GUESTS_ALT]}]}},
+	GUESTS: party_guests("party_guests_1",{"token":true}),
+	GUESTS_ALT: party_guests("party_guests_2",{"base":GUESTS}),
+	JAW_PUNCH: {"name":"Удар в челюсть","art":"jaw_punch","energy":3,"factions":["diks"],"rarity":"Редкая",
+	"quote":"Ах ты, ублюдок!",
+	"speed":"Быстрое","targets":1,"target_side":"fighter","target_damage":3,"hit_style":"kick",
+	"description":"Нанесите 3 ед. урона\nлюбому бойцу."}
 }
+
+# Два варианта отличаются только иллюстрацией.
+static func party_guests(art,extra):
+	return {"name":"Гости вечеринки","art":art,"energy":1,"factions":["diks"],"rarity":"Обычная",
+		"quote":"ДИКи! ДИКи! ДИКи! ДИКи!",
+		"attack":1,"health":1,"keywords":["Эфемерность"],"description":""}.merged(extra)
 
 static func tremolo(title,power,life,skills,description,extra):
 	return {"name":title,"art":"tremolo","energy":3,"factions":["diks"],"rarity":"Легендарная",
@@ -106,8 +128,12 @@ static func tremolo(title,power,life,skills,description,extra):
 static func base_id(id):
 	return lookup(id).get("base",id)
 
+# Формы и призываемые бойцы (token) появляются только в матче и в просмотре связанных карт.
+static func collectible(id):
+	return base_id(id)==id and !lookup(id).get("token",false)
+
 static func collection_ids():
-	return _cards.keys().filter(func(id): return base_id(id)==id)
+	return _cards.keys().filter(collectible)
 
 static func valid_factions(data):
 	return Factions.valid(data.factions,2 if data.has("attack") else 1)
@@ -117,7 +143,7 @@ static func deck_matches_factions(deck,chosen):
 	for id in deck:
 		if !_cards.has(id): return false
 		var data=lookup(id)
-		if base_id(id)!=id or !valid_factions(data) or !Factions.matches(data.factions,chosen): return false
+		if !collectible(id) or !valid_factions(data) or !Factions.matches(data.factions,chosen): return false
 	return true
 
 static func lookup(kind):

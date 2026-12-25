@@ -4,6 +4,8 @@ const Catalog = preload("res://cards/catalog.gd")
 const Abilities=preload("res://core/match/abilities.gd")
 const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
+# Бойца призвали сразу в атаку. Сигнал приходит после spawned.
+signal reinforced(source,unit)
 signal toughness_gained(unit)
 signal damage_dealt(target,amount)
 signal stun_applied(source,target,previous_lane)
@@ -129,10 +131,10 @@ func clear_match(owner):
 	mana=[1,1]
 	reserve=[0,0]
 
-func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[]):
+func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1):
 	var data=card_data(card_id)
 	if data.has("speed"): return null
-	var u={"side":side,"card_id":card_id,"lane":-1,"power":data.attack,
+	var u={"side":side,"card_id":card_id,"lane":lane,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"blocked":false,"stunned":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
@@ -141,6 +143,14 @@ func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[]):
 	spawned.emit(u)
 	Abilities.trigger(self,"summon",u,null,null,chosen)
 	return u
+
+# Призванные встают справа от всех атакующих. Кому не хватило места на поле, те не выходят.
+func summon_attackers(source,cards):
+	for id in cards:
+		var row=group(source.side,true).size()
+		if row+group(source.side).size()>=MAX_UNITS: return
+		combat_width=row+1
+		reinforced.emit(source,spawn(source.side,id,-1,[],row))
 
 func finish(result):
 	ending=result
@@ -249,6 +259,7 @@ func can_arrange(u):
 func can_block(u,lane):
 	var attacker_unit=unit_at_lane(round_owner,lane)
 	if u.stunned or attacker_unit==null or attacker_unit.life<=0: return false
+	if Abilities.has_skill(attacker_unit,"Вспыльчивость") and u.life<Abilities.BRASH_HEALTH: return false
 	return !Abilities.has_skill(attacker_unit,"Изворотливость") or Abilities.has_skill(u,"Изворотливость")
 
 func valid_block_slot(u,lane):
@@ -281,14 +292,19 @@ func affordable(data,side=0):
 func card_data(kind):
 	return Catalog.lookup(kind)
 
+# Кого можно выбрать, кроме одной из сторон: любого бойца или Репутацию либо только любого бойца.
+const ANY_TARGET=-1
+const ANY_FIGHTER=-2
+
 func target_side(data,side):
-	if data.get("target_side")=="any": return -1
+	if data.get("target_side")=="any": return ANY_TARGET
+	if data.get("target_side")=="fighter": return ANY_FIGHTER
 	return 1-side if data.get("target_side","ally")=="enemy" else side
 
 func enough_targets(data,side):
 	var team=target_side(data,side)
-	if team==-1: return true
-	return units.filter(func(u): return u.side==team and u.life>0).size()>=data.targets
+	if team==ANY_TARGET: return true
+	return units.filter(func(u): return (team==ANY_FIGHTER or u.side==team) and u.life>0).size()>=data.targets
 
 func can_play(data,side=0):
 	if ending or priority!=side or phase not in [Phase.ACTION,Phase.BLOCK,Phase.RESPONSE] or !affordable(data,side): return false
@@ -311,8 +327,8 @@ func remove_card(index,side):
 
 func valid_target(unit,side):
 	# Целое число обозначает сторону счётчика Репутации, словарь — бойца.
-	if unit is int: return side==-1 and unit in [0,1]
-	return units.any(func(u): return is_same(u,unit) and (side==-1 or u.side==side) and u.life>0)
+	if unit is int: return side==ANY_TARGET and unit in [0,1]
+	return units.any(func(u): return is_same(u,unit) and (side in [ANY_TARGET,ANY_FIGHTER] or u.side==side) and u.life>0)
 
 func valid_targets(targets,data,caster):
 	if targets.size()!=data.targets: return false
@@ -654,6 +670,7 @@ func check_result():
 		else: finish("Победа" if hp[1]==0 else "Поражение")
 
 func _next_round():
+	Abilities.expire_ephemeral(self)
 	for u in units:
 		u.barrier=false
 		u.stunned=false

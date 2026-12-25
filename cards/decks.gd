@@ -10,23 +10,25 @@ var items=[]
 var inventory={}
 var load_failed=false
 
-# Обе временные колоды превышают лимит повторов. В редактор они не попадают.
+# У игрока все карты коллекции примерно поровну: по две или три копии. Новую карту добавляйте
+# вместо лишней копии. Первые карты без перемешивания используют тесты, их порядок не меняйте.
+static func player_starter():
+	return [
+		C.LILY,C.SNOW,C.DEREK,C.LOW_BLOW,C.TREMOLO,C.TOGETHER,C.DEREK,C.JOSY,
+		C.DEREK,C.TRIAD,C.ARIET,C.MAYA,C.LILY,C.SNOW,C.MAYA,C.LOW_BLOW,
+		C.TREMOLO,C.TOGETHER,C.NICK,C.SNOW,C.TOMMY,C.JAW_PUNCH,C.JOSY,C.LICE,
+		C.LILY,C.ARIET,C.MAYA,C.SECRETS,C.TREMOLO,C.NICK,C.TOMMY,C.JAW_PUNCH,
+		C.ARIET,C.JOSY,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.LICE,C.TRIAD]
+
+# Временная колода соперника превышает лимит повторов. В редактор обе колоды не попадают.
 static func starter(side=0):
-	var pattern=[C.DEREK,C.SNOW,C.DEREK,C.LOW_BLOW,C.DEREK,C.TOGETHER]
 	var cards=[]
-	for i in SIZE: cards.append(pattern[i%pattern.size()])
-	for i in [0,12,24]: cards[i]=C.LILY
-	for i in [4,16,28]: cards[i]=C.TREMOLO
-	if side==0:
-		cards[7]=C.JOSY
-		cards[9]=C.TRIAD
-		for i in [11,14,26]: cards[i]=C.MAYA
-		cards[17]=C.TOGETHER
-		cards[23]=C.DEREK
-		cards[32]=C.ARIET
-		cards[34]=C.NICK
-		cards[35]=C.SECRETS
-		cards[38]=C.LICE
+	if side==0: cards=player_starter()
+	else:
+		var pattern=[C.DEREK,C.SNOW,C.DEREK,C.LOW_BLOW,C.DEREK,C.TOGETHER]
+		for i in SIZE: cards.append(pattern[i%pattern.size()])
+		for i in [0,12,24]: cards[i]=C.LILY
+		for i in [4,16,28]: cards[i]=C.TREMOLO
 	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots","jocks"]}
 
 # Перебираем решения заново после каждой правки. Сначала пробуем одну фракцию, затем две и три.

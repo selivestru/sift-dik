@@ -149,7 +149,7 @@ func countdowns():
 func spell():
 	var game=fresh(C.LICE)
 	var derek=game.group(1)[1]
-	check(!game.play(0,game.group(0)[0]) and game.play(0,derek))
+	check(game.play(0,game.group(0)[0]) and game.cancel_spell(0) and game.play(0,derek))
 	# Прогноз накладывает эффект только на копию и не заглядывает в следующий раунд.
 	var expected=game.forecast()
 	check(turns(expected.units[3])==[2] and expected.units[3].life==3 and derek.delayed.is_empty())
