@@ -18,7 +18,7 @@ const COUNTDOWN_END=LAND+.48
 const BREAK_END=LAND+Shatter.DURATION
 var has_countdown=false
 var expiring=[]
-# Эфемерные погибают в конце прошлого раунда, поэтому раскалываются сразу, до добора.
+# Эфемерные погибают в конце прошлого раунда, поэтому раскалываются сразу, до добора. Показывает ephemeral_break.gd.
 var fading=[]
 var stunned=[]
 # Бойцы с отсчётами в прежнем виде, чтобы раскрыть изменения по очереди.

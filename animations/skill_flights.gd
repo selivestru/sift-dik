@@ -518,7 +518,7 @@ func draw_damage(h):
 	var t=h.age/IMPACT_END
 	var p=h.pos
 	# Удалённый из модели боец на мгновение остаётся в точке попадания.
-	if h.get("ghost",true) and h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
+	if h.get("ghost",true) and field.crumble.find(h.target)==null and h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
 		var u=h.target
 		var size=Vector2(field.card_width(u),field.unit_height(u))
 		var fade_out=smoothstep(0,.32,h.age)

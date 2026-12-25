@@ -81,6 +81,8 @@ const BATTLE_HEIGHT=FIGHT.size.y-2*(ZONE_PAD+RIM)
 var halos=Node2D.new()
 var mist=Node2D.new()
 var shield=Node2D.new()
+# Гибель эфемерных бойцов: трещины, затем мелкие осколки.
+var crumble=preload("res://animations/ephemeral_break.gd").new()
 var shatter=preload("res://animations/barrier_break.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var flights=preload("res://animations/skill_flights.gd").new()
@@ -193,6 +195,8 @@ func _ready():
 	add_child(shield)
 	add_child(shatter)
 	game.barrier_broken.connect(shatter.start)
+	crumble.field=self
+	game.perished.connect(on_perished)
 	add_child(parts)
 	add_child(stun_fx)
 	game.stun_applied.connect(stun_fx.start)
@@ -280,6 +284,7 @@ func clear_board():
 	swap.clear()
 	round_hits.clear()
 	shatter.clear()
+	crumble.clear()
 	stun_fx.clear()
 	parts.catches.clear()
 	parts.armor_effects.clear()
@@ -304,12 +309,18 @@ func clear_board():
 	enemy_summon_round=-1
 	portraits.clear()
 
+func on_perished(unit):
+	if game.Abilities.has_skill(unit,"Эфемерность"): crumble.start(unit)
+
 func start_intro(snapshot):
 	auto_wait=0.0
 	cancel()
 	intro=snapshot
 	intro.settle(game,round_hits.duplicate())
 	round_hits.clear()
+	# Погибших в конце раунда показываем с прежними характеристиками.
+	crumble.clear()
+	for unit in intro.fading: crumble.start(unit)
 	flights.begin_round()
 	busy=true
 	timeout=0
@@ -384,6 +395,8 @@ func land_round():
 		flights.impacts.back().row=rows.filter(func(u): return is_same(u,hit.unit)).size()
 		rows.append(hit.unit)
 	if rows: sounds.play("unit")
+	# Раскол по собственному Отсчёту длится столько же, сколько распад эфемерного.
+	if intro.expiring.any(func(u): return u.get("countdown",0)==1): sounds.play("ephemeral_death")
 
 # Временный сценарий до этапа решений соперника. Каждый ход проходит через модель.
 func schedule_turn():
@@ -667,10 +680,9 @@ func inspect_at(p):
 	if icon>=0:
 		inspect.emit(spells.queue()[icon].kind)
 		return
-	if intro==null: return
-	# Погибшие при смене раунда уже ушли из модели, но ещё видны.
-	var fallen=intro.expiring if intro.elapsed<RoundIntro.BREAK_END else []
-	if intro.elapsed<RoundIntro.Shatter.DURATION: fallen=fallen+intro.fading
+	# Погибшие уже ушли из модели, но ещё видны.
+	var fallen=crumble.entries.map(func(e): return e.unit)
+	if intro and intro.elapsed<RoundIntro.BREAK_END: fallen=fallen+intro.expiring
 	for old in fallen:
 		var d=(p-old.pos).abs()
 		if d.x<card_width(old)*.5 and d.y<unit_height(old)*.5:
@@ -719,6 +731,7 @@ func _process(delta):
 		return
 	flights.advance(delta)
 	entrance.advance(delta)
+	crumble.advance(delta)
 	update_turn(delta)
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
 	if busy: update_focus()
@@ -801,7 +814,7 @@ func _process(delta):
 		if stun_fx.holding(u): continue
 		if formation_motion!=null and formation_units.any(func(unit): return is_same(unit,u)): continue
 		if intro and intro.expiring and intro.elapsed<RoundIntro.BREAK_END: continue
-		if intro and intro.fading and intro.elapsed<RoundIntro.Shatter.DURATION: continue
+		if crumble.blocking() and !is_same(drag,u): continue
 		var dest=pointer if is_same(drag,u) else destination(u)
 		var wide=1.0 if u.lane>=0 or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
 		if u.pos.distance_squared_to(dest)>.001 or absf(u.wide-wide)>.0001: dirty=true
@@ -1081,7 +1094,7 @@ func draw_impact():
 		draw_line(tail,head,light,4,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty()
+	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1170,6 +1183,7 @@ func continue_exchange():
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
 			await get_tree().create_timer(.24,false).timeout
+		while crumble.active(): await get_tree().process_frame
 		game.finish_combat()
 		dirty=true
 		await get_tree().create_timer(.36,false).timeout
@@ -1618,9 +1632,9 @@ func draw_badges():
 		var result=prediction.units[i] if prediction!=null else u
 		if result.life<=0 or entrance.hidden(u): continue
 		draw_skill_badge(u,unit_center(u),skill_icons(result),countdown_mark(result))
+	for entry in crumble.entries:
+		if entry.age<crumble.SPLIT: draw_skill_badge(entry.unit,unit_center(entry.unit),skill_icons(entry.unit),countdown_mark(entry.unit))
 	if intro:
-		for unit in intro.fading:
-			if intro.elapsed<.25: draw_skill_badge(unit,unit.pos,skill_icons(unit))
 		for unit in intro.expiring:
 			if intro.elapsed<RoundIntro.LAND+.25:
 				draw_skill_badge(unit,unit.pos,skill_icons(unit),countdown_mark(unit))
@@ -1699,9 +1713,10 @@ func skill_tip(point):
 	return []
 
 func unit_center(u):
-	if is_same(u,striker): return u.pos+strike_offset-recoil()
-	if is_same(u,victim): return u.pos+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return u.pos+flights.shake(u)+entrance.offset(u)
+	var base=u.pos+crumble.shake(u)
+	if is_same(u,striker): return base+strike_offset-recoil()
+	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
+	return base+flights.shake(u)+entrance.offset(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -1727,7 +1742,7 @@ func draw_unit(u):
 	if entrance.hidden(u): return
 	var active=is_same(u,striker)
 	var hit=is_same(u,victim)
-	if u.life<=0 and (!(active or hit) or impact_age>.24):
+	if u.life<=0 and !crumble.holding(u) and (!(active or hit) or impact_age>.24):
 		draw_defeated(u)
 		return
 	var p=unit_center(u)
@@ -1772,6 +1787,7 @@ func draw_unit(u):
 	if u.forced: box(frame.grow(2),Color.TRANSPARENT,ROSE,7,2)
 	if (active or hit) and impact_age<.24 and !shatter.flashing(u):
 		draw_unit_effect(frame,rect,Color(ROSE if hit else WHITE,.55*pow(1-impact_age/.24,2)))
+	crumble.draw_cracks(u)
 
 func placeholder(p,w,h):
 	var rect=Rect2(p.x-w*.5-3,p.y-h*.5-3,w+6,h+6)
@@ -1846,7 +1862,6 @@ func animate_enemy_draw():
 
 func draw_round_intro():
 	var t=intro.elapsed
-	for unit in intro.fading: RoundIntro.Shatter.draw(self,unit,t)
 	for unit in intro.expiring:
 		RoundIntro.Shatter.draw(self,unit,t-RoundIntro.LAND)
 
@@ -1967,6 +1982,10 @@ func _draw():
 		for u in game.units:
 			if !is_same(u,drag) and !is_same(u,striker): draw_unit(u)
 	for item in swap.debris: swap.Shatter.draw(self,item.unit,swap.Shatter.SPLIT+item.age)
+	# Убитые заклинанием или концом раунда уже ушли из модели.
+	for entry in crumble.entries:
+		if crumble.holding(entry.unit) and !game.units.any(func(u): return is_same(u,entry.unit)): draw_unit(entry.unit)
+	crumble.draw()
 	if drag is Dictionary: draw_unit(drag)
 	if striker!=null: draw_unit(striker)
 	draw_impact()

@@ -112,6 +112,7 @@ static func expire_ephemeral(game):
 	for unit in expired: on_death(game,unit)
 
 static func on_death(game,fallen):
+	game.perished.emit(fallen)
 	trigger(game,"death",fallen)
 	for unit in game.units:
 		if unit.side==fallen.side and unit.life>0:
