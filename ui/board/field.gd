@@ -1412,15 +1412,12 @@ func draw_stat_rail(inner,side,wide,power,life,base,armored):
 		var radius=maxf(0,INNER_RADIUS-(inner.size.x*.5-stat.size.x))
 		if i and armored:
 			draw_armor_cell(stat,side,radius)
-			# На золотой пластине Стойкости цвета темнее.
-			txt(life,x+1,center.y+1,21,Card.stat_color(life,base.y,Color("633007"),Color("0d5a24"),Color("a30b1c")))
 		elif radius>0:
 			draw_colored_polygon(unit_panel_points(stat,1-side,radius,i),fill)
 		else:
 			draw_rect(stat,fill)
-		if !i or !armored:
-			var value=life if i else power
-			txt(value,x,center.y,21,Card.stat_color(value,base.y if i else base.x))
+		var value=life if i else power
+		txt(value,x,center.y,21,Card.stat_color(value,base.y if i else base.x))
 	draw_rect(Rect2(center.x-UNIT_BORDER*.5,top,UNIT_BORDER,height),GOLD)
 	var seam=rail.position.y if side else rail.end.y
 	draw_rect(Rect2(rail.position.x,seam-UNIT_BORDER*.5,rail.size.x,UNIT_BORDER),GOLD)
