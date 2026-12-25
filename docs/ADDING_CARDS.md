@@ -168,6 +168,8 @@ NEW_SPELL: {"name":"Имя заклинания","art":"new_spell","energy":2,"f
 | Анимация урона | `PACE`, `LIFE`, `land()` и `_draw()` в [hit_styles.gd](../animations/hit_styles.gd). Одного нового значения `hit_style` мало: без записи в `PACE` игра выдаст ошибку. Эффект на всё поле рисует отдельный файл, образец — [secret_wave.gd](../animations/secret_wave.gd) |
 | Звук | `STREAMS` в [hit_sounds.gd](../audio/hit_sounds.gd), файл в `audio/sfx/` |
 
+Отдельную логику одной карты можно не вписывать в общие функции. Дополнительное условие задаётся скриптом `condition` с методом `matches(game, source, target)`, сам эффект — скриптом `handler` со статическим методом `resolve(game, source, rule)`.
+
 3. Эффект меняет только переданное состояние `game`. Иначе прогноз испортит настоящую партию.
 4. Опишите механику в [KEYWORDS.md](KEYWORDS.md), после проверок поставьте в справочнике «Готово».
 
