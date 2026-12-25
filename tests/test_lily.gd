@@ -80,7 +80,7 @@ func forced():
 	check(g.return_to_bench(lily) and !other.forced and other.lane==-1)
 	check(g.enter_combat(lily) and g.challenge(lily,other))
 	check(g.declare_attack(0) and !g.return_to_bench(other))
-	check(g.confirm_blocks(1) and g.skip_response(0))
+	check(g.confirm_blocks(1) and g.phase==g.Phase.LOCKED and !g.skip_response(0))
 	var sim=g.forecast()
 	for pair in g.prepare_combat(): g.hit(pair[0],pair[1])
 	check(g.units==sim.units and lily.life==1 and other.life==0)
@@ -91,12 +91,26 @@ func forced():
 	var derek=g.spawn(0,C.DEREK)
 	check(g.play(0) and g.pass_turn(1) and g.enter_combat(derek))
 	check(g.challenge(derek,enemy) and g.declare_attack(0))
-	check(g.confirm_blocks(1) and g.skip_response(0))
+	check(g.confirm_blocks(1) and g.phase==g.Phase.LOCKED and !g.skip_response(0))
 	for pair in g.prepare_combat(): g.hit(pair[0],pair[1])
 	g.finish_combat()
 	check(!enemy.forced and enemy.granted==["Уязвимость"])
 	check(g.pass_turn(1) and g.pass_turn(0))
 	check(g.enter_combat(enemy) and g.declare_attack(1) and !g.enter_combat(derek,0))
+
+	# Быстрое заклинание самого атакующего уже подтверждено. Новый ответ
+	# ему не положен, очередь разыгрывается перед ударами.
+	g=fresh(1)
+	var neutral=g.spawn(1,C.NEUTRAL)
+	victim=g.spawn(0,C.MAYA)
+	g.enemy_hand=[C.JAW_PUNCH]
+	check(g.enter_combat(neutral) and g.challenge(neutral,victim))
+	check(g.play(0,victim,1) and g.declare_attack(1))
+	check(g.confirm_blocks(0) and g.phase==g.Phase.RESOLVING)
+	sim=g.forecast()
+	check(g.resolve_next() and victim.life==0 and g.prepare_combat().is_empty())
+	g.finish_combat()
+	check(g.can_act(0) and g.hp==sim.hp and g.hp[0]==20)
 
 func opponent():
 	var g=fresh()

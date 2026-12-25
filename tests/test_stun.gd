@@ -21,7 +21,33 @@ func fresh():
 func resolve(g):
 	check(g.confirm_spells(0) and g.skip_response(1) and g.resolve_next())
 
+func unconfirmed():
+	# Снятие атакующего до объявления освобождает его цель и сдвигает ряд.
+	var game=fresh()
+	var caller=game.spawn(0,C.NEUTRAL)
+	var next=game.spawn(0,C.DEREK)
+	var forced=game.spawn(1,C.DEREK)
+	check(game.enter_combat(caller) and game.enter_combat(next) and game.challenge(caller,forced))
+	A.stun(game,null,caller)
+	check(caller.lane==-1 and forced.lane==-1 and !forced.forced and next.lane==0)
+
+	# Взрывное действие до подтверждения обычного блока не оставляет преграды.
+	for kill in [false,true]:
+		var g=fresh()
+		var attacker=g.spawn(0,C.DEREK)
+		var defender=g.spawn(1,C.ARIET)
+		check(g.enter_combat(attacker) and g.declare_attack(0) and g.enter_combat(defender,0))
+		if kill: check(g.play(1,defender,1))
+		else: A.stun(g,null,defender)
+		check(defender.lane==-1 and !attacker.blocked and g.confirm_blocks(1))
+		if kill: check(g.skip_response(0))
+		var expected=g.forecast()
+		for pair in g.prepare_combat(): g.hit(pair[0],pair[1])
+		g.finish_combat()
+		check(g.hp[1]==19 and g.hp==expected.hp)
+
 func _initialize():
+	unconfirmed()
 	for side in 2:
 		var empty=fresh()
 		check(!empty.play(0,side) and empty.play(1,side) and empty.hp[side]==19)

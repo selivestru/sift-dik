@@ -50,14 +50,40 @@ static func arrange(game):
 		if target!=null: game.challenge(unit,target)
 
 static func block(game):
-	# Сначала оставляем подходящих защитников для тех, кого может блокировать не каждый.
-	for picky in [true,false]:
-		for lane in game.combat_width:
-			var attacker=game.unit_at_lane(0,lane)
-			if attacker==null or attacker.life<=0: continue
-			if game.unit_at_lane(1,lane)!=null or ["Изворотливость","Вспыльчивость"].any(func(key): return Abilities.has_skill(attacker,key))!=picky: continue
-			for defender in game.group(1):
-				if game.enter_combat(defender,lane): break
+	var defenders=game.group(1).filter(game.can_arrange)
+	if defenders.is_empty(): return
+	var special=[]
+	var ordinary=[]
+	var candidates={}
+	for lane in game.combat_width:
+		var attacker=game.unit_at_lane(0,lane)
+		if attacker==null or attacker.life<=0 or game.unit_at_lane(1,lane)!=null: continue
+		if Abilities.has_skill(attacker,"Изворотливость") or Abilities.has_skill(attacker,"Вспыльчивость"):
+			special.append(lane)
+		else: ordinary.append(lane)
+		candidates[lane]=[]
+		for i in defenders.size():
+			if game.valid_block_slot(defenders[i],lane): candidates[lane].append(i)
+	var assigned={}
+	for lane in special+ordinary:
+		if assigned.size()==defenders.size(): break
+		_assign_block(lane,candidates,assigned,{})
+	for i in assigned: game.enter_combat(defenders[i],assigned[i])
+
+# Сначала берём свободного защитника. Занятого переводим только если нашли
+# ему замену. Индексы различают одинаковые копии, глубина ограничена полем.
+static func _assign_block(lane,candidates,assigned,visited):
+	for i in candidates[lane]:
+		if !assigned.has(i):
+			assigned[i]=lane
+			return true
+	for i in candidates[lane]:
+		if visited.has(i): continue
+		visited[i]=true
+		if _assign_block(assigned[i],candidates,assigned,visited):
+			assigned[i]=lane
+			return true
+	return false
 
 static func snow_target(game):
 	if game.hp[0]==1: return 0

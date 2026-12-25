@@ -4,6 +4,7 @@ const Fixture=preload("res://tests/fixture.gd")
 
 var failed=false
 var f
+var redraws=0
 
 func check(ok):
 	if !ok:
@@ -25,7 +26,15 @@ func run():
 	f.auto_pass=false
 	var fx=f.card_draw
 	var Intro=f.RoundIntro
+	await create_timer(.8).timeout
+	# Новая инициатива меняет поле один раз. Пульсация дальше идёт отдельным слоем.
+	f.draw.connect(func(): redraws+=1)
+	f.active_side=-1
 	await create_timer(.3).timeout
+	check(redraws==1 and f.initiative_light.self_modulate.a>.7)
+	await create_timer(.3).timeout
+	check(redraws==1 and is_equal_approx(f.initiative_light.self_modulate.a,.28))
+	var styles=f.styles.size()
 	var own=f.hand.size()
 	var foe=f.game.enemy_hand.size()
 	# Два паса подряд начинают новый раунд.
@@ -47,6 +56,7 @@ func run():
 	await create_timer(.6).timeout
 	check(card.visible and !card.face_down and card.skew==0 and card.position.y>600)
 	check(card.z_index==f.hand_layer(f.hand.size()-1) and !fx.shadows and !fx.foe.visible)
+	check(f.styles.size()<styles+10)
 	# Сдача посреди добора убирает летящую карту соперника.
 	f.start_intro(Intro.new(f.game))
 	f.game.deal(1)

@@ -133,7 +133,8 @@ static func scroll(parent,rect,columns=1,gap=10):
 	sc.add_child(grid)
 	return grid
 
-static func clear_children(parent):
+static func clear_children(parent,keep=null):
 	for node in parent.get_children():
+		if node==keep: continue
 		parent.remove_child(node)
 		node.queue_free()

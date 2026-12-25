@@ -11,4 +11,4 @@ static func animate(board,travel,direct):
 	motion.tween_interval(.085)
 	motion.tween_property(board,"strike_offset",Vector2.ZERO,.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	motion.tween_interval(.125)
-	await motion.finished
+	return motion

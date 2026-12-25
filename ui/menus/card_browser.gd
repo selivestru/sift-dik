@@ -19,8 +19,27 @@ var all_factions
 var grid
 var cards={}
 var copies={}
+var cells={}
+var no_matches
 var total
 var grey=ShaderMaterial.new()
+static var icons={}
+
+static func warm_icons(tree):
+	for key in C.Factions.NAMES:
+		C.Factions.icon(key)
+		await tree.process_frame
+	for key in SKILLS:
+		if !icons.has(key): icons[key]=skill_icon(key)
+		await tree.process_frame
+
+# Сохраняем команды рисования, но полностью выключаем ввод вне страницы.
+func park(bounds):
+	position=bounds+Vector2(32,32)
+	mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
+	focus_behavior_recursive=Control.FOCUS_BEHAVIOR_DISABLED
+	for opt in [availability,kind,rarity,skill]:
+		opt.get_popup().hide()
 
 func filter_state():
 	return {"query":search.text,"availability":availability.selected,"kind":kind.selected,
@@ -65,6 +84,7 @@ func build(store,editing,state={}):
 		costs=state.costs
 		for n in costs: skin_button(cost_buttons[n-1],true)
 	update_factions()
+	build_grid()
 	refresh()
 	if state: grid.get_parent().set_deferred("scroll_vertical",state.offset)
 
@@ -83,9 +103,11 @@ func options(x,w,entries,icon_kind=""):
 	opt.clip_text=true
 	for item in entries:
 		if icon_kind=="rarity" and Card.GEMS.has(item):
-			opt.add_icon_item(gem_icon(Card.GEMS[item]),item)
+			if !icons.has(item): icons[item]=gem_icon(Card.GEMS[item])
+			opt.add_icon_item(icons[item],item)
 		elif icon_kind=="skill" and item in SKILLS:
-			opt.add_icon_item(skill_icon(item),item)
+			if !icons.has(item): icons[item]=skill_icon(item)
+			opt.add_icon_item(icons[item],item)
 		else: opt.add_item(item)
 	opt.item_selected.connect(func(_index):
 		fit_option_text(opt)
@@ -100,17 +122,17 @@ func fit_option_text(opt):
 		font_size-=1
 	opt.add_theme_font_size_override("font_size",font_size)
 
-func svg_icon(content):
+static func svg_icon(content):
 	var source='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">'+content+'</svg>'
 	var image=Image.new()
 	image.load_svg_from_string(source)
 	return ImageTexture.create_from_image(image)
 
-func gem_icon(color):
+static func gem_icon(color):
 	var bright=color.lightened(.27)
 	return svg_icon('<path d="M10 1L19 10 10 19 1 10Z" fill="#101929"/><path d="M10 3L17 10 10 17 3 10Z" fill="#%s"/><path d="M10 5L14 9 10 13 6 9Z" fill="#%s"/>' % [color.to_html(false),bright.to_html(false)])
 
-func skill_icon(key):
+static func skill_icon(key):
 	if Card.Skills.ICONS.has(key):
 		var image=Card.Skills.ICONS[key].get_image()
 		image.resize(20,20,Image.INTERPOLATE_LANCZOS)
@@ -197,20 +219,30 @@ static func before(a,b):
 	return x.name.naturalnocasecmp_to(y.name)<0 if x.energy==y.energy else x.energy<y.energy
 
 func refresh():
-	clear_children(grid)
 	cards.clear()
 	copies.clear()
 	grid.get_parent().scroll_vertical=0
-	var ids=C.collection_ids().filter(matches)
-	ids.sort_custom(before)
-	total.text="Найдено карт   %d" % ids.size()
-	if !ids:
+	for id in cells:
+		var cell=cells[id]
+		cell.visible=matches(id)
+		if cell.visible:
+			cards[id]=cell.card
+			copies[id]=cell.dots
+	total.text="Найдено карт   %d" % cards.size()
+	no_matches.visible=cards.is_empty()
+	if !cards:
 		var msg="Карты не найдены. Измените условия поиска."
 		if availability.selected==2 and !C.collection_ids().any(func(id): return library.owned_count(id)==0):
 			msg="Закрытых карт пока нет"
-		var empty=label(grid,Rect2(),msg,21,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
-		empty.custom_minimum_size=Vector2(size.x-28,180)
-		return
+		no_matches.text=msg
+	update_counts()
+
+# GridContainer пропускает скрытые ячейки. Поиск меняет только видимость.
+func build_grid():
+	no_matches=label(grid,Rect2(),"",21,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+	no_matches.custom_minimum_size=Vector2(size.x-28,180)
+	var ids=C.collection_ids()
+	ids.sort_custom(before)
 	var width=floorf((size.x-54)/4)
 	var zoom=minf((width-12)/350.0,.76)
 	var height=ceilf(514*zoom)+37
@@ -220,19 +252,18 @@ func refresh():
 		cell.mouse_default_cursor_shape=CURSOR_POINTING_HAND
 		cell.gui_input.connect(card_input.bind(id))
 		grid.add_child(cell)
-		var card=Card.new()
-		card.setup(id,false)
+		cells[id]=cell
+		var card=cell.card
+		card.setup(id)
 		card.position=Vector2(width*.5,height*.5-14)
 		card.scale=Vector2.ONE*zoom
 		cell.add_child(card)
-		cards[id]=card
 		cell.mouse_entered.connect(cell.zoom_to.bind(card,zoom*1.028))
 		cell.mouse_exited.connect(cell.zoom_to.bind(card,zoom))
-		var dots=CopyDots.new()
+		var dots=cell.dots
 		dots.position=Vector2(width*.5,height-15)
 		cell.add_child(dots)
-		copies[id]=dots
-	update_counts()
+
 
 func update_counts():
 	for id in copies:
@@ -261,6 +292,7 @@ class CopyDots extends Node2D:
 	var used=0
 
 	func set_counts(available,in_deck):
+		if owned==available and used==in_deck: return
 		owned=available
 		used=in_deck
 		queue_redraw()
@@ -281,6 +313,8 @@ class CopyDots extends Node2D:
 
 
 class CardCell extends Control:
+	var card=Card.new()
+	var dots=CopyDots.new()
 	var motion: Tween
 
 	func zoom_to(card,zoom):

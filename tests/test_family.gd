@@ -87,7 +87,18 @@ func spell():
 	g.Abilities.damage(a,6)
 	g.Abilities.damage(b,3)
 	check(g.pass_turn(1) and g.pass_turn(0))
-	check(a.life==1 and b.life==2 and a.power==2 and !b.round_health)
+	check(a.life==1 and b.life==4 and a.power==2 and !b.round_health)
+
+func health_limit():
+	var g=fresh()
+	var lily=g.spawn(0,C.LILY)
+	var derek=g.spawn(0,C.DEREK)
+	g.Abilities.boost(g,null,derek,0,1,true)
+	for unit in [lily,derek]:
+		g.Abilities.boost(g,null,unit,2,2)
+		g.Abilities.damage(unit,1)
+	check(g.pass_turn(0) and g.pass_turn(1))
+	check(lily.life==3 and derek.life==4)
 
 func _initialize():
 	for id in [C.DEREK,C.MAYA,C.TOGETHER]:
@@ -96,5 +107,6 @@ func _initialize():
 	support()
 	deaths()
 	spell()
+	health_limit()
 	if !failed: print("PASS family")
 	quit(int(failed))

@@ -41,12 +41,15 @@ func give_up():
 	press("Сдаться")
 	var screen=field.end_screen
 	check(!paused and !table.pause.opened and field.game.ending=="Поражение" and screen.visible)
+	var hp=field.game.hp.duplicate()
+	var lives=field.game.units.map(func(u): return u.life)
 	escape()
 	check(!table.pause.opened)
 	screen.advance(screen.DONE)
 	await frames(90)
 	check(screen.finished() and screen.result=="Поражение" and field.game.ending=="Поражение")
 	check(field.game.history.filter(func(e): return e.event=="Поражение").size()==1)
+	check(field.game.hp==hp and field.game.units.map(func(u): return u.life)==lives)
 	table.return_home()
 	check(!paused and !table.field and table.menu.body.visible)
 	await frames(3)
@@ -114,6 +117,16 @@ func surrender_anywhere():
 		await frames(wait)
 		if !field.game.ending: await give_up()
 		else: table.return_home()
+	# Без блоков. Сдача до замаха и во время него не должна пропустить урон.
+	for wait in [5,25]:
+		await start()
+		var game=field.game
+		check(game.enter_combat(game.group(0)[0]))
+		check(game.declare_attack(0) and game.confirm_blocks(1))
+		field.continue_exchange()
+		await frames(wait)
+		check((field.striker!=null)==(wait==25))
+		await give_up()
 	# Выбор формы Тремоло: первый Esc отменяет выбор, при уходе карт открывается пауза.
 	await start()
 	field.busy=true

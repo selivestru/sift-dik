@@ -83,11 +83,23 @@ func cells(size):
 	for y in rows:
 		for x in columns:
 			sites.append((Vector2(x,y)+Vector2(rng.randf_range(.05,.95),rng.randf_range(.05,.95)))*step)
+	# Границы ячейки задают только соседи по триангуляции Делоне.
+	var near=[]
+	for i in sites.size(): near.append({})
+	var triangles=Geometry2D.triangulate_delaunay(PackedVector2Array(sites))
+	for i in range(0,triangles.size(),3):
+		for j in 3:
+			var a=triangles[i+j]
+			var b=triangles[i+(j+1)%3]
+			near[a][b]=true
+			near[b][a]=true
 	var result=[]
-	for site in sites:
+	for i in sites.size():
+		var site=sites[i]
 		var cell=[Vector2.ZERO,Vector2(size.x,0),size,Vector2(0,size.y)]
-		var near=sites.filter(func(s): return s!=site and s.distance_to(site)<step.length()*3)
-		for other in near: cell=clip(cell,(site+other)*.5,other-site)
+		for j in near[i]:
+			var other=sites[j]
+			cell=clip(cell,(site+other)*.5,other-site)
 		if cell.size()>2: result.append(cell)
 	return result
 

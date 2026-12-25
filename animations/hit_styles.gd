@@ -36,7 +36,6 @@ func _ready():
 	show_behind_parent=true
 	wave.field=field
 	add_child(hush)
-	field.add_child.call_deferred(wave)
 
 func clear():
 	marks.clear()

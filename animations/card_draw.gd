@@ -18,7 +18,7 @@ var shadows={}
 
 func _ready():
 	z_index=100
-	foe.setup(Card.Catalog.NEUTRAL,false)
+	foe.setup(Card.Catalog.NEUTRAL)
 	foe.face_down=true
 	foe.z_index=1
 	add_child(foe)

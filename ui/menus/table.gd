@@ -37,6 +37,9 @@ func _ready():
 	background.gradient.offsets=PackedFloat32Array([0,.5,1])
 	background.gradient.colors=PackedColorArray([Color("192f42"),Color("142537"),Color("090e1c")])
 	process_mode=PROCESS_MODE_ALWAYS
+	var art_cache=preload("res://ui/cards/art_cache.gd").new()
+	art_cache.loaded.connect(menu.warm_collection)
+	add_child(art_cache)
 	add_child(playlist)
 	# Плеер стоит в дереве раньше меню, чтобы окно подтверждения перехватывало щелчки.
 	player.playlist=playlist
@@ -324,7 +327,7 @@ func draw_full_art():
 		viewer.draw_multiline_string(font,origin,quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
 
 func _process(_delta):
-	update_effects()
+	if inspected_unit!=null: update_effects()
 	update_tips(get_global_mouse_position())
 
 func _draw():

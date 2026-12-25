@@ -140,6 +140,10 @@ func interface():
 	var hp=g.hp[1]
 	await look(attacker.pos,attacker.card_id,func(): return [g.hp[1],field.strike_offset])
 	check(g.hp[1]==hp)
+	# В момент удара боец находится далеко от исходного места.
+	while field.striker!=null and field.strike_offset.y>-100: await process_frame
+	check(field.striker!=null)
+	await look(field.unit_center(attacker),attacker.card_id,func(): return [g.hp[1],field.strike_offset])
 	while field.striker!=null: await process_frame
 	check(g.hp[1]==hp-attacker.power)
 

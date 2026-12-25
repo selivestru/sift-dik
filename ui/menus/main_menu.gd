@@ -32,6 +32,7 @@ var music_percent=DEFAULT_VOLUME
 var effects_percent=DEFAULT_VOLUME
 var volume_unsaved=false
 var browser
+var cached_browser
 var modal
 var toast
 var toast_motion
@@ -42,6 +43,10 @@ var draft=[]
 var edit_index=-1
 var title_field
 var rows
+var counts={}
+var row_pool=Control.new()
+var deck_rows={}
+var empty_hint
 var counter
 var faction_caption
 var preview
@@ -51,11 +56,14 @@ var deck_scroll
 func _ready():
 	library.load_local()
 	add_child(body)
+	row_pool.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
+	add_child(row_pool)
 	music.stream=preload("res://audio/menu-theme.mp3")
 	add_child(music)
 	load_volume()
 	if DisplayServer.get_name()!="headless":
 		music.play()
+		Browser.warm_icons(get_tree())
 		body.visibility_changed.connect(switch_music)
 	toast=label(self,Rect2(),"",19,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
 	toast.add_theme_stylebox_override("normal",box(Color("401929f8"),RED,9))
@@ -69,6 +77,7 @@ func resize_menu(bounds):
 	position=bounds.position
 	size=bounds.size
 	body.size=size
+	row_pool.position=size+Vector2(32,32)
 	toast.position=size*.5-Vector2(300,29)
 	toast.size=Vector2(600,58)
 	if modal:
@@ -196,7 +205,15 @@ func render():
 	var filters={}
 	if browser and ((page==Page.EDIT and browser.draft!=null) or (page==Page.CARDS and browser.draft==null)):
 		filters=browser.filter_state()
-	clear_children(body)
+	if rows and is_instance_valid(rows):
+		for row in rows.get_children():
+			if row is Button: row.reparent(row_pool,false)
+	rows=null
+	empty_hint=null
+	if cached_browser:
+		cached_browser.park(size)
+		if cached_browser.size!=browser_bounds().size: cached_browser=null
+	clear_children(body,cached_browser)
 	artwork=null
 	browser=null
 	preview=null
@@ -220,11 +237,45 @@ func render():
 	elif page==Page.DECKS:
 		deck_screen()
 		return
-	var origin=Vector2(SIDEBAR+24,25) if page==Page.EDIT else Vector2(SIDEBAR+32,28)
-	browser=place(body,Browser.new(),Rect2(origin,size-origin-Vector2(24,10)))
-	browser.inspect.connect(inspect.emit)
-	browser.added.connect(add_card)
-	browser.build(library,draft if page==Page.EDIT else null,filters)
+	if !cached_browser:
+		prepare_browser(filters)
+	else:
+		cached_browser.draft=draft if page==Page.EDIT else null
+		if !filters: cached_browser.clear_filters()
+		else: cached_browser.update_counts()
+	browser=cached_browser
+	browser.focus_behavior_recursive=Control.FOCUS_BEHAVIOR_INHERITED
+	browser.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
+	browser.position=browser_bounds().position
+	body.move_child(browser,-1)
+	browser.show()
+
+func browser_bounds():
+	var origin=Vector2(SIDEBAR+32,28)
+	return Rect2(origin,size-origin-Vector2(24,10))
+
+# Одну сетку делят коллекция и редактор. Пересобираем её при смене размера.
+func prepare_browser(filters={}):
+	if cached_browser or !body.visible: return
+	cached_browser=place(body,Browser.new(),browser_bounds())
+	cached_browser.hide()
+	cached_browser.inspect.connect(inspect.emit)
+	cached_browser.added.connect(add_card)
+	cached_browser.build(library,draft if page==Page.EDIT else null,filters)
+
+# За пределами экрана по одной карте за кадр готовим текст и строки редактора.
+func warm_collection():
+	if cached_browser or page!=Page.HOME or !body.visible: return
+	prepare_browser()
+	var grid=cached_browser
+	grid.park(size)
+	for cell in grid.cells.values(): cell.hide()
+	grid.show()
+	for id in grid.cells:
+		await get_tree().process_frame
+		if cached_browser!=grid or page!=Page.HOME or !body.visible: break
+		if !deck_rows.has(id): build_row(id)
+		grid.cells[id].show()
 
 func home():
 	artwork=place(body,HomeArt.new(),Rect2(Vector2.ZERO,size))
@@ -356,6 +407,7 @@ func deck_grid(y,picking):
 	const COLUMNS=4
 	var grid=scroll(body,Rect2(SIDEBAR+34,y,width,size.y-y-(106 if picking else 24)),COLUMNS,22)
 	deck_scroll=grid.get_parent()
+	if cached_browser: body.move_child(cached_browser,-1)
 	var w=floorf((width-22-22*(COLUMNS-1))/COLUMNS)
 	for i in library.items.size():
 		var deck=library.items[i]
@@ -416,8 +468,12 @@ func editor():
 
 func update_list():
 	hide_preview()
-	clear_children(rows)
 	counter.text="%d / 40" % draft.size()
+	var amounts={}
+	for id in draft: amounts[id]=amounts.get(id,0)+1
+	for row in rows.get_children():
+		if row is Button and !amounts.has(row.get_meta("card_id")):
+			row.reparent(row_pool,false)
 	var names=[]
 	for faction in Decks.factions(draft): names.append(C.Factions.NAMES[faction])
 	faction_caption.text="  ·  ".join(names) if names else "До трёх фракций"
@@ -426,47 +482,59 @@ func update_list():
 	while font_size>11 and Fonts.body.get_string_size(faction_caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>faction_caption.size.x:
 		font_size-=1
 	faction_caption.add_theme_font_size_override("font_size",font_size)
-	var ids=[]
-	for id in draft:
-		if id not in ids: ids.append(id)
+	var ids=amounts.keys()
 	ids.sort_custom(Browser.before)
 	if !ids:
-		var hint=label(rows,Rect2(),"Выберите карты справа",18,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
-		hint.custom_minimum_size=Vector2(274,74)
-	for id in ids:
-		var data=C.lookup(id)
-		var row=button(rows,Rect2(),"",remove_card.bind(id))
-		row.custom_minimum_size=Vector2(276,49)
-		row.add_theme_stylebox_override("hover",box(PANEL,MINT))
-		row.add_theme_stylebox_override("pressed",box(PANEL,GOLD))
-		row.mouse_entered.connect(show_preview.bind(id,row))
-		row.mouse_exited.connect(hide_preview)
-		# Портрет проявляется под концом названия и заканчивается перед счётчиком.
-		var art=Rect2(112,2,128,45)
-		var strip=place(row,Control.new(),art)
-		strip.mouse_filter=MOUSE_FILTER_IGNORE
-		strip.clip_contents=true
-		var sidebar_art="res://art/"+data.art+"_sidebar.webp"
-		if ResourceLoader.exists(sidebar_art):
-			picture(strip,Rect2(0,0,162,45),load(sidebar_art),TextureRect.STRETCH_SCALE)
-		else:
-			portrait(strip,Rect2(0,0,162,45),id)
-		fade(row,art,[PANEL,Color(PANEL,.728),Color(PANEL,.464),Color(PANEL,.16),Color(PANEL,.096)],
-			[0,.18,.46,.82,1],true)
-		var gem=panel(row,Rect2(6,7,35,35),Color("143e68"),Color("65b7e9"),18)
-		var digits=str(data.energy)
-		var origin=gem.size*.5-Fonts.ink_bounds(Fonts.display,digits,20).get_center()
-		gem.draw.connect(func(): gem.draw_string(Fonts.display,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,20,IVORY))
-		var title=label(row,Rect2(49,0,191,49),data.name,17,IVORY,true)
-		title.add_theme_constant_override("outline_size",4)
-		title.add_theme_color_override("font_outline_color",INK)
-		label(row,Rect2(240,0,34,49),str(draft.count(id)),21,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+		if !is_instance_valid(empty_hint):
+			empty_hint=label(rows,Rect2(),"Выберите карты справа",18,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+			empty_hint.custom_minimum_size=Vector2(274,74)
+	elif is_instance_valid(empty_hint):
+		empty_hint.free()
+		empty_hint=null
+	for i in ids.size():
+		var id=ids[i]
+		if !deck_rows.has(id): build_row(id)
+		var row=deck_rows[id]
+		if row.get_parent()!=rows: row.reparent(rows,false)
+		if row.get_index()!=i: rows.move_child(row,i)
+		counts[id].text=str(amounts[id])
 	if browser: browser.update_counts()
+
+func build_row(id):
+	var data=C.lookup(id)
+	var row=button(row_pool,Rect2(),"",remove_card.bind(id))
+	row.custom_minimum_size=Vector2(276,49)
+	row.add_theme_stylebox_override("hover",box(PANEL,MINT))
+	row.add_theme_stylebox_override("pressed",box(PANEL,GOLD))
+	row.mouse_entered.connect(show_preview.bind(id,row))
+	row.mouse_exited.connect(hide_preview)
+	# Портрет проявляется под концом названия и заканчивается перед счётчиком.
+	var art=Rect2(112,2,128,45)
+	var strip=place(row,Control.new(),art)
+	strip.mouse_filter=MOUSE_FILTER_IGNORE
+	strip.clip_contents=true
+	var sidebar_art="res://art/"+data.art+"_sidebar.webp"
+	if ResourceLoader.exists(sidebar_art):
+		picture(strip,Rect2(0,0,162,45),load(sidebar_art),TextureRect.STRETCH_SCALE)
+	else:
+		portrait(strip,Rect2(0,0,162,45),id)
+	fade(row,art,[PANEL,Color(PANEL,.728),Color(PANEL,.464),Color(PANEL,.16),Color(PANEL,.096)],
+		[0,.18,.46,.82,1],true)
+	var gem=panel(row,Rect2(6,7,35,35),Color("143e68"),Color("65b7e9"),18)
+	var digits=str(data.energy)
+	var origin=gem.size*.5-Fonts.ink_bounds(Fonts.display,digits,20).get_center()
+	gem.draw.connect(func(): gem.draw_string(Fonts.display,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,20,IVORY))
+	var title=label(row,Rect2(49,0,191,49),data.name,17,IVORY,true)
+	title.add_theme_constant_override("outline_size",4)
+	title.add_theme_color_override("font_outline_color",INK)
+	counts[id]=label(row,Rect2(240,0,34,49),"",21,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+	row.set_meta("card_id",id)
+	deck_rows[id]=row
 
 func show_preview(id,row):
 	if modal or !row.is_inside_tree(): return
 	preview_id=id
-	preview.setup(id,false)
+	preview.setup(id)
 	preview.position=Vector2(SIDEBAR+153,clampf(row.get_global_rect().get_center().y-global_position.y,212,size.y-212))
 	preview.queue_redraw()
 	preview.show()

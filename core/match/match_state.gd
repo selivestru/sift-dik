@@ -36,7 +36,8 @@ var deck_factions=[["diks","hots"],["diks","purple_rose"]]
 var enemy_hand=[]
 var units=[]
 var stack=[]
-const MAX_STACK=10
+# Десятое место отведено для мгновенно срабатывающего взрывного.
+const MAX_STACK=9
 var pending=[]
 var initiator=-1
 var hp=[20,20]
@@ -51,6 +52,7 @@ var round_owner=0
 var priority=0
 var attack_available=true
 var passed=false
+var burst_response=false
 var mulligan_done=[true,true]
 var history=[]
 var defending: bool:
@@ -125,6 +127,7 @@ func clear_match(owner):
 	priority=round_owner
 	attack_available=true
 	passed=false
+	burst_response=false
 	mulligan_done=[true,true]
 	record("round",round_owner)
 	hp=[20,20]
@@ -303,18 +306,30 @@ func target_side(data,side):
 	return 1-side if data.get("target_side","ally")=="enemy" else side
 
 func enough_targets(data,side):
+	if data.targets==0: return true
 	var team=target_side(data,side)
 	if team==ANY_TARGET: return true
-	return units.filter(func(u): return (team==ANY_FIGHTER or u.side==team) and u.life>0).size()>=data.targets
+	var missing=data.targets
+	for u in units:
+		if u.life<=0 or (team!=ANY_FIGHTER and u.side!=team): continue
+		missing-=1
+		if missing==0: return true
+	return false
 
 func can_play(data,side=0):
 	if ending or priority!=side or phase not in [Phase.ACTION,Phase.BLOCK,Phase.RESPONSE] or !affordable(data,side): return false
-	var allies=group(side).size()+group(side,true).size()
 	if data.has("speed"):
-		if data.speed=="Медленное" and (phase!=Phase.ACTION or pending or group(side,true)): return false
 		if data.speed!="Взрывное" and pending.size()+stack.size()>=MAX_STACK: return false
-		return enough_targets(data,side)
-	return !data.has("base") and phase==Phase.ACTION and !pending and !group(side,true) and allies<=MAX_UNITS
+		if data.speed!="Медленное": return enough_targets(data,side)
+	elif data.has("base"): return false
+	# Бойцы и медленные заклинания доступны до расстановки атаки.
+	if phase!=Phase.ACTION or pending: return false
+	var allies:=0
+	for unit in units:
+		if unit.side!=side: continue
+		if unit.lane>=0: return false
+		allies+=1
+	return enough_targets(data,side) if data.has("speed") else allies<=MAX_UNITS
 
 func reserved(index,side=0):
 	return pending.any(func(entry): return entry.side==side and entry.index==index)
@@ -362,17 +377,16 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 	if data.has("speed"):
 		var targets=target if target is Array else ([] if target==null else [target])
 		if !valid_targets(targets,data,side): return false
-		var used=mini(cost,reserve[side])
-		reserve[side]-=used
-		cost-=used
-		mana[side]-=cost
 		var entry={"kind":kind,"index":index,"side":side,"speed":data.speed,
-			"targets":targets.duplicate(),"saved":used,"cost":cost}
+			"targets":targets.duplicate(),"energy":cost}
 		if data.speed!="Взрывное":
+			_pay_spell(entry)
 			pending.append(entry)
 			return true
+		_reprice_pending(entry)
 		remove_card(index,side)
 		passed=false
+		burst_response=phase in [Phase.BLOCK,Phase.RESPONSE]
 		record("burst",side)
 		apply_spell(entry)
 		check_result()
@@ -398,11 +412,26 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 		record("replace" if slot>=0 else "summon",side)
 		return true
 
+func _pay_spell(entry):
+	entry.saved=mini(entry.energy,reserve[entry.side])
+	reserve[entry.side]-=entry.saved
+	mana[entry.side]-=entry.energy-entry.saved
+
+func _refund_spell(entry):
+	reserve[entry.side]+=entry.saved
+	mana[entry.side]+=entry.energy-entry.saved
+
+# Взрывное оплачивается до неподтверждённых карт. Освободившийся при отмене
+# резерв также идёт в оплату оставшихся заклинаний раньше основной Энергии.
+func _reprice_pending(burst=null):
+	for entry in pending: _refund_spell(entry)
+	if burst!=null: _pay_spell(burst)
+	for entry in pending: _pay_spell(entry)
+
 func cancel_spell(i):
 	if ending or i<0 or i>=pending.size(): return false
-	var entry=pending.pop_at(i)
-	reserve[entry.side]+=entry.saved
-	mana[entry.side]+=entry.cost
+	_refund_spell(pending.pop_at(i))
+	_reprice_pending()
 	return true
 
 func retarget(i,targets):
@@ -419,6 +448,7 @@ func move_spell(i,j):
 	return true
 
 func _commit_spells():
+	burst_response=false
 	if !pending: return
 	var indices=[]
 	for entry in pending: indices.append(entry.index)
@@ -443,6 +473,10 @@ func confirm_spells(side):
 
 func skip_response(side):
 	if ending or phase!=Phase.RESPONSE or priority!=side or pending: return false
+	if burst_response:
+		burst_response=false
+		priority=1-side
+		return true
 	record("skip",side)
 	phase=Phase.RESOLVING if stack else Phase.LOCKED
 	return true
@@ -646,7 +680,8 @@ func declare_attack(side):
 
 func confirm_blocks(side):
 	if ending or phase!=Phase.BLOCK or priority!=side: return false
-	var respond=!pending.is_empty() or !group(side,true).is_empty()
+	# Принудительный блок выбрал атакующий. Защитник этим ничего не добавил.
+	var respond=burst_response or !pending.is_empty() or units.any(func(u): return u.side==side and u.lane>=0 and !u.forced)
 	_commit_spells()
 	if respond:
 		phase=Phase.RESPONSE
@@ -697,8 +732,9 @@ func _next_round():
 	for u in units:
 		u.barrier=false
 		u.stunned=false
-		u.power=card_data(u.card_id).attack+u.granted_power
-		if u.life>0: u.life=maxi(1,u.life-u.round_health)
+		var data=card_data(u.card_id)
+		u.power=data.attack+u.granted_power
+		if u.round_health: u.life=mini(u.life,data.health+u.granted_health)
 		u.round_health=0
 		u.effects=u.effects.filter(func(e): return !e.temporary)
 	for side in 2:

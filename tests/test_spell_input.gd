@@ -6,6 +6,7 @@ var failed=false
 var board
 var field
 var g
+var redraws=0
 
 func check(ok):
 	if !ok:
@@ -67,6 +68,16 @@ func run():
 	press(start,true)
 	move(Vector2(430,480))
 	check(field.drag==field.hand[1] and spells.over_board() and field.action()=="Играть")
+	# Значок следует за мышью внутри зоны без перерисовки всего поля.
+	await create_timer(.2).timeout
+	field.draw.connect(func(): redraws+=1)
+	for i in 8:
+		move(Vector2(430+i*10,480))
+		await process_frame
+	check(redraws==0)
+	move(Vector2(500,690))
+	await process_frame
+	check(redraws==1 and !spells.over_board())
 	press(Vector2(430,480),false)
 	check(spells.selected==1 and field.drag==null)
 	# Карта уже в стеке, но оплата и ход остаются до выбора цели.
@@ -122,6 +133,7 @@ func run():
 	while field.busy: await process_frame
 	check(spells.casting==null and spells.queue().size()==3)
 	check(g.hp[1]==19 and field.hand.size()==5 and g.priority==0)
+	check(field.action()=="Подтвердить" and g.burst_response)
 	var entries=g.stack.duplicate()
 	click(field.BUTTON)
 	check(field.busy)
@@ -178,8 +190,33 @@ func run():
 	while field.busy: await process_frame
 	check(g.hp[0]==17 and g.priority==0 and g.reserve[0]==1)
 	await opponent_formation()
+	await full_queue()
 	if !failed: print("PASS spell_input")
 	quit(int(failed))
+
+func full_queue():
+	Fixture.board(field)
+	var spells=field.spells
+	var foe=g.group(1)[0]
+	check(g.play(3,foe))
+	# Для разметки важны число записей и одна зарезервированная карта руки.
+	for i in g.MAX_STACK-1: g.stack.append(g.pending[0].duplicate())
+	await create_timer(.6).timeout
+	check(field.hand_count()==7 and !field.hand[3].visible)
+	check(absf(field.hand[4].position.x-640)<1)
+	check(!g.can_play(g.card_data(g.Catalog.LOW_BLOW)))
+	card(1)
+	await create_timer(.6).timeout
+	# Взрывное временно занимает десятое место. Попасть можно по каждому значку.
+	check(spells.selected==1 and spells.slot_count()==10)
+	check(field.hand_count()==6 and !field.hand[1].visible and !field.hand[3].visible)
+	check(absf(field.hand[4].position.x-field.hand_x(4,false))<1)
+	var radius=spells.icon_radius()+3
+	for i in spells.slot_count():
+		var point=spells.icon_pos(i)
+		check(spells.icon_at(point)==i)
+		check(point.x-radius>field.EYE.x+33 and point.x+radius<field.BUTTON.x-69)
+		if i>0: check(point.distance_to(spells.icon_pos(i-1))>2*radius)
 
 func opponent_formation():
 	Fixture.board(field)

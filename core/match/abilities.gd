@@ -35,7 +35,9 @@ static func stun(game,source,target):
 	if target.life<=0: return
 	var previous_lane=target.lane
 	if target.lane>=0:
-		if target.side!=game.round_owner:
+		if game.phase==game.Phase.ACTION:
+			if target.side==game.round_owner: game.withdraw_attacker(target)
+		elif target.side!=game.round_owner and (target.forced or game.phase!=game.Phase.BLOCK):
 			var attacker=game.unit_at_lane(game.round_owner,target.lane)
 			if attacker!=null: attacker.blocked=true
 		target.lane=-1
@@ -45,13 +47,13 @@ static func stun(game,source,target):
 	game.stun_applied.emit(source,target,previous_lane)
 
 # Снимает всё, что действует на бойца сейчас: навыки, способности, прибавки, Щит, оглушение и отсчёты.
-# Ранения остаются, но само Безмолвие не убивает. Наложенное позже действует как обычно.
+# Текущее здоровье ограничено исходным максимумом. Новые эффекты действуют как обычно.
 static func silence(game,source,target):
 	if target.life<=0: return
 	var data=Catalog.lookup(target.card_id)
 	target.silenced=true
 	target.power=data.attack
-	target.life=maxi(1,target.life-target.granted_health-target.round_health)
+	target.life=mini(target.life,data.health)
 	target.granted_power=0
 	target.granted_health=0
 	target.round_health=0

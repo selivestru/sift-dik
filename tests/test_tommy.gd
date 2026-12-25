@@ -104,6 +104,20 @@ func brash():
 	AI.block(g)
 	check(strong.lane==1 and weak.lane==0)
 
+	# Единственная Лили с 3 здоровья подходит для обеих позиций.
+	# Другой защитник может закрыть только одного из двух атакующих.
+	for tommy_first in [true,false]:
+		g=fresh()
+		tommy=g.spawn(0,C.TOMMY)
+		lily=g.spawn(0,C.LILY)
+		var flexible=g.spawn(1,C.LILY)
+		var specialist=g.spawn(1,C.DEREK if tommy_first else C.LILY)
+		if !tommy_first: specialist.life=2
+		check(g.enter_combat(tommy if tommy_first else lily))
+		check(g.enter_combat(lily if tommy_first else tommy) and g.declare_attack(0))
+		AI.block(g)
+		check(specialist.lane==0 and flexible.lane==1)
+
 func ephemeral():
 	# Гость погибает от своего удара даже под Щитом, блокирующий получает урон.
 	var g=fresh()
@@ -115,6 +129,28 @@ func ephemeral():
 	var expected=g.forecast()
 	fight(g)
 	check(guest.life==0 and wall.life==2 and expected.units[0].life==0 and expected.units[1].life==2)
+
+	# При нулевой атаке удара нет. Эфемерность ждёт конца раунда.
+	g=fresh()
+	guest=g.spawn(0,C.GUESTS)
+	guest.power=0
+	check(g.enter_combat(guest) and g.declare_attack(0) and g.confirm_blocks(1))
+	expected=g.forecast()
+	fight(g)
+	g.finish_combat()
+	check(alive(g,guest) and guest.life==1 and expected.units[0].life==1 and expected.hp==g.hp)
+	check(g.pass_turn(1) and g.pass_turn(0) and !alive(g,guest))
+
+	# Нулевая атака не отменяет встречный удар защитника.
+	g=fresh()
+	guest=g.spawn(0,C.GUESTS)
+	guest.power=0
+	guest.barrier=true
+	wall=g.spawn(1,C.DEREK)
+	check(g.enter_combat(guest) and g.declare_attack(0) and g.enter_combat(wall,0))
+	check(g.confirm_blocks(1) and g.skip_response(0))
+	fight(g)
+	check(!guest.barrier and guest.life==1 and wall.life==3)
 
 	# В защите — тоже после удара. Реакция на гибель одна.
 	g=fresh(1)

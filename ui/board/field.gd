@@ -15,6 +15,7 @@ var tab_held=false
 var prediction=null
 var active_side=-1
 var pulse=0.0
+var initiative_light=Node2D.new()
 const BUTTON=Vector2(1150,400)
 const HAND_HOVER_HEIGHT=236
 const BENCH=Rect2(260,598,760,140)
@@ -35,9 +36,10 @@ var opponent_wait=0.0
 # Ход не продолжается, пока эффекты разыгранного бойца не показаны по очереди.
 var settling=false
 var formation_motion:Tween
+var strike_motion:Tween
 var formation_units=[]
 const AUTO_BUTTON=Rect2(1070,612,164,40)
-const SETTINGS="user://siftdik_controls.cfg"
+var controls_path="" if DisplayServer.get_name()=="headless" else "user://siftdik_controls.cfg"
 var auto_pass=true
 var auto_wait=0.0
 var replacement=null
@@ -95,6 +97,7 @@ var zone_mode=0
 var zone_accept=0.0
 var white_pixel:Texture2D
 var styles={}
+var intro_style=StyleBoxFlat.new()
 var unit_effect=StyleBoxFlat.new()
 var dirty=true
 var focus=null
@@ -174,9 +177,12 @@ var stun_fx=preload("res://ui/board/stun_effect.gd").new()
 
 func _ready():
 	var settings=ConfigFile.new()
-	if settings.load(SETTINGS)==OK:
+	if controls_path and settings.load(controls_path)==OK:
 		auto_pass=settings.get_value("controls","auto_pass",true)
 	setup_zone_light()
+	initiative_light.show_behind_parent=true
+	initiative_light.draw.connect(draw_initiative_light)
+	add_child(initiative_light)
 	var pixel=Image.create(1,1,false,Image.FORMAT_RGBA8)
 	pixel.fill(Color.WHITE)
 	white_pixel=ImageTexture.create_from_image(pixel)
@@ -204,6 +210,10 @@ func _ready():
 	badges.draw.connect(draw_badges)
 	add_child(badges)
 	add_child(flights)
+	var wave=flights.styles.wave
+	add_child(wave)
+	add_child(wave.ground)
+	move_child(wave.ground,0)
 	entrance.field=self
 	entrance.z_index=flights.z_index
 	add_child(entrance)
@@ -272,14 +282,24 @@ func start_first_round():
 	game.begin()
 	start_intro(RoundIntro.new(game,true))
 
+func stop_combat_motion():
+	if formation_motion!=null: formation_motion.kill()
+	formation_motion=null
+	formation_units.clear()
+	# Удар наносит урон из tween_callback даже при остановленном _process.
+	if strike_motion!=null: strike_motion.kill()
+	strike_motion=null
+	striker=null
+	victim=null
+	strike_offset=Vector2.ZERO
+	trail=0.0
+
 func clear_board():
 	surrendered=false
 	settling=false
 	tab_held=false
 	end_screen.close()
-	if formation_motion!=null: formation_motion.kill()
-	formation_motion=null
-	formation_units.clear()
+	stop_combat_motion()
 	spells.clear()
 	swap.clear()
 	round_hits.clear()
@@ -342,7 +362,7 @@ func toggle_auto_pass():
 	auto_pass=!auto_pass
 	var settings=ConfigFile.new()
 	settings.set_value("controls","auto_pass",auto_pass)
-	if settings.save(SETTINGS)!=OK: reject("Не удалось сохранить настройку")
+	if controls_path and settings.save(controls_path)!=OK: reject("Не удалось сохранить настройку")
 	dirty=true
 	if !busy: schedule_turn()
 
@@ -540,7 +560,10 @@ func on_remove(index):
 	dirty=true
 
 func lane_count():
-	var count=maxi(game.combat_width,game.group(game.attacker(),true).size())
+	var count=game.combat_width
+	if !count:
+		for u in game.units:
+			if u.side==game.round_owner and u.lane>=0: count+=1
 	if fight_slot>=0 and !game.defending and drag is Dictionary and !drag.side and drag.lane<0: count+=1
 	return count
 
@@ -596,7 +619,8 @@ func destination(u):
 	return Vector2(bench_x(index,count),132 if u.side else BENCH.get_center().y)
 
 func card_width(u):
-	return lerpf(95,spacing(lane_count())-12,u.wide)*flights.styles.squash(u).x*entrance.scale_of(u).x
+	var width=lerpf(95,spacing(lane_count())-12,u.wide) if u.wide>0.0 else 95.0
+	return width*flights.styles.squash(u).x*entrance.scale_of(u).x
 
 func unit_height(u):
 	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*entrance.scale_of(u).y
@@ -607,9 +631,12 @@ func can_enter(u):
 func at(p,side=-1):
 	for u in game.units:
 		if side!=-1 and side!=u.side: continue
-		var d=(p-u.pos).abs()
+		if entrance.hidden(u): continue
+		# При ударе бойца можно открыть по ПКМ там, где он сейчас виден.
+		var center=unit_center(u) if busy else u.pos
+		var d=(p-center).abs()
 		if d.x<card_width(u)*.5+2 and d.y<unit_height(u)*.5+3: return u
-		if badge_at(u,u,p)>=0: return u
+		if badge_at(u,u,p,center)>=0: return u
 	return null
 
 # Карта в руке модели, но на экране ещё в очереди заклинаний или в колоде.
@@ -627,9 +654,11 @@ func hand_count():
 	return hand_slot(hand.size())
 
 func hand_x(i,open,count=hand_count()):
-	i=hand_slot(i)
+	return slot_x(hand_slot(i),open,count)
+
+func slot_x(slot,open,count):
 	var spacing=minf(127 if open else 110,690.0/maxi(count-1,1))
-	return 640+(i-(count-1)*.5)*spacing
+	return 640+(slot-(count-1)*.5)*spacing
 
 # При смене раунда до добора рука лежит прежним веером.
 func laid_count():
@@ -647,10 +676,13 @@ func pick_hand(p):
 	if p.y<area.end.y-(161 if hover>=0 else 56): return -1
 	var nearest=-1
 	var dist=130.0 if hover>=0 else 69.0
+	var count=laid_count()
+	var slot=0
 	for i in hand.size():
 		# Ещё летящая из колоды карта не выбирается.
 		if away(i) or (intro and i>=intro.hands[0]): continue
-		var dx=absf(p.x-hand_x(i,hover>=0,laid_count()))
+		var dx=absf(p.x-slot_x(slot,hover>=0,count))
+		slot+=1
 		if dx<dist:
 			dist=dx
 			nearest=i
@@ -706,7 +738,8 @@ func update_indicators(delta):
 		dirty=true
 	if pulse>0:
 		pulse=maxf(0,pulse-delta)
-		dirty=true
+		# В ритме пульса меняется только прозрачность двух ореолов.
+		initiative_light.self_modulate.a=.28+.48*sin(PI*pulse/.55)
 	var show_result=!busy and !game.ending and (tab_held or pointer.distance_to(EYE)<33)
 	spells.preview.modulate.a=0.0 if show_result else 1.0
 	swap.modulate.a=spells.preview.modulate.a
@@ -746,6 +779,10 @@ func _process(delta):
 	if timeout>0 and timeout<=delta: dirty=true
 	timeout-=delta
 	var k=1-exp(-delta*20)
+	# Считаем веер один раз. У карт в очереди и ещё не вышедших из колоды места нет.
+	var count=0 if mulligan.visible else laid_count()
+	var slot=-1
+	var opened=hover>=0 and prediction==null
 	for i in 0 if mulligan.visible else hand.size():
 		var c=hand[i]
 		c.playable=can_play(c) and !game.reserved(i)
@@ -763,15 +800,11 @@ func _process(delta):
 		c.modulate.a=1.0-spells.morph if is_same(drag,c) else 1.0
 		var old_aura=c.aura
 		c.aura=Card.fade_aura(c.aura,c.playable,delta)
-		var opened=hover>=0 and prediction==null
-		var count=hand_count()
-		var slot=hand_slot(i)
-		if intro and !intro.draw_started(0):
-			count=intro.hands[0]
-			if i>=count: continue
+		if intro and !intro.draw_started(0) and i>=count: continue
+		slot+=1
 		var a=(slot-(count-1)*.5)/maxf(1,count*.5)
 		var shift=signi(i-hover)*53 if opened else 0
-		var dest=Vector2(hand_x(i,opened,count)+shift,area.end.y+38+a*a*10)
+		var dest=Vector2(slot_x(slot,opened,count)+shift,area.end.y+38+a*a*10)
 		var angle=a*.068
 		var zoom=.38
 		c.z_index=hand_layer(i)
@@ -794,7 +827,7 @@ func _process(delta):
 			dest.y=area.end.y-46+a*a*50
 			zoom=.47
 		if (opened and hover==i) or is_same(drag,c):
-			dest=pointer if is_same(drag,c) else Vector2(hand_x(i,true,count),area.end.y-189)
+			dest=pointer if is_same(drag,c) else Vector2(slot_x(slot,true,count),area.end.y-189)
 			zoom=.53 if is_same(drag,c) else .72
 			angle=0
 			c.z_index=60
@@ -822,6 +855,7 @@ func _process(delta):
 		u.wide=lerpf(u.wide,wide,k)
 	if dirty:
 		queue_redraw()
+		initiative_light.queue_redraw()
 		mist.queue_redraw()
 		shield.queue_redraw()
 		parts.queue_redraw()
@@ -846,6 +880,7 @@ func update_end_screen(delta):
 func surrender():
 	if game.ending: return
 	surrendered=true
+	stop_combat_motion()
 	card_draw.clear()
 	cancel()
 	spells.clear()
@@ -990,7 +1025,7 @@ func action():
 	if replacement!=null or spells.selected>=0: return "Выбрать цель"
 	if spells.over_board(): return "Играть"
 	if game.phase==MatchState.Phase.RESPONSE:
-		if game.pending: return "Подтвердить"
+		if game.pending or game.burst_response: return "Подтвердить"
 		if game.in_combat() and game.priority==game.round_owner and (!game.stack or game.stack.back().side==0): return "Начать бой"
 		return "Пропустить"
 	if game.defending:
@@ -1065,7 +1100,9 @@ func strike(u,opponent,both=true):
 		contact=start.lerp(destination(opponent),.5)
 	var travel=contact-start-strike_direction*reach
 	if opponent!=null and !mutual: travel*=2
-	await Strike.animate(self,travel,opponent==null)
+	strike_motion=Strike.animate(self,travel,opponent==null)
+	await strike_motion.finished
+	strike_motion=null
 	striker=null
 	victim=null
 	dirty=true
@@ -1139,6 +1176,7 @@ func continue_exchange():
 	busy=true
 	if game.phase==MatchState.Phase.RESPONSE and game.priority==1:
 		await get_tree().create_timer(.65,false).timeout
+		if surrendered: return
 		enemy_spell_response()
 		if game.pending: game.confirm_spells(1)
 		else: game.skip_response(1)
@@ -1178,12 +1216,14 @@ func continue_exchange():
 		await get_tree().create_timer(.30,false).timeout
 		for pair in pairs:
 			for step in game.Combat.steps(pair[0],pair[1]):
+				if surrendered: return
 				if game.Combat.can_strike(step): await strike(step[0],step[1],step[2])
 				while flights.creating() and !game.ending: await get_tree().process_frame
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
 			await get_tree().create_timer(.24,false).timeout
-		while crumble.active(): await get_tree().process_frame
+		while crumble.active() and !surrendered: await get_tree().process_frame
+		if surrendered: return
 		game.finish_combat()
 		dirty=true
 		await get_tree().create_timer(.36,false).timeout
@@ -1256,6 +1296,9 @@ func handle(e):
 	var next=to_local(e.position)
 	if e is InputEventMouseButton or hovered_control(pointer)!=hovered_control(next):
 		dirty=true
+	# Значок рисует spell_controls. На поле меняется только надпись «Играть».
+	if spells.dragging() and DROP_ZONE.has_point(pointer)!=DROP_ZONE.has_point(next):
+		dirty=true
 	pointer=next
 	if replacement==null and drag==null and spells.handle(e): return
 	if replacement!=null:
@@ -1267,7 +1310,6 @@ func handle(e):
 				if target!=null: commit_card(replacement,target)
 				elif swap.hit(pointer): cancel()
 		return
-	if spells.dragging(): dirty=true
 	var old_bench=bench_slot
 	var old_fight=fight_slot
 	var old_swap=swap_ready
@@ -1333,8 +1375,10 @@ func handle_picker(e):
 			elif e.keycode==KEY_ESCAPE: cancel()
 		return
 	if !(e is InputEventMouse): return
-	pointer=to_local(e.position)
-	dirty=true
+	var next=to_local(e.position)
+	if e is InputEventMouseButton or hovered_control(pointer)!=hovered_control(next):
+		dirty=true
+	pointer=next
 	update_focus()
 	if !(e is InputEventMouseButton) or !e.pressed: return
 	if e.button_index==MOUSE_BUTTON_RIGHT: cancel()
@@ -1350,13 +1394,17 @@ func txt(s,x,y,n=16,c=WHITE,accent=false):
 	var font=Card.Fonts.display if accent or s is int else Card.Fonts.body
 	draw_string(font,Vector2(x-300,y+(font.get_ascent(n)-font.get_descent(n))*.5),str(s),HORIZONTAL_ALIGNMENT_CENTER,600,n,c)
 
-func box(rect,fill,edge,r=8,w=1):
-	var key=[fill,edge,r,w]
-	if styles.has(key):
-		draw_style_box(styles[key],rect)
-		return
-	var style=StyleBoxFlat.new()
-	styles[key]=style
+func box(rect,fill,edge,r=8,w=1,animated=false):
+	# Прозрачность при смене раунда зависит от длительности кадра.
+	# Не сохраняем отдельный стиль для каждого промежуточного оттенка.
+	var style=intro_style
+	if !animated:
+		var key=[fill,edge,r,w]
+		if styles.has(key):
+			draw_style_box(styles[key],rect)
+			return
+		style=StyleBoxFlat.new()
+		styles[key]=style
 	style.bg_color=fill
 	style.border_color=edge
 	style.set_corner_radius_all(r)
@@ -1400,7 +1448,7 @@ func deck(side):
 	var count=intro.decks[side] if intro and !intro.draw_started(side) else game.decks[side].size()+flights.leaving_deck(side)
 	# Колода светится, пока из неё выходит карта.
 	var glow=sin(PI*clampf(intro.draw_progress(side)*2,0,1)) if intro else 0.0
-	if glow>0: box(Rect2(p-Vector2(40,56),Vector2(80,112)).grow(6),Color.TRANSPARENT,Color(ROSE if side else SKY,glow),10,4)
+	if glow>0: box(Rect2(p-Vector2(40,56),Vector2(80,112)).grow(6),Color.TRANSPARENT,Color(ROSE if side else SKY,glow),10,4,true)
 	for j in range(0,count,8): back(p+Vector2(j*.15,j*.20),.78)
 	box(Rect2(p.x-18,p.y+39,36,26),INK,GOLD)
 	txt(count,p.x,p.y+52,16)
@@ -1416,7 +1464,6 @@ func resources(side):
 	var p=reputation_pos(side)+flights.shake(side)
 	if striker!=null and victim==null and side!=striker.side and impact_age<IMPACT_TIME:
 		ring(p,52+impact_age*60,Color(ROSE,.4*(1-impact_age/IMPACT_TIME)),Color(ROSE,1-impact_age/IMPACT_TIME))
-	if active_side==side: draw_light(p,50,color)
 	ring(p,49,Color("122235"),color if active_side==side else EDGE,2)
 	ring(p,43,INK,EDGE,1)
 	var current=game.displayed_hp(side)
@@ -1444,7 +1491,7 @@ func resources(side):
 		mana=intro.energy(side,mana)
 		reserve=intro.saved(side,reserve)
 		var glow=sin(PI*smoothstep(.46,1.24,intro.elapsed))
-		box(Rect2(1057,y-18+mini(0,dir*27),192,63),Color(SKY,.12*glow),Color(SKY,.6*glow),12)
+		box(Rect2(1057,y-18+mini(0,dir*27),192,63),Color(SKY,.12*glow),Color(SKY,.6*glow),12,1,true)
 	txt(mana,1081,y,23,ROSE if spend>mana else SKY)
 	for i in 10:
 		box(Rect2(1101+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
@@ -1695,21 +1742,22 @@ func draw_skill_badge(u,p,keys,mark=null):
 		else:
 			Card.Skills.draw_icon(badges,keys[i],icon)
 
-func badge_at(u,result,point):
-	var d=(point-u.pos).abs()
+func badge_at(u,result,point,center):
+	var d=(point-center).abs()
 	if d.x>card_width(u)*.5 or d.y>unit_height(u)*.5+BADGE_HEIGHT*.5+RIM: return -1
 	if result.life<=0: return -1
 	var slots=mini(skill_icons(result).size(),skill_slots(u))
 	if !slots: return -1
-	var rect=badge_rect(u,u.pos,slots)
+	var rect=badge_rect(u,center,slots)
 	if !Geometry2D.is_point_in_polygon(point,badge_points(rect)): return -1
-	return clampi(floori((point.x-u.pos.x)/SKILL_STEP+slots*.5),0,slots-1)
+	return clampi(floori((point.x-center.x)/SKILL_STEP+slots*.5),0,slots-1)
 
 func skill_tip(point):
 	for j in game.units.size():
 		var u=game.units[j]
+		if entrance.hidden(u): continue
 		var result=prediction.units[j] if prediction!=null else u
-		var i=badge_at(u,result,point)
+		var i=badge_at(u,result,point,unit_center(u) if busy else u.pos)
 		if i>=0: return Card.Skills.slot_keys(skill_icons(result),skill_slots(u),i)
 	return []
 
@@ -1871,7 +1919,7 @@ func draw_round_intro():
 	var accent=ROSE if game.round_owner else SKY
 	var y=400+12*(1-alpha)
 	draw_rect(area,Color(INK,.32*alpha))
-	box(Rect2(406,y-60,468,120),Color(INK,.98*alpha),Color(GOLD,alpha),14,2)
+	box(Rect2(406,y-60,468,120),Color(INK,.98*alpha),Color(GOLD,alpha),14,2,true)
 	for direction in [-1,1]:
 		var p=Vector2(640+direction*177,y)
 		draw_line(p,p+Vector2(direction*88*alpha,0),Color(GOLD,alpha),2,true)
@@ -1879,10 +1927,14 @@ func draw_round_intro():
 	txt("РАУНД "+str(game.turn),640,y-15,38,Color(GOLD,alpha),true)
 	txt("Атака соперника" if game.round_owner else "Ваша атака",640,y+26,20,Color(accent,alpha))
 
+func draw_initiative_light():
+	if active_side>=0:
+		draw_light(reputation_pos(active_side)+flights.shake(active_side),50,ROSE if active_side else SKY)
+	if action_enabled(): draw_light(BUTTON,69,SKY)
+
 func draw_light(p,r,tint):
-	var intensity=sin(PI*pulse/.55)
 	for i in 12:
-		draw_arc(p,r+i+1,0,TAU,96,Color(tint,(1-i/12.0)*(.28+.48*intensity)),1.6,true)
+		initiative_light.draw_arc(p,r+i+1,0,TAU,96,Color(tint,1-i/12.0),1.6,true)
 
 func draw_eye():
 	var tint=EDGE if busy or game.ending else (SKY if prediction!=null else GOLD)
@@ -1916,10 +1968,12 @@ func draw_token():
 	box(Rect2(p.x-15,p.y-3,17,8),tint,INK,4)
 	draw_line(p+Vector2(-8,15),p+Vector2(9,15),tint,2,true)
 
+func action_enabled():
+	return !busy and spells.selected<0 and replacement==null
+
 func draw_action():
-	var enabled=!busy and spells.selected<0 and replacement==null
+	var enabled=action_enabled()
 	var tint=SKY if enabled else EDGE
-	if enabled: draw_light(BUTTON,69,SKY)
 	ring(BUTTON,69,INK,GOLD if enabled else EDGE)
 	var fill=Color("206184") if pointer.distance_to(BUTTON)<66 else Color("154162")
 	ring(BUTTON,62,fill if enabled else Color("152233"),tint)

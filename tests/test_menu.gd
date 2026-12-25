@@ -55,6 +55,7 @@ func filters():
 	var b=menu.browser
 	check(b.cards.size()==C.collection_ids().size() and b.availability.selected==0)
 	check(b.faction_buttons.size()==C.Factions.NAMES.size())
+	var lily=b.cards[C.LILY]
 	var rose=b.faction_buttons.purple_rose.get_global_rect().get_center()
 	table.update_tips(rose)
 	check(table.tooltip.visible and table.tooltip.keys==["purple_rose"])
@@ -73,8 +74,9 @@ func filters():
 	b.toggle_cost(1)
 	check(b.cards.is_empty())
 	click(b.all_factions.get_global_rect().get_center())
-	check(!b.factions and b.cards.keys()==[C.SNOW,C.LICE])
+	check(!b.factions and b.cards.keys()==[C.SNOW,C.LICE] and !lily.is_visible_in_tree())
 	b.clear_filters()
+	check(b.cards[C.LILY]==lily and lily.is_visible_in_tree())
 	check(b.rarity.selected==0 and b.rarity.text=="Любая")
 	for opt in [b.rarity,b.skill]:
 		for i in range(1,opt.item_count): check(opt.get_item_icon(i)!=null)
@@ -201,10 +203,13 @@ func run():
 	await press("Карты")
 	var nav=menu.body.get_children().filter(func(child): return child is Button)
 	check(nav.map(func(b): return b.text)==["Колоды","Карты","Назад"])
+	var cached=menu.browser
+	cached.search.grab_focus()
 	await press("Назад")
-	check(menu.page==menu.Page.HOME)
+	check(menu.page==menu.Page.HOME and !cached.search.has_focus())
 	await press("Коллекция")
 	await press("Карты")
+	check(menu.browser==cached and cached.search.get_focus_mode_with_override()==Control.FOCUS_ALL)
 	filters()
 	await process_frame
 	await process_frame
@@ -260,7 +265,9 @@ func run():
 	var row_pos=menu.rows.get_child(0).get_global_rect().get_center()
 	motion(row_pos)
 	check(menu.preview.visible and menu.preview.card_id==11 and menu.preview.scale==Vector2.ONE*.8)
+	var row=menu.rows.get_child(0)
 	click(row_pos)
+	check(menu.rows.get_child(0)==row and menu.counts[11].text=="2")
 	check(menu.draft==[11,11])
 	check(b.cards[11].material==null and b.copies[11].used==2)
 	await press("Готово")

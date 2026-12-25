@@ -86,6 +86,7 @@ func _process(delta):
 	if field.paused: return
 	morph=move_toward(morph,1.0 if over_board() else 0.0,delta/.14)
 	var entries=queue()
+	var count=entries.size()+int(dragging())
 	var kept=[]
 	var moving=false
 	var k=1-exp(-delta*13)
@@ -94,7 +95,7 @@ func _process(delta):
 		for v in views:
 			if is_same(v.entry,entries[i]): view=v
 		if view==null: view={"entry":entries[i],"pos":hand_origin(entries[i]),"age":0.0}
-		var goal=icon_pos(i)
+		var goal=icon_pos(i,count)
 		if view.pos.distance_squared_to(goal)>.01: moving=true
 		view.pos=view.pos.lerp(goal,k)
 		view.age+=delta
@@ -254,8 +255,11 @@ func icon_pos(index,count=slot_count()):
 	return Vector2(640+((count-1)*.5-index)*icon_step(count),400)
 
 func icon_at(point):
-	for i in queue().size():
-		if point.distance_to(icon_pos(i))<=icon_radius()+3: return i
+	var shown=queue().size()
+	var count=shown+int(dragging())
+	var radius=icon_radius(count)+3
+	for i in shown:
+		if point.distance_to(icon_pos(i,count))<=radius: return i
 	return -1
 
 func show_preview(kind,at):
@@ -538,8 +542,9 @@ func _draw():
 	var burst=field.flights.charging_spell()
 	if burst and burst.source.speed=="Взрывное" and resolving_spell==null: draw_icon(burst.start,burst.source,false,true)
 	var entries=queue()
-	var count=slot_count()
-	var extent=icon_radius()+(count-1)*icon_step(count)*.5
+	var count=entries.size()+int(dragging())
+	var radius=icon_radius(count)
+	var extent=radius+(count-1)*icon_step(count)*.5
 	var left=Vector2((183+640-extent)*.5,400)
 	var right=Vector2((1097+640+extent)*.5,400)
 	if hovered>=0 and hovered<entries.size():
@@ -549,7 +554,7 @@ func _draw():
 	for i in entries.size():
 		var entry=entries[i]
 		if field.flights.styles.moves_icon(entry): continue
-		draw_icon(shown_pos(entry),entry,i>=game.stack.size() and !is_same(entry,casting),is_same(entry,focus) or i==hovered,icon_radius())
+		draw_icon(shown_pos(entry),entry,i>=game.stack.size() and !is_same(entry,casting),is_same(entry,focus) or i==hovered,radius)
 	if dragging():
 		draw_landing()
 		if morph>0:

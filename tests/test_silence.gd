@@ -67,14 +67,23 @@ func strips():
 	check(!g.spawn(1,C.LILY).silenced)
 
 func wounds():
-	# Ранение остаётся.
+	# Текущее здоровье ограничивается исходным максимумом карты.
 	var g=fresh()
 	var maya=g.spawn(1,C.MAYA)
 	g.Abilities.boost(g,null,maya,0,2,true)
 	maya.life-=1
 	hush(g,maya)
-	check(maya.life==1)
-	# Ранений больше исходного здоровья: остаётся 1.
+	check(maya.life==2)
+	# Подготовленный удар будет применён к новым характеристикам.
+	g.hand=[C.LOW_BLOW,C.WALK]
+	g.Abilities.boost(g,null,maya,0,3)
+	check(g.play(0,maya))
+	hush(g,maya)
+	var predicted=g.forecast()
+	check(maya.life==2 and predicted.units.back().life==0)
+	check(g.confirm_spells(0) and g.skip_response(1) and g.resolve_next() and maya.life==0)
+	check(g.pass_turn(1))
+	# Ниже максимума здоровье остаётся прежним.
 	maya=g.spawn(1,C.MAYA)
 	g.Abilities.boost(g,null,maya,0,2)
 	maya.life-=3

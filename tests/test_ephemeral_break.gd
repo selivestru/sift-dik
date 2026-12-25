@@ -29,6 +29,13 @@ func run():
 	f=table.field
 	f.sounds.played.connect(func(kind): heard.append(kind))
 	var crumble=f.crumble
+	# Соседние осколки должны вместе покрыть весь портрет.
+	crumble.rng.seed=42
+	for size in [Vector2(101,120),Vector2(134,140),Vector2(210,140)]:
+		var area=0.0
+		for cell in crumble.cells(size):
+			for i in cell.size(): area+=cell[i-1].cross(cell[i])*.5
+		check(is_equal_approx(area,size.x*size.y))
 	# Раскол совпадает с ударом в записи, осколки исчезают вместе со звуком.
 	check(absf(crumble.DURATION-f.sounds.players.ephemeral_death.stream.get_length())<.05)
 

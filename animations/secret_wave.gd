@@ -36,8 +36,6 @@ func _ready():
 	ground.show_behind_parent=true
 	ground.z_as_relative=false
 	ground.draw.connect(draw_dust)
-	field.add_child(ground)
-	field.move_child(ground,0)
 	lens.material=ShaderMaterial.new()
 	lens.material.shader=preload("res://shaders/secret_wave.gdshader")
 	lens.mouse_filter=Control.MOUSE_FILTER_IGNORE

@@ -26,11 +26,13 @@ static func steps(striker,victim):
 
 # Эфемерный погибает от собственного удара. Щит и Стойкость не спасают.
 static func spend(unit):
-	if Abilities.has_skill(unit,"Эфемерность"): unit.life=0
+	if unit.power>0 and Abilities.has_skill(unit,"Эфемерность"): unit.life=0
 
 # Второй удар отменяется, если один из участников погиб при первом.
 static func can_strike(step):
-	return step[0].life>0 and (step[1]==null or step[1].life>0)
+	if step[0].life<=0 or (step[1]!=null and step[1].life<=0): return false
+	# При обычном обмене достаточно, чтобы мог ударить один из двух бойцов.
+	return step[0].power>0 or (step[2] and step[1].power>0)
 
 static func impact(game,source,target,mutual):
 	if target==null:

@@ -9,6 +9,7 @@ var table
 var field
 var game
 var screen
+var controls_path="user://test_mulligan_controls_%s.cfg" % OS.get_process_id()
 var failed=false
 
 func check(ok):
@@ -151,6 +152,7 @@ func wait_stage(stage):
 func begin_match():
 	table.start_match(null,false)
 	field=table.field
+	field.controls_path=controls_path
 	game=field.game
 	screen=field.mulligan
 
@@ -230,8 +232,7 @@ func interface():
 	var before=snapshot(game)
 	click(field.AUTO_BUTTON.end-Vector2(3,3))
 	check(field.auto_pass==auto and screen.marked==[false,false,false,false])
-	# Если проверка провалилась, возвращаем настройку игрока.
-	if field.auto_pass!=auto: field.toggle_auto_pass()
+	check(!FileAccess.file_exists(controls_path))
 	key(KEY_ESCAPE)
 	check(paused and table.pause.opened)
 	key(KEY_ESCAPE)
@@ -332,6 +333,10 @@ func interface():
 	check(!screen.visible and !field.busy)
 	await frames(60)
 	check(!screen.visible and game.turn==6 and game.phase==game.Phase.ACTION)
+	# После раздачи переключатель работает и записывает настройку.
+	click(field.AUTO_BUTTON.get_center())
+	var saved=ConfigFile.new()
+	check(saved.load(controls_path)==OK and saved.get_value("controls","auto_pass")==field.auto_pass)
 	table.return_home()
 
 func run():
@@ -342,5 +347,6 @@ func run():
 	root.add_child(table)
 	table.set_process_input(false)
 	await interface()
+	if FileAccess.file_exists(controls_path): DirAccess.remove_absolute(controls_path)
 	if !failed: print("PASS mulligan")
 	quit(int(failed))
