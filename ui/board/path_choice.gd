@@ -17,9 +17,8 @@ const SPLIT=.66
 const STAGGER=.07
 const LEAVE_TIME=.56
 const CANCEL_TIME=.26
-# Села на место: карта принимает размер бойца и растворяется уже над ним.
-const SEAT=Vector2(101.0/316,120.0/466)
-const DISSOLVE=.22
+# Посадка общая с обычным бойцом: карта белеет, вспышка скрывает подмену.
+const Flight=preload("res://ui/board/deploy_flight.gd")
 # Соперник думает, открывает карту и даёт её прочитать.
 const AI_THINK=.25
 const AI_TURN=.40
@@ -47,6 +46,8 @@ var landing=null
 var halo=Node2D.new()
 var light=Node2D.new()
 var labels=Node2D.new()
+# Белый блок поверх выбранной карты перед посадкой.
+var cover=Node2D.new()
 @onready var field=get_parent()
 
 func _ready():
@@ -62,6 +63,9 @@ func _ready():
 	labels.z_index=8
 	labels.draw.connect(draw_labels)
 	add_child(labels)
+	cover.z_index=10
+	cover.draw.connect(draw_cover)
+	add_child(cover)
 	hide()
 
 func center(i):
@@ -118,24 +122,14 @@ func finish(form):
 	# Запоминаем посадку только после полёта, иначе боец появляется как обычно.
 	if stage!=Stage.LEAVE or form<0: landing=null
 	hide()
-	var seated=cards[picked] if landing!=null else null
-	for card in cards:
-		if card!=seated: card.queue_free()
+	for card in cards: card.queue_free()
 	if played!=null: played.queue_free()
 	played=null
 	cards.clear()
 	decided.emit(index,target,side,form)
-	if seated: dissolve(seated)
+	if landing!=null: field.deployment.flash(landing)
 	target=null
 	landing=null
-
-# Боец уже стоит под картой, поэтому подмена идёт плавным наплывом.
-func dissolve(card):
-	card.reparent(field)
-	card.z_index=65
-	var fade=card.create_tween()
-	fade.tween_property(card,"modulate:a",0.0,DISSOLVE).set_trans(Tween.TRANS_SINE)
-	fade.tween_callback(card.queue_free)
 
 func arrival():
 	return MERGE+SPLIT+STAGGER
@@ -183,7 +177,7 @@ func enter(next):
 	elapsed=0.0
 
 func redraw():
-	for node in [self,light,halo,labels]: node.queue_redraw()
+	for node in [self,light,halo,labels,cover]: node.queue_redraw()
 
 func place_opening():
 	# Сыгранная карта взлетает по дуге и встаёт ребром в центре.
@@ -268,9 +262,11 @@ func place_leaving():
 			var fall=glide(clampf((t-.20)/.80,0,1))
 			card.position=(pose[0]+Vector2(0,-20*lift)).lerp(landing,fall)
 			card.rotation=(landing.x-pose[0].x)*.00035*sin(PI*fall)
-			card.scale=(pose[1]*(1+.05*lift)).lerp(SEAT,fall)
+			card.scale=(pose[1]*(1+.05*lift)).lerp(field.deployment.seat_size()/Flight.BODY.size,fall)
 			card.modulate=Color.WHITE
-			card.z_index=2
+			Flight.whiten(card,landing_progress())
+			# Выше гаснущей кнопки отмены.
+			card.z_index=9
 			focus[i]=lerpf(1.0,0.0,smoothstep(.3,.9,t))
 			continue
 		focus[i]=0.0
@@ -284,6 +280,13 @@ func place_leaving():
 		else:
 			card.position=pose[0].lerp(Vector2(640,400),away)
 			card.scale=pose[1]*lerpf(1,.45,away)
+
+# Доля пути вниз после короткого подъёма.
+func landing_progress():
+	return clampf((elapsed/LEAVE_TIME-.20)/.80,0,1)
+
+func draw_cover():
+	if stage==Stage.LEAVE and picked>=0 and picked<cards.size(): Flight.draw_cover(cover,cards[picked],landing_progress())
 
 func card_at(point):
 	if side or stage!=Stage.CHOOSE: return null

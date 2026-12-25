@@ -525,7 +525,8 @@ func on_spawn(u):
 	if !portraits.has(u.card_id):
 		portraits[u.card_id]=load("res://art/"+game.card_data(u.card_id).art+".webp")
 	dirty=true
-	if game.Abilities.has_skill(u,"Стойкость"): parts.armor(u)
+	var covered=choice.landing!=null or deployment.landing!=null
+	if game.Abilities.has_skill(u,"Стойкость"): parts.armor(u,deployment.ARMOR_DELAY if covered else 0.0)
 	u.wide=0.0
 	u.aura=0.0
 	u.pos=Vector2(1020,120) if u.side else pointer

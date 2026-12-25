@@ -15,9 +15,12 @@ const FLIP=Vector2(.24,.46)
 
 var foe=Card.new()
 var shadows={}
+# Углы тени скруглены, как у рубашки карты.
+var shadow_style=StyleBoxFlat.new()
 
 func _ready():
 	z_index=100
+	shadow_style.set_corner_radius_all(22)
 	foe.setup(Card.Catalog.NEUTRAL)
 	foe.face_down=true
 	foe.z_index=1
@@ -48,7 +51,7 @@ func place(card,side,t,start,dest,angle,zoom):
 	card.show()
 	# Чем крупнее карта, тем она «выше» над столом и тем дальше её тень.
 	var height=clampf((size-zoom)/(SHOW_ZOOM[side]-zoom),0,1)
-	shadows[side]={"pos":card.position+Vector2(34,50)*height,"angle":card.rotation,"scale":card.scale,"alpha":.34*height}
+	shadows[side]={"pos":card.position+Vector2(34,50)*height,"angle":card.rotation,"scale":card.scale,"skew":card.skew,"alpha":.34*height}
 	queue_redraw()
 
 # Карта долетела: тень исчезает, а временная карта соперника прячется.
@@ -63,6 +66,7 @@ func finish(card,side):
 
 func _draw():
 	for shadow in shadows.values():
-		draw_set_transform(shadow.pos,shadow.angle,shadow.scale)
-		draw_rect(Rect2(-165,-238,330,476),Color(0,0,0,shadow.alpha))
+		draw_set_transform_matrix(Transform2D(shadow.angle,shadow.scale,shadow.skew,shadow.pos))
+		shadow_style.bg_color=Color(0,0,0,shadow.alpha)
+		draw_style_box(shadow_style,Rect2(-165,-238,330,476))
 	draw_set_transform(Vector2.ZERO)
