@@ -6,12 +6,17 @@ const Catalog=preload("res://cards/catalog.gd")
 const BRASH_HEALTH=3
 
 static func has_skill(unit,skill):
-	return skill in unit.get("granted",[]) or skill in Catalog.lookup(unit.card_id).get("keywords",[])
+	return skill in unit.get("granted",[]) or skill in innate(unit)
+
+# Навыки самой карты. Безмолвие отключает их до ухода бойца с поля.
+static func innate(unit):
+	return [] if unit.get("silenced",false) else Catalog.lookup(unit.card_id).get("keywords",[])
 
 static func choices(data):
 	return data.get("play",{}).get("choices",[])
 
 static func supports(unit):
+	if unit.get("silenced",false): return false
 	var rules=Catalog.lookup(unit.card_id).get("triggers",{}).get("attack",[])
 	return rules.any(func(rule): return rule.get("target")=="right")
 
@@ -19,12 +24,12 @@ static func supports(unit):
 # Расчёты ведутся по самим полям бойца.
 static func record(unit,source,details):
 	var id=-1 if source==null else source.get("card_id",source.get("kind",-1))
-	unit.effects.append({"source":id,"power":0,"health":0,"skill":"","barrier":false,"stun":false,
+	unit.effects.append({"source":id,"power":0,"health":0,"skill":"","barrier":false,"stun":false,"silence":false,
 		"temporary":false}.merged(details,true))
 
 static func drop_barrier(unit):
 	for effect in unit.effects: effect.barrier=false
-	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun)
+	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun or e.silence)
 
 static func stun(game,source,target):
 	if target.life<=0: return
@@ -38,6 +43,26 @@ static func stun(game,source,target):
 	if !target.stunned: record(target,source,{"stun":true,"temporary":true})
 	target.stunned=true
 	game.stun_applied.emit(source,target,previous_lane)
+
+# Снимает всё, что действует на бойца сейчас: навыки, способности, прибавки, Щит, оглушение и отсчёты.
+# Ранения остаются, но само Безмолвие не убивает. Наложенное позже действует как обычно.
+static func silence(game,source,target):
+	if target.life<=0: return
+	var data=Catalog.lookup(target.card_id)
+	target.silenced=true
+	target.power=data.attack
+	target.life=maxi(1,target.life-target.granted_health-target.round_health)
+	target.granted_power=0
+	target.granted_health=0
+	target.round_health=0
+	target.granted.clear()
+	target.barrier=false
+	target.stunned=false
+	target.delayed.clear()
+	target.erase("countdown")
+	target.effects.clear()
+	record(target,source,{"silence":true})
+	game.release_forced()
 
 static func grant_skill(game,source,target,skill):
 	var present=has_skill(target,skill)
@@ -142,6 +167,7 @@ static func weakest_ally(game,side):
 	return best
 
 static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
+	if source.get("silenced",false): return
 	if event=="summon" and has_skill(source,"Эзотерика"):
 		var previous=game.reserve[source.side]
 		game.reserve[source.side]=mini(3,previous+1)

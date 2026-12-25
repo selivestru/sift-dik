@@ -33,6 +33,7 @@ static func build(unit):
 		var skills=[]
 		if effect.power or effect.health: parts.append("+%d|+%d" % [effect.power,effect.health])
 		if effect.barrier: skills.append("Щит")
+		if effect.silence: skills.append("Безмолвие")
 		if effect.stun: skills.append("Оглушение")
 		if effect.skill!="": skills.append(effect.skill)
 		parts.append_array(skills)

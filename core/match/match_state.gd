@@ -78,7 +78,7 @@ func prepare(shuffle_cards=true,first_side=-1,player_deck=null):
 		var source=player_deck if side==0 and player_deck!=null else starter
 		decks[side]=source.cards.duplicate()
 		deck_factions[side]=source.factions.duplicate()
-		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side]))
+		assert(decks[side].size()==Decks.SIZE and Decks.within_copies(decks[side]) and Catalog.deck_matches_factions(decks[side],deck_factions[side]))
 		if shuffle_cards: decks[side].shuffle()
 		for i in OPENING_HAND: deal(side)
 	phase=Phase.MULLIGAN
@@ -137,7 +137,7 @@ func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1):
 	if data.has("speed"): return null
 	var u={"side":side,"card_id":card_id,"lane":lane,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
-		"blocked":false,"stunned":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
+		"blocked":false,"stunned":false,"silenced":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
 	if slot<0: units.append(u)
 	else: units[slot]=u
@@ -485,6 +485,8 @@ func apply_spell(entry):
 				units=units.filter(func(v): return !is_same(v,u))
 	for u in live:
 		if u is int or u.life<=0: continue
+		# Безмолвие идёт первым, чтобы не снять остальные эффекты того же заклинания.
+		if data.get("silence",false): Abilities.silence(self,entry,u)
 		if data.has("delayed_damage"): Abilities.delay(self,entry,u,entry.kind)
 		if data.get("stun",false): Abilities.stun(self,entry,u)
 		Abilities.round_stats(self,entry,u,data)
@@ -568,6 +570,17 @@ func can_force(u,enemy):
 	if enemy.side==u.side or enemy.life<=0 or enemy.lane>=0: return false
 	if !units.any(func(v): return is_same(v,enemy)): return false
 	return can_challenge(u) or Abilities.has_skill(enemy,"Уязвимость")
+
+# Пока атака не подтверждена, вызванный враг возвращается на скамейку,
+# если исчез навык, который позволял его вызвать.
+func release_forced():
+	if phase!=Phase.ACTION: return
+	for enemy in units:
+		if !enemy.forced or Abilities.has_skill(enemy,"Уязвимость"): continue
+		var caller=unit_at_lane(1-enemy.side,enemy.lane)
+		if caller!=null and Abilities.has_skill(caller,"Выбор противника"): continue
+		enemy.lane=-1
+		enemy.forced=false
 
 func challenge(u,enemy):
 	if !can_force(u,enemy): return false

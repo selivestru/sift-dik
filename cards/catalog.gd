@@ -22,6 +22,7 @@ const TOMMY = 18
 const GUESTS = 19
 const GUESTS_ALT = 20
 const JAW_PUNCH = 21
+const WALK = 22
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
@@ -111,7 +112,11 @@ static var _cards = {
 	JAW_PUNCH: {"name":"Удар в челюсть","art":"jaw_punch","energy":3,"factions":["diks"],"rarity":"Редкая",
 	"quote":"Ах ты, ублюдок!",
 	"speed":"Быстрое","targets":1,"target_side":"fighter","target_damage":3,"hit_style":"kick",
-	"description":"Нанесите 3 ед. урона\nлюбому бойцу."}
+	"description":"Нанесите 3 ед. урона\nлюбому бойцу."},
+	WALK: {"name":"Прогулка позора","art":"walk_of_shame","energy":2,"factions":["diks"],"rarity":"Эпическая",
+	"quote":"Она трахалась с ДИКом! Он кончил очень быстро! А теперь она совершает прогууулку! Какую прогулку? Прогулку позооора! Прогулку позооора!",
+	"speed":"Взрывное","targets":1,"target_side":"fighter","silence":true,"hit_style":"silence",
+	"description":"Наложите Безмолвие\nна выбранного бойца."}
 }
 
 # Два варианта отличаются только иллюстрацией.

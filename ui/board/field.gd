@@ -1094,7 +1094,7 @@ func draw_impact():
 		draw_line(tail,head,light,4,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty()
+	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or flights.styles.silencing()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1583,10 +1583,11 @@ func draw_unit_portrait(art,source,side,portrait):
 	draw_polygon(points,[Color.WHITE],uv,portrait)
 
 func skill_icons(u,landed=false):
-	var keys=game.card_data(u.card_id).get("keywords",[]).duplicate()
+	var keys=game.Abilities.innate(u).duplicate()
 	keys.append_array(u.granted)
 	if !landed and flights.pending_mark(u): keys.erase("Уязвимость")
 	if flights.visible_barrier(u): keys.append("Щит")
+	if u.silenced: keys.push_front("Безмолвие")
 	if u.stunned and !stun_fx.applying(u): keys.push_front("Оглушение")
 	if countdown_mark(u)!=null: keys.push_front(Card.Skills.COUNTDOWN)
 	return keys

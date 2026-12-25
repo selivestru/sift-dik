@@ -18,18 +18,25 @@ static func player_starter():
 		C.DEREK,C.TRIAD,C.ARIET,C.MAYA,C.LILY,C.SNOW,C.MAYA,C.LOW_BLOW,
 		C.TREMOLO,C.TOGETHER,C.NICK,C.SNOW,C.TOMMY,C.JAW_PUNCH,C.JOSY,C.LICE,
 		C.LILY,C.ARIET,C.MAYA,C.SECRETS,C.TREMOLO,C.NICK,C.TOMMY,C.JAW_PUNCH,
-		C.ARIET,C.JOSY,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.LICE,C.TRIAD]
+		C.ARIET,C.JOSY,C.NICK,C.SECRETS,C.WALK,C.WALK,C.LICE,C.TRIAD]
 
-# Временная колода соперника превышает лимит повторов. В редактор обе колоды не попадают.
+# У соперника все бойцы по три копии. Из заклинаний он применяет только «Кинуть снежком» и «Удар в пах»,
+# остальные семь добирают колоду до 40 карт. Порядок первых карт используют тесты.
+static func opponent_starter():
+	return [
+		C.LILY,C.SNOW,C.DEREK,C.LOW_BLOW,C.TREMOLO,C.TOGETHER,C.DEREK,C.SNOW,
+		C.DEREK,C.LOW_BLOW,C.NICK,C.JOSY,C.LILY,C.MAYA,C.TOMMY,C.ARIET,
+		C.TREMOLO,C.JAW_PUNCH,C.NICK,C.SNOW,C.TRIAD,C.LOW_BLOW,C.JOSY,C.TOGETHER,
+		C.LILY,C.MAYA,C.TOMMY,C.ARIET,C.TREMOLO,C.JAW_PUNCH,C.NICK,C.TRIAD,
+		C.JOSY,C.TOGETHER,C.MAYA,C.TOMMY,C.ARIET,C.JAW_PUNCH,C.TRIAD,C.SECRETS]
+
 static func starter(side=0):
-	var cards=[]
-	if side==0: cards=player_starter()
-	else:
-		var pattern=[C.DEREK,C.SNOW,C.DEREK,C.LOW_BLOW,C.DEREK,C.TOGETHER]
-		for i in SIZE: cards.append(pattern[i%pattern.size()])
-		for i in [0,12,24]: cards[i]=C.LILY
-		for i in [4,16,28]: cards[i]=C.TREMOLO
-	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots","jocks"]}
+	return {"name":"Тестовая колода","cards":opponent_starter() if side else player_starter(),
+		"factions":["diks","hots","jocks"]}
+
+# Лимит копий одинаков для игрока и соперника.
+static func within_copies(cards):
+	return cards.all(func(id): return cards.count(id)<=COPIES)
 
 # Перебираем решения заново после каждой правки. Сначала пробуем одну фракцию, затем две и три.
 static func factions(cards):
@@ -72,7 +79,9 @@ func playable(deck):
 func load_local():
 	items=[]
 	load_failed=false
-	if !FileAccess.file_exists(path): return
+	if !FileAccess.file_exists(path):
+		give_starter()
+		return
 	var cfg=ConfigFile.new()
 	if cfg.load(path)!=OK:
 		load_failed=true
@@ -84,13 +93,21 @@ func load_local():
 				load_failed=true
 				return
 		items=data
+		if !cfg.get_value("collection","starter_given",false): give_starter()
 	else:
 		load_failed=true
+
+# Готовая колода выдаётся один раз. Дальше это обычная колода: её можно изменить или удалить.
+# Отметка о выдаче записывается вместе с первым сохранением.
+func give_starter():
+	var deck=starter()
+	items.append({"name":deck.name,"cards":deck.cards})
 
 func commit(next):
 	if load_failed: return false
 	var cfg=ConfigFile.new()
 	cfg.set_value("collection","decks",next)
+	cfg.set_value("collection","starter_given",true)
 	if cfg.save(path+".tmp")!=OK: return false
 	if DirAccess.rename_absolute(path+".tmp",path)!=OK: return false
 	items=next

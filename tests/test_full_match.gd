@@ -125,6 +125,18 @@ func keep_hand():
 		await process_frame
 	check(!field.mulligan.visible)
 
+# До пустых колод доходит только партия со слабым соперником, поэтому здесь у него своя колода.
+func calm_opponent():
+	seed(1)
+	var C=game.Catalog
+	var pattern=[C.DEREK,C.SNOW,C.DEREK,C.LOW_BLOW,C.DEREK,C.TOGETHER]
+	var cards=[]
+	for i in 40: cards.append(pattern[i%pattern.size()])
+	for i in [0,12,24]: cards[i]=C.LILY
+	for i in [4,16,28]: cards[i]=C.TREMOLO
+	game.enemy_hand=cards.slice(0,4)
+	game.decks[1]=cards.slice(4)
+
 func play_to_end(goal):
 	await keep_hand()
 	check_start()
@@ -169,6 +181,7 @@ func run():
 		field=table.field
 		game=field.game
 		field.auto_pass=true
+		if goal=="Ничья": calm_opponent()
 		await play_to_end(goal)
 		if failed: break
 		match goal:

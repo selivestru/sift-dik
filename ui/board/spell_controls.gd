@@ -192,7 +192,7 @@ func damage_origin(entry):
 
 func launch_damage(entry):
 	var data=game.card_data(entry.kind)
-	if !data.has("target_damage"): return
+	if !data.has("target_damage") and !data.get("silence",false): return
 	var live=game.affected(entry)
 	if data.get("require_all",false) and live.size()!=data.targets: return
 	# Волна одна на всё поле, даже если бойцов нет.

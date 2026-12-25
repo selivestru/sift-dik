@@ -12,8 +12,8 @@ func check(ok):
 
 func _initialize():
 	var collection=C.collection_ids()
-	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое"}
-	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH]
+	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое",C.WALK:"Взрывное"}
+	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.WALK]
 	check(collection.size()==expected.size() and expected.all(func(id): return id in collection))
 	check(collection.filter(func(id): return C.lookup(id).has("speed")).size()==spells.size())
 	var snow_ids=[]
@@ -41,9 +41,10 @@ func _initialize():
 	for side in 2:
 		var deck=Decks.starter(side)
 		check(deck.cards.size()==40 and deck.cards.all(func(id): return id in collection))
-		# Новые карты есть только в колоде игрока.
-		for id in spells: check(deck.cards.has(id)==(side==0 or id not in [C.LICE,C.SECRETS,C.JAW_PUNCH]))
-		for id in [C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH]: check(deck.cards.has(id)==(side==0))
+		# Обе колоды собраны по обычным правилам: не больше трёх копий.
+		check(Decks.within_copies(deck.cards) and Decks.new().playable(deck))
+		# У соперника все бойцы коллекции по три копии.
+		if side: check(collection.all(func(id): return C.lookup(id).has("speed") or deck.cards.count(id)==3))
 		# У игрока каждая карта коллекции есть в двух или трёх копиях.
 		if side==0: check(collection.all(func(id): return deck.cards.count(id) in [2,3]))
 		check(C.deck_matches_factions(deck.cards,deck.factions))

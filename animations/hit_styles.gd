@@ -6,9 +6,10 @@ enum Part { BALL, PUFF, SPLASH, SMEAR, WAVE, RUSH }
 const SNOWBALL="snowball"
 const KICK="kick"
 const SHOCKWAVE="shockwave"
+const SILENCE="silence"
 # Множитель времени полёта: снежок летит мягко, удар длится вместе с замахом.
-const PACE={SNOWBALL:1.5,KICK:1.3,SHOCKWAVE:SHOCK_HIT*SHOCK_SLOW/.42}
-const LIFE={SNOWBALL:1.30,KICK:.55,SHOCKWAVE:.60*SHOCK_SLOW}
+const PACE={SNOWBALL:1.5,KICK:1.3,SILENCE:1.3,SHOCKWAVE:SHOCK_HIT*SHOCK_SLOW/.42}
+const LIFE={SNOWBALL:1.30,KICK:.55,SILENCE:.85,SHOCKWAVE:.60*SHOCK_SLOW}
 # Волна подогнана под shockwave.wav, секунды от его начала: гул, толчок, главный удар.
 # На экране всё идёт в SHOCK_SLOW раз дольше. Звук не растягиваем, а запускаем позже,
 # чтобы главный удар по-прежнему совпадал.
@@ -25,6 +26,8 @@ const RETURN=.26
 var marks=[]
 # Волна по всему полю рисуется отдельно.
 var wave=preload("res://animations/secret_wave.gd").new()
+# Безмолвие рисуется без шейдера ударов.
+var hush=preload("res://animations/silence_mark.gd").new()
 var freeze=0.0
 
 func _ready():
@@ -32,12 +35,14 @@ func _ready():
 	material.shader=preload("res://shaders/hits.gdshader")
 	show_behind_parent=true
 	wave.field=field
+	add_child(hush)
 	field.add_child.call_deferred(wave)
 
 func clear():
 	marks.clear()
 	freeze=0.0
 	wave.clear()
+	hush.queue_redraw()
 	queue_redraw()
 
 func land(f):
@@ -63,7 +68,11 @@ func advance(delta):
 		for m in marks: m.age+=delta
 		marks=marks.filter(func(m): return m.age<LIFE[m.style])
 		field.dirty=true
+	hush.queue_redraw()
 	queue_redraw()
+
+func silencing():
+	return marks.any(func(m): return m.style==SILENCE)
 
 func fresh_style(target):
 	for m in marks:

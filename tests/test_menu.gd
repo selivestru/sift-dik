@@ -93,7 +93,7 @@ func filters():
 	b.clear_filters()
 	b.kind.select(2)
 	b.refresh()
-	check(b.cards.keys()==[C.SNOW,C.LICE,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS])
+	check(b.cards.keys()==[C.SNOW,C.LICE,C.WALK,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS])
 	b.toggle_cost(4)
 	check(b.cards.keys()==[C.TOGETHER,C.SECRETS])
 	b.kind.select(0)
@@ -101,11 +101,11 @@ func filters():
 	b.refresh()
 	check(b.cards.keys()==[C.LILY])
 	b.clear_filters()
-	for term in ["Оглушение","Уязвимость","Отсчёт","Стойкость","Щит","Изворотливость","Призыв"]:
+	for term in ["Оглушение","Уязвимость","Отсчёт","Стойкость","Щит","Изворотливость","Призыв","Безмолвие"]:
 		b.skill.select(b.SKILLS.keys().find(term)+1)
 		b.refresh()
 		check(!b.cards.has(C.TREMOLO))
-		check(b.cards.has({"Оглушение":13,"Уязвимость":0,"Изворотливость":0,"Стойкость":8,"Щит":10,"Отсчёт":12,"Призыв":14}[term]))
+		check(b.cards.has({"Оглушение":13,"Уязвимость":0,"Изворотливость":0,"Стойкость":8,"Щит":10,"Отсчёт":12,"Призыв":14,"Безмолвие":22}[term]))
 	b.clear_filters()
 	b.availability.select(2)
 	b.refresh()
@@ -175,8 +175,16 @@ func run():
 	await press("Играть")
 	var play_nav=menu.body.get_children().filter(func(child): return child is Button and child.position.x<menu.SIDEBAR)
 	check(play_nav.map(func(b): return b.text)==["Против бота","Назад"])
+	# Без колод играть нечем, вместо списка видно приглашение создать колоду.
+	check(menu.selected==-1 and find_button("Создать колоду")!=null)
+	menu.launch()
+	check(!table.field)
+	menu.library.items.append({"name":"Колода","cards":[C.MAYA]})
+	menu.go(menu.Page.PLAY)
 	var first_grid=menu.deck_scroll.get_child(0)
-	check(first_grid.columns==4 and first_grid.get_child_count()==1)
+	check(first_grid.columns==4 and first_grid.get_child_count()==1 and menu.selected==0)
+	await process_frame
+	await process_frame
 	check(first_grid.get_child(0).size.x<=menu.deck_scroll.size.x/4)
 	for i in 5: menu.library.items.append({"name":"Колода %d" % i,"cards":[C.MAYA]})
 	menu.resize_menu(Rect2(table.screen.position,Vector2(1800,800)))
@@ -280,11 +288,17 @@ func run():
 	await press("Играть")
 	await press("Против бота")
 	var grid=menu.body.find_children("*","GridContainer",true,false)[0]
-	click(grid.get_child(1).get_global_rect().get_center())
+	click(grid.get_child(0).get_global_rect().get_center())
 	check(menu.selected==0 and find_button("Играть").disabled)
 	menu.launch()
 	check(!table.field)
-	menu.choose(-1)
+	# Готовая колода лежит в общем списке, раздел «Играть» выбирает её сам.
+	var ready=Decks.starter()
+	menu.library.items.append({"name":ready.name,"cards":ready.cards})
+	menu.go(menu.Page.PLAY)
+	check(menu.selected==1 and menu.deck_scroll.get_child(0).get_child_count()==2)
+	await process_frame
+	await process_frame
 	await press("Играть")
 	check(table.field and table.field.game.turn==1 and table.playlist.active==audio and table.player.visible)
 	check(table.field.mulligan.visible)
@@ -308,6 +322,7 @@ func run():
 	table.return_home()
 	check(!paused and !table.field and menu.page==menu.Page.HOME)
 	check(menu.music.playing==audio and !table.playlist.active and !table.player.visible)
+	menu.library.items.pop_back()
 	menu.edit(0)
 	await press("Удалить")
 	await press("Отмена")

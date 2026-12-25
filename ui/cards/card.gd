@@ -6,6 +6,7 @@ const GOLD=Color("f4cc84")
 const DARK=Color("101329")
 const WHITE=Color("fff5dc")
 const Skills=preload("res://ui/cards/skills.gd")
+const SILENCE_CROSS=preload("res://art/silence_cross.webp")
 const SPEED_ICONS={
 	"Взрывное":preload("res://art/skills/burst.webp"),
 	"Быстрое":preload("res://art/skills/fast.webp"),
@@ -18,6 +19,12 @@ var countdown=null:
 	set(value):
 		if countdown==value: return
 		countdown=value
+		queue_redraw()
+# Текст бойца под Безмолвием перечёркнут.
+var silenced=false:
+	set(value):
+		if silenced==value: return
+		silenced=value
 		queue_redraw()
 var trigger_rect=Rect2()
 var term_rects=[]
@@ -325,6 +332,15 @@ func draw_description_line(line,y):
 		draw_string_outline(font,pos+Vector2(0,1),word,HORIZONTAL_ALIGNMENT_LEFT,-1,n,4,Color("a0000715"))
 		draw_string(font,pos,word,HORIZONTAL_ALIGNMENT_LEFT,-1,n,GOLD)
 
+func draw_silence():
+	var area=Rect2(-142,name_bottom,284,TEXT_BOTTOM-name_bottom)
+	if area.size.y<SKILL_HEIGHT: return
+	draw_rect(area,Color(DARK,.5))
+	# Мазок крупнее блока описания, пропорции картинки сохраняются.
+	var height=clampf(area.size.y*1.25,80,160)
+	var size=Vector2(height*SILENCE_CROSS.get_width()/SILENCE_CROSS.get_height(),height)
+	draw_texture_rect(SILENCE_CROSS,Rect2(area.get_center()-size*.5,size),false)
+
 func _draw():
 	if face_down:
 		draw_back()
@@ -345,6 +361,7 @@ func _draw():
 		var size=Vector2.ONE*BADGE_SIZE
 		draw_texture_rect(Catalog.Factions.icon(data.factions[i]),Rect2(badge_center(i)-size*.5,size),false)
 	draw_copy(lines,line_height)
+	if silenced: draw_silence()
 	var gem=GEMS[data.rarity]
 	diamond(Vector2(0,232),20,DARK)
 	diamond(Vector2(0,232),16,gem)

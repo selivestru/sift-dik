@@ -12,7 +12,38 @@ func check(ok):
 
 func _initialize(): call_deferred("run")
 
+# Готовая колода один раз попадает в список игрока и дальше ведёт себя как обычная.
+func gift():
+	var path="user://test_gift_%s.cfg" % OS.get_process_id()
+	var open=func():
+		var decks=Decks.new()
+		decks.path=path
+		decks.load_local()
+		return decks
+	var decks=open.call()
+	check(decks.items.size()==1 and decks.playable(decks.items[0]) and !FileAccess.file_exists(path))
+	check(decks.items[0].name=="Тестовая колода" and Decks.within_copies(decks.items[0].cards))
+	# Изменённая колода сохраняется, удалённая не возвращается.
+	check(decks.store_deck(0,"Моя",decks.items[0].cards))
+	check(open.call().items.map(func(d): return d.name)==["Моя"])
+	check(decks.remove(0) and open.call().items.is_empty())
+	# Файл прежней версии: свои колоды на месте, готовая добавлена в конец.
+	var old=ConfigFile.new()
+	old.set_value("collection","decks",[{"name":"Старая","cards":[C.MAYA]}])
+	old.save(path)
+	decks=open.call()
+	check(decks.items.map(func(d): return d.name)==["Старая","Тестовая колода"])
+	check(decks.remove(1) and open.call().items.size()==1)
+	# Повреждённый файл не трогаем.
+	old.set_value("collection","decks","нет")
+	old.save(path)
+	decks=open.call()
+	check(decks.load_failed and decks.items.is_empty())
+	DirAccess.remove_absolute(path)
+	check(!Decks.within_copies([C.MAYA,C.MAYA,C.MAYA,C.MAYA]))
+
 func run():
+	gift()
 	var decks=Decks.new()
 	var three=[C.DEREK,C.MAYA,C.SNOW]
 	check(decks.valid(three) and Decks.factions(three)==["diks","jocks","hots"])

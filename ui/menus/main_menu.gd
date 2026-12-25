@@ -187,7 +187,7 @@ func go(next):
 		if ids.size()>1: ids.erase(hero)
 		hero=ids.pick_random()
 	if page==Page.PLAY:
-		selected=-1
+		selected=first_playable()
 	if size.x>0: render()
 	if leaving_sound: save_volume()
 
@@ -305,22 +305,30 @@ func volume_row(parent,rect,id,caption,value,apply):
 func play_screen():
 	var x=SIDEBAR+36
 	label(body,Rect2(x,25,650,54),"Выберите колоду",32,GOLD,true)
+	if selected<0 or selected>=library.items.size(): selected=first_playable()
+	if selected<0:
+		no_decks()
+		return
 	deck_grid(108,true)
-	var deck=Decks.starter() if selected<0 else library.items[selected]
-	var ready=selected<0 or library.playable(deck)
-	var hint="Готовая колода с повторами для проверки игры" if selected<0 else deck.name
+	var deck=library.items[selected]
+	var ready=library.playable(deck)
+	var hint=deck.name
 	if !ready: hint="В колоде %d из 40 карт. Дополните её в коллекции." % deck.cards.size()
-	if selected>=0 and !library.valid(deck.cards): hint="Исправьте состав в редакторе. Допустимо до трёх фракций."
+	if !library.valid(deck.cards): hint="Исправьте состав в редакторе. Допустимо до трёх фракций."
 	label(body,Rect2(x,size.y-87,size.x-x-300,52),hint,18,DIM if ready else RED)
 	button(body,Rect2(size.x-268,size.y-88,228,54),"Играть",launch,true,23).disabled=!ready
 
+# Первая готовая к игре колода, иначе просто первая. -1, если колод нет.
+func first_playable():
+	for i in library.items.size():
+		if library.playable(library.items[i]): return i
+	return -1 if library.items.is_empty() else 0
+
 func select_bot():
-	choose(-1)
+	choose(first_playable())
 
 func launch():
-	if selected<0:
-		play.emit(Decks.starter())
-		return
+	if selected<0: return
 	var deck=library.items[selected].duplicate(true)
 	if !library.playable(deck): return
 	deck.factions=Decks.factions(deck.cards)
@@ -331,15 +339,17 @@ func deck_screen():
 	button(body,Rect2(size.x-253,28,214,44),"+   Новая колода",edit.bind(-1),true)
 	if library.items:
 		deck_grid(108,false)
-	else:
-		var center=Vector2((size.x+SIDEBAR)*.5,size.y*.5)
-		for i in [-1,1,0]:
-			var tile=panel(body,Rect2(center+Vector2(i*49-52,-147),Vector2(104,145)),PANEL,GOLD,9)
-			tile.pivot_offset=Vector2(52,145)
-			tile.rotation=i*.21
-			picture(tile,Rect2(24,43,56,56),LOGO)
-		label(body,Rect2(center.x-300,center.y+34,600,44),"У вас пока нет колод",28,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
-		button(body,Rect2(center.x-128,center.y+99,256,51),"Создать колоду",edit.bind(-1),true,20)
+	else: no_decks()
+
+func no_decks():
+	var center=Vector2((size.x+SIDEBAR)*.5,size.y*.5)
+	for i in [-1,1,0]:
+		var tile=panel(body,Rect2(center+Vector2(i*49-52,-147),Vector2(104,145)),PANEL,GOLD,9)
+		tile.pivot_offset=Vector2(52,145)
+		tile.rotation=i*.21
+		picture(tile,Rect2(24,43,56,56),LOGO)
+	label(body,Rect2(center.x-300,center.y+34,600,44),"У вас пока нет колод",28,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+	button(body,Rect2(center.x-128,center.y+99,256,51),"Создать колоду",edit.bind(-1),true,20)
 
 func deck_grid(y,picking):
 	var width=size.x-SIDEBAR-64
@@ -347,17 +357,17 @@ func deck_grid(y,picking):
 	var grid=scroll(body,Rect2(SIDEBAR+34,y,width,size.y-y-(106 if picking else 24)),COLUMNS,22)
 	deck_scroll=grid.get_parent()
 	var w=floorf((width-22-22*(COLUMNS-1))/COLUMNS)
-	for i in range(-1 if picking else 0,library.items.size()):
-		var deck=Decks.starter() if i<0 else library.items[i]
+	for i in library.items.size():
+		var deck=library.items[i]
 		var cards=deck.cards
 		var tile=button(grid,Rect2(),"",choose.bind(i) if picking else edit.bind(i),picking and i==selected)
 		tile.custom_minimum_size=Vector2(w,305)
 		if cards:
-			var id=C.TREMOLO if i<0 else cards[0]
+			var id=cards[0]
 			var rect=Rect2(5,5,w-10,232)
 			portrait(tile,rect,id)
 			fade(tile,rect,[Color("0b132100"),INK],[.55,1])
-			var factions=deck.factions if i<0 else Decks.factions(cards)
+			var factions=Decks.factions(cards)
 			for j in factions.size():
 				picture(tile,Rect2(w*.5-20+(j-(factions.size()-1)*.5)*47,191,40,40),C.Factions.icon(factions[j]))
 		else: picture(tile,Rect2(w*.5-38,85,76,76),LOGO)
