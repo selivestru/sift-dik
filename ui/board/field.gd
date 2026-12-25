@@ -618,9 +618,13 @@ func hand_x(i,open,count=hand_count()):
 	var spacing=minf(127 if open else 110,690.0/maxi(count-1,1))
 	return 640+(i-(count-1)*.5)*spacing
 
+# При смене раунда до добора рука лежит прежним веером.
+func laid_count():
+	return intro.hands[0] if intro and !intro.draw_started(0) else hand_count()
+
 func pick_hand(p):
-	if hover>=0 and hover<hand.size() and p.y<area.end.y-161:
-		var dx=p.x-hand_x(hover,true)
+	if hover>=0 and hover<hand.size() and !away(hover) and p.y<area.end.y-161:
+		var dx=p.x-hand_x(hover,true,laid_count())
 		if absf(dx)<119 and p.y>=area.end.y-HAND_HOVER_HEIGHT: return hover
 		# Над обычной границей удерживаем карту только на пути к щитку.
 		var badge=hand[hover].badge_center(0)*.72
@@ -631,8 +635,9 @@ func pick_hand(p):
 	var nearest=-1
 	var dist=130.0 if hover>=0 else 69.0
 	for i in hand.size():
-		if away(i): continue
-		var dx=absf(p.x-hand_x(i,hover>=0))
+		# Ещё летящая из колоды карта не выбирается.
+		if away(i) or (intro and i>=intro.hands[0]): continue
+		var dx=absf(p.x-hand_x(i,hover>=0,laid_count()))
 		if dx<dist:
 			dist=dx
 			nearest=i
@@ -674,7 +679,7 @@ func inspect_at(p):
 
 func update_focus():
 	var previous=hover
-	hover=-1 if drag!=null or replacement!=null or picker.active() or (busy and !waiting_for_opponent()) or game.ending else pick_hand(pointer)
+	hover=-1 if drag!=null or replacement!=null or picker.active() or choice.visible or mulligan.visible or game.ending else pick_hand(pointer)
 	if previous!=hover: dirty=true
 	focus=at(pointer) if hover<0 and drag==null and replacement==null and !picker.active() and (!busy or waiting_for_opponent()) else null
 
@@ -715,6 +720,8 @@ func _process(delta):
 	flights.advance(delta)
 	entrance.advance(delta)
 	update_turn(delta)
+	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
+	if busy: update_focus()
 	swap.advance(delta)
 	picker.advance(delta)
 	update_indicators(delta)
@@ -774,7 +781,7 @@ func _process(delta):
 			dest.y=area.end.y-46+a*a*50
 			zoom=.47
 		if (opened and hover==i) or is_same(drag,c):
-			dest=pointer if is_same(drag,c) else Vector2(hand_x(i,true),area.end.y-189)
+			dest=pointer if is_same(drag,c) else Vector2(hand_x(i,true,count),area.end.y-189)
 			zoom=.53 if is_same(drag,c) else .72
 			angle=0
 			c.z_index=60
@@ -1206,12 +1213,12 @@ func handle(e):
 		return
 	if busy:
 		if !(e is InputEventMouse): return
-		var waiting=waiting_for_opponent()
-		if waiting:
-			pointer=to_local(e.position)
-			update_focus()
+		var next_point=to_local(e.position)
+		if hovered_control(pointer)!=hovered_control(next_point): dirty=true
+		pointer=next_point
+		update_focus()
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
-			if waiting and hover>=0: inspect.emit(hand[hover].card_id)
+			if hover>=0: inspect.emit(hand[hover].card_id)
 			else: inspect_at(to_local(e.position))
 		return
 	if picker.active():
