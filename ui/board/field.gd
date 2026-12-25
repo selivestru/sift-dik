@@ -226,6 +226,7 @@ func _ready():
 	game.toughness_gained.connect(parts.armor.bind(.5))
 	game.drawn.connect(on_draw)
 	game.card_fetched.connect(flights.fetch)
+	game.card_created.connect(flights.create)
 	game.card_removed.connect(on_remove)
 	add_child(sounds)
 	add_child(card_draw)
@@ -305,7 +306,7 @@ func start_intro(snapshot):
 	flights.begin_round()
 	busy=true
 	timeout=0
-	if hand.size()>intro.hands[0]: hand.back().hide()
+	if hand.size()>intro.hands[0]: hand[intro.hands[0]].hide()
 
 func pass_side(side):
 	auto_wait=0.0
@@ -339,7 +340,7 @@ func update_turn(delta):
 		var finished=intro.advance(delta)
 		if !intro.landed and intro.elapsed>=RoundIntro.LAND: land_round()
 		if finished:
-			var overflow=intro.hands[0]==game.MAX_HAND
+			var overflow=game.history.any(func(e): return e.event=="overflow" and e.round==game.turn and e.side==0)
 			intro=null
 			card_draw.clear()
 			busy=false
@@ -704,11 +705,11 @@ func _process(delta):
 				card_draw.place(c,0,progress,DECK_POS[0],dest,angle,zoom)
 				continue
 			card_draw.finish(c,0)
-		var fetched=flights.fetch_progress(0,c)
-		if fetched<1:
-			c.position=RoundIntro.draw_path(0,dest,fetched)
-			c.scale=Vector2.ONE*lerpf(.23,zoom,fetched)
-			c.rotation=lerpf(-.16,angle,fetched)
+		var fetched=flights.fetch_of(c)
+		if fetched!=null:
+			c.position=flights.fetch_pos(fetched,dest)
+			c.scale=Vector2.ONE*flights.fetch_zoom(fetched,zoom)
+			c.rotation=lerpf(0.0 if fetched.has("from") else -.16,angle,flights.fetch_progress(fetched))
 			halos.queue_redraw()
 			continue
 		if opened:
@@ -1014,7 +1015,7 @@ func draw_impact():
 		draw_line(tail,head,light,4,true)
 
 func impact_pending():
-	return !flights.impacts.is_empty() or !shatter.effects.is_empty() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty()
+	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1098,6 +1099,7 @@ func continue_exchange():
 		for pair in pairs:
 			for step in game.Combat.steps(pair[0],pair[1]):
 				if step[0].life>0: await strike(step[0],step[1],step[2])
+				while flights.creating() and !game.ending: await get_tree().process_frame
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
 			await get_tree().create_timer(.24,false).timeout
@@ -1308,7 +1310,7 @@ func deck(side):
 	for i in game.deck_factions[side].size():
 		var icon=Card.Catalog.Factions.icon(game.deck_factions[side][i])
 		draw_texture_rect(icon,Rect2(deck_badge_center(side,i)-size*.5,size),false)
-	var count=intro.decks[side] if intro and !intro.draw_started(side) else game.decks[side].size()+flights.undrawn_count(side)
+	var count=intro.decks[side] if intro and !intro.draw_started(side) else game.decks[side].size()+flights.leaving_deck(side)
 	# Колода светится, пока из неё выходит карта.
 	var glow=sin(PI*clampf(intro.draw_progress(side)*2,0,1)) if intro else 0.0
 	if glow>0: box(Rect2(p-Vector2(40,56),Vector2(80,112)).grow(6),Color.TRANSPARENT,Color(ROSE if side else SKY,glow),10,4)
@@ -1874,11 +1876,12 @@ func _draw():
 	var count=enemy_hand_count()
 	var spread=enemy_hand_spread()
 	if intro and !intro.draw_started(1): count=intro.hands[1]
+	var flying=[] if intro else flights.in_flight(1)
 	for i in count:
 		var dest=enemy_hand_pos(i,spread)
 		if intro and i>=intro.hands[1]:
 			if intro.draw_progress(1)<1: continue
-		elif i==count-1: dest=RoundIntro.draw_path(1,dest,flights.fetch_progress(1))
+		elif i>=count-flying.size(): dest=flights.fetch_pos(flying[i-count+flying.size()],dest)
 		back(dest,.81,enemy_hand_angle(i,spread))
 	draw_line(Vector2(area.position.x,400),Vector2(area.end.x,400),Color(GOLD,.55),2)
 	box(Rect2(18,14,126,39),INK,GOLD)

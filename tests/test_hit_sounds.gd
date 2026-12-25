@@ -38,6 +38,7 @@ func run():
 	check(is_equal_approx(f.sounds.volume,.4))
 	table.menu.set_effects_volume(70)
 	check(is_equal_approx(f.sounds.volume,.7) and is_equal_approx(f.sounds.players.unit.volume_linear,.7))
+	check(is_equal_approx(f.sounds.players.shockwave.volume_linear,.7*f.sounds.GAIN.shockwave))
 	for player in f.sounds.players.values(): check(player.stream.get_length()>0)
 	f.sounds.played.connect(func(kind): heard.append(kind))
 

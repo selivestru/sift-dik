@@ -101,6 +101,7 @@ static func advance_countdowns(game):
 		for unit in expired: on_death(game,unit)
 
 static func on_death(game,fallen):
+	trigger(game,"death",fallen)
 	for unit in game.units:
 		if unit.side==fallen.side and unit.life>0:
 			trigger(game,"ally_death",unit,null,fallen)
@@ -155,7 +156,8 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 			"weakest_ally": target=weakest_ally(game,source.side)
 			"self": pass
 			_: assert(false,"Неизвестная цель"); continue
-		if target==null or target.life<=0: continue
+		# Собственная гибель — единственное событие, где источник уже мёртв.
+		if target==null or (target.life<=0 and event!="death"): continue
 		if rule.has("condition") and !rule.condition.matches(game,source,target): continue
 		match rule.effect:
 			"stun": stun(game,source,target)
@@ -167,6 +169,7 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 				boost(game,source,target,rule.get("power",0),rule.get("health",0),true)
 				if rule.has("skill"): grant_skill(game,source,target,rule.skill)
 			"draw_card": game.draw_card(source.side,rule.card,source)
+			"create_card": game.create_card(source.side,rule.card,source)
 			"heal": game.heal_reputation(source.side,rule.amount,source)
 			"round_power": boost(game,source,target,rule.amount,0)
 			_: assert(false,"Неизвестный эффект")

@@ -35,6 +35,10 @@ var active=[]
 const LANDING=.34
 const STEP=HIT+.15
 const FETCH=.60
+# Созданная карта появляется на месте погибшего бойца, задерживается и уходит в руку.
+const CREATE_WAIT=.25
+const CREATE=1.15
+const RISE=.55
 var landed_unit=null
 var queue_time=0.0
 var fetches=[]
@@ -69,18 +73,49 @@ func fetch(source):
 		"wait":take_turn(source,FETCH),"age":0.0})
 	field.dirty=true
 
-# Карта ещё в колоде: в руке для неё пока нет места.
+func create(source):
+	var card=null if source.side else field.hand.back()
+	if card!=null: card.hide()
+	fetches.append({"side":source.side,"card":card,"from":field.unit_center(source),"wait":CREATE_WAIT,"age":0.0})
+	field.dirty=true
+
+func creating():
+	return fetches.any(func(f): return f.has("from"))
+
+# Карта ещё в колоде или не создана: в руке для неё пока нет места.
 func undrawn(card):
 	return fetches.any(func(f): return f.wait>0 and is_same(f.card,card))
 
 func undrawn_count(side):
 	return fetches.filter(func(f): return f.wait>0 and f.side==side).size()
 
-# Доля пути из колоды в руку. У карты, которая уже в руке, она равна единице.
-func fetch_progress(side,card=null):
+# Созданные карты не меняют число карт в колоде.
+func leaving_deck(side):
+	return fetches.filter(func(f): return f.wait>0 and f.side==side and !f.has("from")).size()
+
+func in_flight(side):
+	return fetches.filter(func(f): return f.wait<=0 and f.side==side)
+
+func fetch_of(card):
 	for f in fetches:
-		if f.wait<=0 and f.side==side and is_same(f.card,card): return smoothstep(0,FETCH,f.age)
-	return 1.0
+		if f.wait<=0 and is_same(f.card,card): return f
+	return null
+
+func fetch_time(f):
+	return CREATE if f.has("from") else FETCH
+
+# Доля пути в руку: из колоды или от погибшего бойца.
+func fetch_progress(f):
+	return smoothstep(RISE if f.has("from") else 0.0,fetch_time(f),f.age)
+
+func fetch_pos(f,dest):
+	var t=fetch_progress(f)
+	return f.from.lerp(dest,t) if f.has("from") else field.RoundIntro.draw_path(f.side,dest,t)
+
+# Созданная карта сначала вырастает, чтобы игрок успел её узнать.
+func fetch_zoom(f,zoom):
+	var start=.52*smoothstep(0,RISE*.6,f.age) if f.has("from") else .23
+	return lerpf(start,zoom,fetch_progress(f))
 
 func advance_queue(delta):
 	landed_unit=null
@@ -89,7 +124,7 @@ func advance_queue(delta):
 		if f.wait>0: f.wait-=delta
 		else: f.age+=delta
 	if fetches:
-		fetches=fetches.filter(func(f): return f.age<FETCH)
+		fetches=fetches.filter(func(f): return f.age<fetch_time(f))
 		field.dirty=true
 
 func clear_queue():
@@ -147,7 +182,11 @@ func boost(source,target,bonus,barrier,had_barrier):
 
 func begin_round():
 	z_index=12
+	# Боец погиб при смене раунда: созданная им карта появится после раздачи.
+	var made=fetches.filter(func(f): return f.has("from") and f.wait>0)
 	clear_queue()
+	fetches=made
+	if made: queue_time=CREATE_WAIT+CREATE
 	impacts.clear()
 	styles.clear()
 	# Джози уже сработала в модели. Покажем её усиление после раздачи.
@@ -257,6 +296,10 @@ func advance(delta):
 			elif f.age+age_step>=LAUNCH: field.dirty=true
 		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
 		f.age+=age_step
+		# В записи волны есть и сбор энергии, и удар, поэтому она стартует до попадания.
+		if f.get("style")==styles.SHOCKWAVE and !f.has("sounded") and (f.age-LAUNCH)*f.duration_scale>=styles.SHOCK_SOUND_DELAY:
+			f.sounded=true
+			field.sounds.play("shockwave")
 		var lifetime=HIT if f.kind==Kind.DAMAGE else END
 		if f.kind==Kind.HEAL: lifetime=HEAL_END
 		if f.kind==Kind.BOOST: lifetime=BOOST_END
@@ -273,6 +316,7 @@ func advance(delta):
 
 func endpoint(f):
 	if f.kind==Kind.DAMAGE:
+		if f.victim==null: return f.start
 		if f.victim is int: return field.reputation_pos(f.victim)
 		return field.unit_center(f.victim)
 	if f.kind==Kind.HEAL: return field.reputation_pos(f.source.side)
@@ -481,7 +525,7 @@ func draw_damage(h):
 		var rect=Rect2(p-size*.5+Vector2.DOWN*fade_out*16,size).grow(-fade_out*11)
 		draw_texture_rect_region(field.portraits[u.card_id],rect,field.portrait_crop(u,size),Color(1,.46,.48,1-fade_out))
 		draw_rect(rect,Color(RED,1-fade_out),false,2,true)
-	if h.style=="":
+	if h.style in ["",styles.SHOCKWAVE]:
 		draw_wound(h,p)
 		draw_shards(h,p)
 	if field.prediction!=null: return

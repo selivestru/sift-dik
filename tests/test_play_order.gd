@@ -40,7 +40,7 @@ func run():
 		fx.advance(fx.LANDING+.01)
 		fx.advance(.2)
 		check(fx.undrawn_count(side)==0 and fx.active[0].age==0 and fx.active[0].wait>0)
-		var progress=fx.fetch_progress(side,null if side else field.hand.back())
+		var progress=fx.fetch_progress(fx.in_flight(side)[0])
 		check(progress>0 and progress<1)
 		field.update_turn(.01)
 		check(field.settling)

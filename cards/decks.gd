@@ -24,6 +24,8 @@ static func starter(side=0):
 		cards[17]=C.TOGETHER
 		cards[23]=C.DEREK
 		cards[32]=C.ARIET
+		cards[34]=C.NICK
+		cards[35]=C.SECRETS
 		cards[38]=C.LICE
 	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots","jocks"]}
 

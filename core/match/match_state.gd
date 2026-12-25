@@ -16,6 +16,8 @@ signal vulnerability_applied(source,target,already_present)
 signal drawn(kind)
 # Карту вытянула способность бойца, а не обычный добор.
 signal card_fetched(source)
+# Карту создал эффект бойца: в колоде её не было.
+signal card_created(source)
 signal hand_full
 signal card_removed(index)
 signal card_swapped(index,kind)
@@ -166,6 +168,10 @@ func draw_card(side,kind,source=null):
 	if i<0: return
 	decks[side].remove_at(i)
 	if add_to_hand(side,kind,"draw") and source!=null: card_fetched.emit(source)
+
+# Созданная карта не берётся из колоды. При полной руке она пропадает.
+func create_card(side,kind,source=null):
+	if add_to_hand(side,kind,"create") and source!=null: card_created.emit(source)
 
 func heal_reputation(side,amount,source=null):
 	var previous=hp[side]
@@ -433,28 +439,35 @@ func damage_reputation(side,amount):
 	hp[side]=maxi(0,remaining)
 	if amount>0: damage_dealt.emit(side,amount)
 
+# На кого заклинание подействует прямо сейчас: выбранные цели или все живые бойцы.
+func affected(entry):
+	var data=card_data(entry.kind)
+	if data.get("everyone",false): return units.filter(func(u): return u.life>0)
+	var team=target_side(data,entry.side)
+	return entry.targets.filter(func(u): return valid_target(u,team))
+
 func apply_spell(entry):
 	var data=card_data(entry.kind)
-	var team=target_side(data,entry.side)
-	var live=entry.targets.filter(func(u): return valid_target(u,team))
+	var live=affected(entry)
 	if data.targets>0 and !live: return
 	if data.get("require_all",false) and live.size()!=data.targets: return
+	# Урон получают все сразу. Гибели обрабатываем, когда ранения уже нанесены.
+	if data.has("target_damage"):
+		for u in live:
+			if u is int: damage_reputation(u,data.target_damage)
+			else: Abilities.damage(u,data.target_damage,self)
+		for u in live:
+			if u is int or u.life>0: continue
+			if phase==Phase.BLOCK and u.side!=round_owner and !u.forced:
+				u.lane=-1
+			if phase==Phase.ACTION and u.lane>=0:
+				if u.side==round_owner: withdraw_attacker(u)
+				else: u.lane=-1
+			Abilities.on_death(self,u)
+			if !preview_only and (!in_combat() or u.lane<0):
+				units=units.filter(func(v): return !is_same(v,u))
 	for u in live:
-		if u is int:
-			damage_reputation(u,data.target_damage)
-			continue
-		if data.has("target_damage"):
-			Abilities.damage(u,data.target_damage,self)
-			if u.life<=0:
-				if phase==Phase.BLOCK and u.side!=round_owner and !u.forced:
-					u.lane=-1
-				if phase==Phase.ACTION and u.lane>=0:
-					if u.side==round_owner: withdraw_attacker(u)
-					else: u.lane=-1
-				Abilities.on_death(self,u)
-				if !preview_only and (!in_combat() or u.lane<0):
-					units=units.filter(func(v): return !is_same(v,u))
-				continue
+		if u is int or u.life<=0: continue
 		if data.has("delayed_damage"): Abilities.delay(self,entry,u,entry.kind)
 		if data.get("stun",false): Abilities.stun(self,entry,u)
 		Abilities.round_stats(self,entry,u,data)

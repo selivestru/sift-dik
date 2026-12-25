@@ -187,9 +187,12 @@ func damage_origin(entry):
 func launch_damage(entry):
 	var data=game.card_data(entry.kind)
 	if !data.has("target_damage"): return
-	var team=game.target_side(data,entry.side)
-	var live=entry.targets.filter(func(u): return game.valid_target(u,team))
+	var live=game.affected(entry)
 	if data.get("require_all",false) and live.size()!=data.targets: return
+	# Волна одна на всё поле, даже если бойцов нет.
+	if data.get("everyone",false):
+		field.flights.damage(entry,null,damage_origin(entry))
+		return
 	for victim in live: field.flights.damage(entry,victim,damage_origin(entry))
 
 # Взрывное тоже сначала ложится в очередь, чтобы игрок увидел карту и её цель.
@@ -542,7 +545,7 @@ func _draw():
 	if field.prediction!=null: return
 	for i in targets.size(): label_at(str(i+1),target_pos(targets[i]))
 	if focus!=null:
-		var marked=focus.targets.duplicate()
+		var marked=game.affected(focus) if game.card_data(focus.kind).get("everyone",false) else focus.targets.duplicate()
 		var aimed=target_at(field.pointer) if selected>=0 else null
 		if aimed!=null and accepts(aimed): marked.append(aimed)
 		for target in marked: outline(target,ROSE if focus.side else SKY)
@@ -554,7 +557,7 @@ func _draw():
 	elif entries and !field.busy:
 		if game.pending:
 			if extent<270:
-				label_at("ЛКМ — цель",left)
+				if game.pending.any(func(e): return game.card_data(e.kind).targets>0): label_at("ЛКМ — цель",left)
 				label_at("ПКМ — вернуть",right)
 		elif game.phase==game.Phase.RESPONSE:
 			label_at("Ваш ответ",left)

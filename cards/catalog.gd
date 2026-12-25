@@ -16,11 +16,13 @@ const JOSY = 11
 const TRIAD = 12
 const ARIET = 14
 const LICE = 15
+const NICK = 16
+const SECRETS = 17
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
-	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE]]
+	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -84,7 +86,16 @@ static var _cards = {
 	LICE: {"name":"Лобковые вши","art":"pubic_lice","energy":1,"factions":["hots"],"rarity":"Редкая",
 	"quote":"Это не аллергия, да?",
 	"speed":"Медленное","targets":1,"target_side":"enemy","delay":2,"delayed_damage":2,
-	"description":"Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nвражескому бойцу."}
+	"description":"Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nвражескому бойцу."},
+	NICK: {"name":"Ник","art":"nick","energy":3,"factions":["diks"],"rarity":"Обычная",
+	"quote":"ДИКи заставили меня почувствовать, что я кто-то.",
+	"attack":3,"health":2,"keywords":[],
+	"description":"Когда я погибаю: создайте\nв вашей руке Выложить\nвсе секреты.",
+	"triggers":{"death":[{"target":"self","effect":"create_card","card":SECRETS}]}},
+	SECRETS: {"name":"Выложить все секреты","art":"nick_secrets","energy":4,"factions":["diks"],"rarity":"Эпическая",
+	"quote":"И меня легко обвинить! Как будто вы все такие охуенно идеальные?",
+	"speed":"Медленное","targets":0,"everyone":true,"target_damage":3,"hit_style":"shockwave",
+	"description":"Нанесите 3 ед. урона\nВСЕМ бойцам на поле."}
 }
 
 static func tremolo(title,power,life,skills,description,extra):

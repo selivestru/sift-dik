@@ -1,13 +1,16 @@
 extends Node
 
-# Звуки ударов: в бою по бойцу и по Репутации, попадание снежка и удар в пах. Узел принадлежит полю и встаёт на паузу вместе с ним.
+# Звуки ударов: в бою по бойцу и по Репутации, попадание снежка, удар в пах и волна по полю. Узел принадлежит полю и встаёт на паузу вместе с ним.
 signal played(kind)
 
 const UNIT=preload("res://audio/sfx/unit.wav")
 const NEXUS=preload("res://audio/sfx/nexus.wav")
 const SNOW=preload("res://audio/sfx/snow.wav")
 const LOW_BLOW=preload("res://audio/sfx/low_blow.wav")
-const STREAMS={"unit":UNIT,"nexus":NEXUS,"snow":SNOW,"low_blow":LOW_BLOW}
+const SHOCKWAVE=preload("res://audio/sfx/shockwave.wav")
+const STREAMS={"unit":UNIT,"nexus":NEXUS,"snow":SNOW,"low_blow":LOW_BLOW,"shockwave":SHOCKWAVE}
+# Запись волны тише остальных. Пик файла 0,45, поэтому усиление не даёт искажений.
+const GAIN={"shockwave":1.8}
 # Удары идут чаще, чем затухает звук, поэтому новый не обрывает предыдущий.
 const VOICES=4
 
@@ -15,7 +18,7 @@ var players={}
 var volume=1.0:
 	set(value):
 		volume=clampf(value,0,1)
-		for player in players.values(): player.volume_linear=volume
+		for kind in players: players[kind].volume_linear=volume*GAIN.get(kind,1.0)
 
 func _init():
 	for kind in STREAMS:
