@@ -14,8 +14,8 @@ func _initialize(): call_deferred("run")
 
 func run():
 	var decks=Decks.new()
-	var legacy=[C.DEREK,C.MAYA,C.SNOW]
-	check(!decks.valid(legacy) and decks.valid(legacy,true))
+	var three=[C.DEREK,C.MAYA,C.SNOW]
+	check(decks.valid(three) and Decks.factions(three)==["diks","jocks","hots"])
 	check(decks.valid([]) and !decks.playable({"cards":[]}))
 	check(!decks.valid([C.DIK]) and !decks.valid([2]) and !decks.valid([999]))
 	check(!decks.valid([0,0,0,0]) and decks.issue([0,0,0],0)!="")
@@ -29,7 +29,12 @@ func run():
 		data.energy=9
 		C._cards[id]=data
 		cards.append_array([id,id,id])
-	check(decks.issue([C.DEREK,C.LILY],200)!="")
+	# Карта четвёртой фракции, чтобы проверить отказ.
+	var fourth=C.lookup(C.LILY).duplicate(true)
+	fourth.factions=["nerds"]
+	C._cards[299]=fourth
+	check(decks.issue([C.DEREK,C.LILY],200)=="")
+	check(decks.issue([C.DEREK,C.MAYA,200],299)!="" and !decks.valid([C.DEREK,C.MAYA,200,299]))
 	check(decks.issue([C.LILY],200)=="")
 	check(!decks.valid(cards.slice(0,41)))
 	cards.resize(40)
@@ -78,5 +83,6 @@ func run():
 	# Дождаться завершения фоновой загрузки обложки до очистки каталога.
 	table.free()
 	for i in 14: C._cards.erase(200+i)
+	C._cards.erase(299)
 	if !failed: print("PASS decks")
 	quit(int(failed))

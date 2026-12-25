@@ -308,7 +308,7 @@ func play_screen():
 	var ready=selected<0 or library.playable(deck)
 	var hint="Готовая колода с повторами для проверки игры" if selected<0 else deck.name
 	if !ready: hint="В колоде %d из 40 карт. Дополните её в коллекции." % deck.cards.size()
-	if selected>=0 and !library.valid(deck.cards): hint="Исправьте состав в редакторе. Допустимо до двух фракций."
+	if selected>=0 and !library.valid(deck.cards): hint="Исправьте состав в редакторе. Допустимо до трёх фракций."
 	label(body,Rect2(x,size.y-87,size.x-x-300,52),hint,18,DIM if ready else RED)
 	button(body,Rect2(size.x-268,size.y-88,228,54),"Играть",launch,true,23).disabled=!ready
 
@@ -408,8 +408,12 @@ func update_list():
 	counter.text="%d / 40" % draft.size()
 	var names=[]
 	for faction in Decks.factions(draft): names.append(C.Factions.NAMES[faction])
-	faction_caption.text="  ·  ".join(names) if names else "До двух фракций"
-	if draft and !names: faction_caption.text="Больше двух фракций"
+	faction_caption.text="  ·  ".join(names) if names else "До трёх фракций"
+	if draft and !names: faction_caption.text="Больше трёх фракций"
+	var font_size=17
+	while font_size>11 and Fonts.body.get_string_size(faction_caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>faction_caption.size.x:
+		font_size-=1
+	faction_caption.add_theme_font_size_override("font_size",font_size)
 	var ids=[]
 	for id in draft:
 		if id not in ids: ids.append(id)
@@ -473,7 +477,7 @@ func remove_card(id):
 
 func done():
 	if draft and !Decks.factions(draft):
-		notify("Оставьте в колоде не больше двух фракций")
+		notify("Оставьте в колоде не больше трёх фракций")
 		return
 	if draft.size()!=Decks.SIZE:
 		var warning="«Сбросить» удалит сохранённую колоду." if edit_index>=0 else "«Сбросить» удалит черновик."

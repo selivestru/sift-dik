@@ -42,8 +42,7 @@ func _initialize():
 		# Новые карты есть только в колоде игрока.
 		for id in spells: check(deck.cards.has(id)==(side==0 or id!=C.LICE))
 		for id in [C.ARIET,C.LICE]: check(deck.cards.count(id)==1-side)
-		check(!C.deck_matches_factions(deck.cards,deck.factions))
-		check(C.deck_matches_factions(deck.cards,deck.factions,3))
+		check(C.deck_matches_factions(deck.cards,deck.factions))
 		var hand=g.enemy_hand if side else g.hand
 		check(hand+g.decks[side]==deck.cards)
 	if !failed: print("PASS catalog")

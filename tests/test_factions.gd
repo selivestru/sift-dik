@@ -21,7 +21,7 @@ func check_catalog():
 		var icon=Factions.icon(id)
 		check(icon!=null and icon.get_size()==Vector2(88,88))
 		check(Catalog.deck_matches_factions([0],[id])==(id in ["hots","purple_rose"]))
-	for ids in [[],["unknown"],["hots","hots"],["diks","hots","purple_rose"]]:
+	for ids in [[],["unknown"],["hots","hots"],["diks","hots","purple_rose","jocks"]]:
 		check(!Catalog.deck_matches_factions([0],ids))
 	check(!Catalog.deck_matches_factions([0,1],["diks","others"]))
 	check(!Catalog.deck_matches_factions([0,1],["hots","purple_rose"]))
@@ -58,7 +58,7 @@ func run():
 	var game=f.game
 	check(game.deck_factions==[["diks","hots","jocks"],["diks","hots","jocks"]])
 	for side in 2:
-		check(Catalog.deck_matches_factions(game.decks[side],game.deck_factions[side],3))
+		check(Catalog.deck_matches_factions(game.decks[side],game.deck_factions[side]))
 		tip(f.to_global(f.deck_badge_center(side,0)),"ДИКи")
 		tip(f.to_global(f.deck_badge_center(side,1)),"СЕКСи")
 		tip(f.to_global(f.deck_badge_center(side,2)),"Качки")

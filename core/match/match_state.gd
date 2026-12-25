@@ -73,7 +73,7 @@ func prepare(shuffle_cards=true,first_side=-1,player_deck=null):
 		var source=player_deck if side==0 and player_deck!=null else starter
 		decks[side]=source.cards.duplicate()
 		deck_factions[side]=source.factions.duplicate()
-		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side],3 if source==starter else 2))
+		assert(decks[side].size()==Decks.SIZE and Catalog.deck_matches_factions(decks[side],deck_factions[side]))
 		if shuffle_cards: decks[side].shuffle()
 		for i in OPENING_HAND: deal(side)
 	phase=Phase.MULLIGAN

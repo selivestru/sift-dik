@@ -27,7 +27,7 @@ static func starter(side=0):
 		cards[38]=C.LICE
 	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots","jocks"]}
 
-# Перебираем решения заново после каждой правки. Сначала пробуем одну фракцию.
+# Перебираем решения заново после каждой правки. Сначала пробуем одну фракцию, затем две и три.
 static func factions(cards):
 	if !cards: return []
 	var ids=C.Factions.NAMES.keys()
@@ -36,6 +36,10 @@ static func factions(cards):
 	for i in ids.size():
 		for j in range(i+1,ids.size()):
 			if C.deck_matches_factions(cards,[ids[i],ids[j]]): return [ids[i],ids[j]]
+	for i in ids.size():
+		for j in range(i+1,ids.size()):
+			for k in range(j+1,ids.size()):
+				if C.deck_matches_factions(cards,[ids[i],ids[j],ids[k]]): return [ids[i],ids[j],ids[k]]
 	return []
 
 func owned_count(id):
@@ -48,21 +52,15 @@ func issue(cards,id):
 		if owned==COPIES: return "Больше трёх копий одной карты добавить нельзя"
 		return "Все доступные копии этой карты уже в колоде"
 	if cards.size()>=SIZE: return "В колоде уже 40 карт"
-	if !factions(cards+[id]): return "Для этих карт нужно больше двух фракций"
+	if !factions(cards+[id]): return "Для этих карт нужно больше трёх фракций"
 	return ""
 
-func valid(cards,loading=false):
+func valid(cards):
 	if cards.size()>SIZE: return false
 	var allowed=C.collection_ids()
 	for id in cards:
 		if typeof(id)!=TYPE_INT or id not in allowed or cards.count(id)>owned_count(id): return false
-	if cards.is_empty() or factions(cards): return true
-	# Сохранённая до смены фракции колода остаётся доступна для правки.
-	if loading and C.SNOW in cards:
-		var other_cards=cards.filter(func(id): return id!=C.SNOW)
-		for id in C.Factions.NAMES:
-			if C.deck_matches_factions(other_cards,["diks",id]): return true
-	return false
+	return cards.is_empty() or !factions(cards).is_empty()
 
 func playable(deck):
 	return deck.cards.size()==SIZE and valid(deck.cards)
@@ -78,7 +76,7 @@ func load_local():
 	var data=cfg.get_value("collection","decks",null)
 	if data is Array:
 		for deck in data:
-			if !(deck is Dictionary and deck.get("name") is String and deck.get("cards") is Array and valid(deck.cards,true)):
+			if !(deck is Dictionary and deck.get("name") is String and deck.get("cards") is Array and valid(deck.cards)):
 				load_failed=true
 				return
 		items=data

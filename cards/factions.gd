@@ -19,6 +19,8 @@ const STYLES={
 	"feminists":"Солидарность и сопротивление.",
 	"others":"Самостоятельность и индивидуальность."
 }
+# Сколько фракций можно выбрать для колоды.
+const DECK_LIMIT=3
 static var icons={}
 
 static func icon(id):
@@ -26,7 +28,7 @@ static func icon(id):
 		icons[id]=load("res://art/factions/"+id+".webp")
 	return icons[id]
 
-static func valid(ids,limit=2):
+static func valid(ids,limit=DECK_LIMIT):
 	if ids.is_empty() or ids.size()>limit: return false
 	for id in ids:
 		if !NAMES.has(id) or ids.count(id)!=1: return false

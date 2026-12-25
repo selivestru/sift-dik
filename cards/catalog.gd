@@ -101,8 +101,8 @@ static func collection_ids():
 static func valid_factions(data):
 	return Factions.valid(data.factions,2 if data.has("attack") else 1)
 
-static func deck_matches_factions(deck,chosen,limit=2):
-	if !Factions.valid(chosen,limit): return false
+static func deck_matches_factions(deck,chosen):
+	if !Factions.valid(chosen): return false
 	for id in deck:
 		if !_cards.has(id): return false
 		var data=lookup(id)
