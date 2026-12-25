@@ -17,6 +17,9 @@ var inspected:
 	get: return fan.selected
 var viewer=Node2D.new()
 var tooltip=preload("res://ui/cards/hover_tip.gd").new()
+var effects=preload("res://ui/menus/effects_panel.gd").new()
+# Боец с поля, открытый в просмотре. Для карт из руки и коллекции пусто.
+var inspected_unit=null
 var background=GradientTexture2D.new()
 var playlist=preload("res://audio/playlist.gd").new()
 var pause=preload("res://ui/menus/pause_menu.gd").new()
@@ -62,6 +65,8 @@ func _ready():
 	fan.hide()
 	fan.dismissed.connect(close_viewer)
 	fan.illustration_requested.connect(show_art)
+	add_child(effects)
+	effects.z_index=190
 	add_child(viewer)
 	viewer.z_index=200
 	get_viewport().size_changed.connect(resize_table)
@@ -88,6 +93,7 @@ func start_match(deck,shuffle_cards=true):
 	field.shuffle_cards=shuffle_cards
 	field.area=screen
 	field.inspect.connect(open_viewer)
+	field.inspect_unit.connect(open_unit)
 	field.leave_requested.connect(return_home)
 	add_child(field)
 	field.sounds.volume=menu.effects_percent/100.0
@@ -117,6 +123,8 @@ func return_home():
 	field.hide()
 	field.queue_free()
 	field=null
+	inspected_unit=null
+	effects.clear()
 	playlist.finish()
 	player.hide()
 	pause.close()
@@ -131,6 +139,7 @@ func hovered_card(point):
 	if field.choice.visible: return field.choice.card_at(point)
 	if field.mulligan.visible: return field.mulligan.card_at(point)
 	if field.swap.active(): return field.swap.card_at(point)
+	if field.picker.active(): return field.picker.card_at(point)
 	if field.drag!=null or field.game.ending or field.intro: return null
 	var top=null
 	for card in field.hand:
@@ -175,7 +184,26 @@ func update_tips(point):
 	elif skills: tooltip.display(skills,cursor,screen)
 	else: tooltip.hide()
 
+func open_unit(unit):
+	open_viewer(unit.card_id)
+	inspected_unit=unit
+	update_effects()
+
+# Пока просмотр открыт, ответ соперника может изменить бойца или убрать его с поля.
+func update_effects():
+	if inspected_unit==null or !field or viewing<0:
+		effects.clear()
+		return
+	# До конца смены раунда не показываем будущие значения.
+	if field.intro and !field.intro.landed: return
+	var present=field.game.units.any(func(u): return is_same(u,inspected_unit))
+	fan.cards[0].current=Vector2i(inspected_unit.power,maxi(0,inspected_unit.life)) if present else null
+	if !present or inspected_unit.life<=0 or full_art or fan.index!=0: effects.clear()
+	else: effects.display(effects.Rows.build(inspected_unit),screen,fan.BAR_HEIGHT)
+
 func open_viewer(card_id):
+	inspected_unit=null
+	effects.clear()
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))
 	tooltip.hide()
@@ -199,6 +227,8 @@ func close_viewer():
 		fan.show()
 	else:
 		fan.clear()
+		inspected_unit=null
+		effects.clear()
 		if field: field.paused=false
 		else: menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
 	viewer.queue_redraw()
@@ -282,6 +312,7 @@ func draw_full_art():
 		viewer.draw_multiline_string(font,origin,quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
 
 func _process(_delta):
+	update_effects()
 	update_tips(get_global_mouse_position())
 
 func _draw():
@@ -333,7 +364,7 @@ func _input(e):
 	if click and over_player(e.position): return
 	if player.sliding and e is InputEventMouse: return
 	# Под карточкой плеера ничего не подсвечиваем, если игрок не тянет карту и не выбирает цель.
-	if e is InputEventMouse and over_player(e.position) and field.drag==null and field.replacement==null and field.spells.selected<0:
+	if e is InputEventMouse and over_player(e.position) and field.drag==null and field.replacement==null and !field.picker.active() and field.spells.selected<0:
 		e=e.duplicate()
 		e.position=Vector2(-5000,-5000)
 	if field.choice.visible:

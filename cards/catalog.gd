@@ -14,11 +14,13 @@ const MAYA = 9
 const TOGETHER = 10
 const JOSY = 11
 const TRIAD = 12
+const ARIET = 14
+const LICE = 15
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
-	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY]]
+	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -73,7 +75,16 @@ static var _cards = {
 	TRIAD: {"name":"Триада","art":"trouple","energy":6,"factions":["diks","hots"],"rarity":"Легендарная",
 	"quote":"Я не люблю тебя сильнее, чем Джози. И не люблю тебя сильнее, чем Майю. Я люблю нас.","bold_suffix":"нас.",
 	"attack":6,"health":6,"keywords":["Пробивание","Быстрая атака"],"countdown":3,
-	"description":"Отсчитайте 3 раунда, и я погибаю."}
+	"description":"Отсчитайте 3 раунда, и я погибаю."},
+	ARIET: {"name":"Ариет","art":"ariet","energy":2,"factions":["hots"],"rarity":"Редкая",
+	"quote":"Ты ведь отец моего ребенка, не так ли?",
+	"attack":1,"health":1,"keywords":[],
+	"description":"Призыв: выберите до 2\nвражеских бойцов и примените\nк каждому Лобковые вши.",
+	"triggers":{"summon":[{"target":"chosen","count":2,"effect":"delayed_damage","card":LICE}]}},
+	LICE: {"name":"Лобковые вши","art":"pubic_lice","energy":1,"factions":["hots"],"rarity":"Редкая",
+	"quote":"Это не аллергия, да?",
+	"speed":"Медленное","targets":1,"target_side":"enemy","delay":2,"delayed_damage":2,
+	"description":"Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nвражескому бойцу."}
 }
 
 static func tremolo(title,power,life,skills,description,extra):

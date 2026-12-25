@@ -34,7 +34,7 @@ func advance_blocks(delta):
 	impact_layer.queue_redraw()
 
 func draw_blocks():
-	if field.prediction!=null or field.intro: return
+	if field.prediction!=null or (field.intro and !field.intro.landed): return
 	for effect in blocks:
 		var u=effect.unit
 		var t=effect.age/BLOCK_TIME

@@ -14,7 +14,7 @@ const ICONS={
 const TIPS={
 	"Оглушение":"Выводит бойца из боя. До конца раунда владелец не может отправить его в атаку или защиту. Враг может заставить его блокировать.",
 	"Пробивание":"В атаке избыточный урон проходит в Репутацию противника. Если защитник погиб до удара, проходит весь урон.",
-	"Отсчёт":"В начале каждого раунда счётчик уменьшается на 1. На нуле боец погибает.",
+	"Отсчёт":"В начале каждого раунда счётчик уменьшается на 1. На нуле срабатывает эффект карты.",
 	"Эзотерика":"При призыве восполняет 1 ед. Энергии заклинаний. В резерве помещается до 3 ед.",
 	"Начало раунда":"Срабатывает в начале каждого раунда после добора карт.",
 	"Самому слабому":"Сначала сравнивается атака, затем текущее здоровье, затем стоимость. Выбирается боец с меньшим значением.",
@@ -26,7 +26,8 @@ const TIPS={
 	"Щит":"Блокирует следующий урон, получаемый целью. Действует до конца раунда.",
 	"Поддержка":"Если атакует боец поддержки, боец справа от него получает усиление.",
 	"Розыгрыш":"Срабатывает при розыгрыше карты из руки.",
-	"Атака":"Этот эффект сработает, когда боец пойдет в атаку."
+	"Атака":"Этот эффект сработает, когда боец пойдет в атаку.",
+	"Призыв":"Срабатывает, когда боец появляется на поле любым способом, не только из руки."
 }
 
 static func visible_count(total,limit):
@@ -48,6 +49,22 @@ static func draw_icon(canvas,key,rect):
 	else:
 		canvas.draw_circle(rect.get_center(),rect.size.x*.47,Color("101929"))
 		canvas.draw_string(preload("res://ui/fonts.gd").display,rect.position+Vector2(0,rect.size.y*.72),key.left(1),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,15,Color("f4cc84"))
+
+# Значок отложенных эффектов: насекомое с числом раундов или числом эффектов.
+static func draw_delay(canvas,center,label,urgent,opacity,grow):
+	var radius=10.5+grow
+	var edge=Color("ff8a5c") if urgent else Color("b6e35a")
+	for side in [-1,1]:
+		for i in [-1,0,1]:
+			var root=center+Vector2(side*radius*.8,i*radius*.55)
+			canvas.draw_line(root,root+Vector2(side*4.5,i*3.0),Color(edge,opacity),1.6,true)
+	canvas.draw_circle(center,radius+1.5,Color("050818",.85*opacity),true,-1,true)
+	canvas.draw_circle(center,radius,Color("23350f",opacity),true,-1,true)
+	canvas.draw_circle(center,radius,Color(edge,opacity),false,2,true)
+	var font=preload("res://ui/fonts.gd").display
+	var size=17
+	while size>9 and font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>radius*2-5: size-=1
+	canvas.draw_string(font,center+Vector2(-20,size*.35),label,HORIZONTAL_ALIGNMENT_CENTER,40,size,Color("fff6df",opacity))
 
 static func draw_star(canvas,center,radius,angle,fill=Color("ffcc46"),edge=Color("fff5b4")):
 	var points=PackedVector2Array()

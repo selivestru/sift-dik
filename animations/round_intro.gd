@@ -19,19 +19,43 @@ const BREAK_END=LAND+Shatter.DURATION
 var has_countdown=false
 var expiring=[]
 var stunned=[]
+# Бойцы с отсчётами в прежнем виде, чтобы раскрыть изменения по очереди.
+var watched=[]
+var hits=[]
+var landed=false
 
 func _init(game,first=false):
 	if !first:
 		for unit in game.units:
 			if unit.stunned: stunned.append(unit)
-			if unit.has("countdown"):
+			if unit.has("countdown") or !unit.delayed.is_empty():
 				has_countdown=true
-				if unit.countdown==1: expiring.append(unit.duplicate())
+				var old=unit.duplicate(true)
+				watched.append({"unit":unit,"before":old})
+				if unit.get("countdown",0)==1: expiring.append(old)
 	previous_owner=game.round_owner
 	mana=[0,0] if first else game.mana.duplicate()
 	reserve=[0,0] if first else game.reserve.duplicate()
 	hands=[4,4] if first else [game.hand.size(),game.enemy_hand.size()]
 	decks=[36,36] if first else [game.decks[0].size(),game.decks[1].size()]
+
+# Вызывается после смены раунда в модели: кто погиб и сколько урона прошло.
+func settle(game,struck):
+	hits=struck
+	for item in watched:
+		if game.units.any(func(u): return is_same(u,item.unit)): continue
+		if !expiring.any(func(u): return is_same(u,item.before)): expiring.append(item.before)
+
+func before(unit):
+	for item in watched:
+		if is_same(item.unit,unit): return item.before
+	return null
+
+func lost(unit):
+	var total=0
+	for hit in hits:
+		if is_same(hit.unit,unit): total+=hit.amount
+	return total
 
 func advance(delta):
 	elapsed+=delta

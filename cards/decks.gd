@@ -23,6 +23,8 @@ static func starter(side=0):
 		for i in [11,14,26]: cards[i]=C.MAYA
 		cards[17]=C.TOGETHER
 		cards[23]=C.DEREK
+		cards[32]=C.ARIET
+		cards[38]=C.LICE
 	return {"name":"Тестовая колода","cards":cards,"factions":["diks","hots","jocks"]}
 
 # Перебираем решения заново после каждой правки. Сначала пробуем одну фракцию.

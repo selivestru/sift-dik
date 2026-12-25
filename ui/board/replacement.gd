@@ -17,6 +17,8 @@ var index=-1
 var side=0
 # Кого вытесняем. До щелчка игрока пусто.
 var target=null
+# Враги, уже выбранные для способности нового бойца.
+var chosen=[]
 var falling=false
 var elapsed=0.0
 var origin=Vector2.ZERO
@@ -76,6 +78,7 @@ func close():
 	target=null
 	aimed=null
 	falling=false
+	chosen=[]
 	halo.queue_redraw()
 
 func clear():
@@ -130,7 +133,7 @@ func advance(delta):
 		card.position=(origin+Vector2(0,-22*smoothstep(0,.25,t))).lerp(target.pos,fall)
 		card.rotation=(target.pos.x-origin.x)*.0005*sin(PI*fall)
 		card.scale=Vector2.ONE*lerpf(origin_zoom*(1+.06*smoothstep(0,.2,t)),.31,fall)
-		if t>=1: field.deploy(index,target,side)
+		if t>=1: field.deploy(index,target,side,-1,chosen)
 	elif side:
 		var t=clampf(elapsed/ENEMY_TURN,0,1)
 		var angle=PI*(1-smoothstep(.2,1,t))

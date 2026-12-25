@@ -19,6 +19,8 @@ signal card_fetched(source)
 signal hand_full
 signal card_removed(index)
 signal card_swapped(index,kind)
+signal delayed_applied(source,target,effect)
+signal delayed_struck(unit,amount)
 
 const MAX_HAND=10
 const OPENING_HAND=4
@@ -125,17 +127,17 @@ func clear_match(owner):
 	mana=[1,1]
 	reserve=[0,0]
 
-func spawn(side,card_id=Catalog.LILY,slot=-1):
+func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[]):
 	var data=card_data(card_id)
 	if data.has("speed"): return null
 	var u={"side":side,"card_id":card_id,"lane":-1,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
-		"blocked":false,"stunned":false,"barrier":false,"forced":false,"life":data.health}
+		"blocked":false,"stunned":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
 	if slot<0: units.append(u)
 	else: units[slot]=u
 	spawned.emit(u)
-	Abilities.trigger(self,"summon",u)
+	Abilities.trigger(self,"summon",u,null,null,chosen)
 	return u
 
 func finish(result):
@@ -315,7 +317,16 @@ func valid_targets(targets,data,caster):
 			if is_same(targets[i],targets[j]): return false
 	return true
 
-func play(index,target=null,side=0,choice=-1):
+# Выбранные враги: не больше числа на карте, без повторов, только живые.
+func valid_chosen(chosen,data,side):
+	if chosen.size()>Abilities.chosen_count(data): return false
+	for i in chosen.size():
+		if chosen[i] is int or !valid_target(chosen[i],1-side): return false
+		for j in i:
+			if is_same(chosen[i],chosen[j]): return false
+	return true
+
+func play(index,target=null,side=0,choice=-1,chosen=[]):
 	var cards=enemy_hand if side else hand
 	if index<0 or index>=cards.size() or reserved(index,side): return false
 	var kind=cards[index]
@@ -323,6 +334,7 @@ func play(index,target=null,side=0,choice=-1):
 	if !can_play(data,side): return false
 	var options=Abilities.choices(data)
 	if (options and choice not in options) or (!options and choice!=-1): return false
+	if !valid_chosen(chosen,card_data(choice) if options else data,side): return false
 	var cost=data.energy
 	if data.has("speed"):
 		var targets=target if target is Array else ([] if target==null else [target])
@@ -353,7 +365,7 @@ func play(index,target=null,side=0,choice=-1):
 			if slot<0: return false
 		elif target!=null:
 			return false
-		var unit=spawn(side,choice if options else kind,slot)
+		var unit=spawn(side,choice if options else kind,slot,chosen)
 		# Разыгранный боец освобождает место в руке до добора.
 		mana[side]-=cost
 		remove_card(index,side)
@@ -443,6 +455,7 @@ func apply_spell(entry):
 				if !preview_only and (!in_combat() or u.lane<0):
 					units=units.filter(func(v): return !is_same(v,u))
 				continue
+		if data.has("delayed_damage"): Abilities.delay(self,entry,u,entry.kind)
 		if data.get("stun",false): Abilities.stun(self,entry,u)
 		Abilities.round_stats(self,entry,u,data)
 		if data.has("grant_skill"): Abilities.grant_skill(self,entry,u,data.grant_skill)
@@ -634,6 +647,7 @@ func _next_round():
 		u.power=card_data(u.card_id).attack+u.granted_power
 		if u.life>0: u.life=maxi(1,u.life-u.round_health)
 		u.round_health=0
+		u.effects=u.effects.filter(func(e): return !e.temporary)
 	for side in 2:
 		reserve[side]=mini(3,reserve[side]+mana[side])
 	turn+=1

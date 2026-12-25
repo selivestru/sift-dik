@@ -7,13 +7,15 @@ const END=.82
 const HEAL_END=1.21
 const MINT=Color("59ffb4")
 const Fonts=preload("res://ui/fonts.gd")
-enum Kind { ENERGY, MARK, HEAL, BOOST, DAMAGE }
+enum Kind { ENERGY, MARK, HEAL, BOOST, DAMAGE, DELAY }
 const SPLIT=HIT-.14
 const BOOST_END=HIT+.60
 const STAT_COLORS=[Color("ffcc58"),Color("ff8caa")]
 const GOLD=Color("ffc452")
 const CYAN=Color("69f6ff")
 const PURPLE=Color("af54ff")
+const LIME=Color("b6e35a")
+const Skills=preload("res://ui/cards/skills.gd")
 const SHIELD=preload("res://art/skills/barrier.webp")
 const HOOK=preload("res://art/skills/vulnerable.webp")
 @onready var field=get_parent()
@@ -173,6 +175,13 @@ func attune(source,previous):
 func mark(source,target,already_present):
 	launch(Kind.MARK,source,{"target":target,"hide_mark":!already_present})
 
+# Отсчёт летит на цель и появляется в момент попадания.
+func delayed(source,target,effect):
+	launch(Kind.DELAY,source,{"target":target,"effect":effect})
+
+func pending_delay(effect):
+	return active.any(func(f): return f.kind==Kind.DELAY and f.age<HIT and is_same(f.effect,effect))
+
 func heal(source,amount,previous_display):
 	launch(Kind.HEAL,source,{"amount":amount,"previous":previous_display})
 
@@ -211,16 +220,18 @@ func pending_mark(unit):
 	return false
 
 func advance(delta):
-	if field.intro or styles.hold(delta): return
-	styles.advance(delta)
-	advance_queue(delta)
+	# Во время смены раунда живут только числа отложенного урона.
+	if !field.intro:
+		if styles.hold(delta): return
+		styles.advance(delta)
+		advance_queue(delta)
 	if impacts:
 		for h in impacts: h.age+=delta
 		impacts=impacts.filter(func(h): return h.age<IMPACT_END)
 		queue_redraw()
 		refresh_lights()
 		field.dirty=true
-	if !active: return
+	if field.intro or !active: return
 	if field.game.ending:
 		active=active.filter(func(f): return is_same(f.source,field.spells.resolving_spell))
 		queue_redraw()
@@ -266,6 +277,7 @@ func endpoint(f):
 		return field.unit_center(f.victim)
 	if f.kind==Kind.HEAL: return field.reputation_pos(f.source.side)
 	if f.kind==Kind.MARK: return field.mark_point(f.target)
+	if f.kind==Kind.DELAY: return field.delay_center(f.target)
 	if f.has("target"): return field.unit_center(f.target)
 	return field.reserve_center(f.source.side,f.slot)
 
@@ -318,8 +330,7 @@ func draw_trail(f,t):
 		last=[p+n,p-n,u]
 
 func draw_fire():
-	if field.intro: return
-	for f in active:
+	for f in ([] if field.intro else active):
 		if f.kind!=Kind.DAMAGE or f.style!="" or f.age>=HIT: continue
 		var t=progress(f)
 		if f.age>=LAUNCH: draw_trail(f,t)
@@ -332,10 +343,9 @@ func draw_fire():
 		fire.draw_texture_rect(field.white_pixel,Rect2(h.pos-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(1,h.age/BLAST,h.seed,1))
 
 func draw_lights():
-	if field.intro: return
 	for h in impacts:
 		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
-	for f in active:
+	for f in ([] if field.intro else active):
 		if f.wait>0: continue
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
@@ -351,6 +361,7 @@ func draw_lights():
 		if f.kind==Kind.ENERGY: tint=CYAN.lerp(GOLD,t)
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.HEAL: tint=MINT
+		if f.kind==Kind.DELAY: tint=LIME
 		if f.kind==Kind.DAMAGE:
 			if f.age<HIT and f.style=="": glow(path_point(f,t),74,tint,.6*smoothstep(0,LAUNCH,f.age))
 			continue
@@ -367,7 +378,9 @@ func draw_lights():
 			glow(endpoint(f),46 if f.kind==Kind.MARK else 32,tint,fade)
 
 func _draw():
-	if field.intro: return
+	if field.intro:
+		for h in impacts: draw_damage(h)
+		return
 	var labels=[0,0]
 	for i_flight in range(active.size()-1,-1,-1):
 		var f=active[i_flight]
@@ -378,6 +391,7 @@ func _draw():
 		var tint=RED if f.kind==Kind.DAMAGE else GOLD
 		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.MARK: tint=PURPLE
+		if f.kind==Kind.DELAY: tint=LIME
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier: draw_barrier(f,p)
 			draw_boost(f,p,i_flight)
@@ -417,6 +431,8 @@ func _draw():
 				draw_arc(p,11,0,TAU,40,GOLD,1.6,true)
 				for axis in [Vector2.RIGHT,Vector2.DOWN]:
 					draw_line(p-axis*7,p+axis*7,Color("c2ffe0"),4,true)
+			elif f.kind==Kind.DELAY:
+				Skills.draw_delay(self,p,str(f.effect.turns),false,1.0,0.0)
 			elif energy:
 				draw_circle(p,7,CYAN.lerp(GOLD,t),true,-1,true)
 				draw_circle(p,4,Color.WHITE,true,-1,true)
@@ -458,7 +474,7 @@ func draw_damage(h):
 	var t=h.age/IMPACT_END
 	var p=h.pos
 	# Удалённый из модели боец на мгновение остаётся в точке попадания.
-	if h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
+	if h.get("ghost",true) and h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
 		var u=h.target
 		var size=Vector2(field.card_width(u),field.unit_height(u))
 		var fade_out=smoothstep(0,.32,h.age)
@@ -472,7 +488,7 @@ func draw_damage(h):
 	# Число резко вырастает, держится и поднимается вместе с затуханием.
 	var alpha=1.0-smoothstep(.72,1.0,t)
 	var pop=1.0+.75*pow(1.0-smoothstep(0,.16,h.age),2)
-	var center=p+(Vector2(76,-4) if h.target is int else Vector2(field.card_width(h.target)*.5-3,-10))-Vector2(0,24*smoothstep(.35,1.0,t))
+	var center=p+(Vector2(76,-4) if h.target is int else Vector2(field.card_width(h.target)*.5-3,-10))-Vector2(0,24*smoothstep(.35,1.0,t)+34*h.get("row",0))
 	var number="−"+str(h.amount)
 	var size=38+mini(h.amount,6)*2
 	var width=160.0

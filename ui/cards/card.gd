@@ -35,6 +35,19 @@ const Fonts=preload("res://ui/fonts.gd")
 var title=Fonts.display
 var bold=Fonts.display
 var buff=0
+# Текущие атака и здоровье бойца с поля. Без них видны числа каталога.
+var current=null:
+	set(value):
+		if current==value: return
+		current=value
+		queue_redraw()
+const RAISED=Color("8dffaa")
+const LOWERED=Color("ff9a94")
+
+# Одно правило для поля и увеличенной карты: сравнение с числом из каталога.
+static func stat_color(value,base,normal=WHITE,raised=RAISED,lowered=LOWERED):
+	if value==base: return normal
+	return raised if value>base else lowered
 var playable=false
 var aura=0.0
 # Рубашка нужна при перевороте и для скрытых карт соперника.
@@ -126,7 +139,7 @@ func diamond(p,r,c):
 	draw_polyline(pts+[pts[0]],c.lightened(.36),1.1,true)
 
 # Position the visible digit bounds, independent of the font baseline.
-func number(value,center,size_factor=1.0):
+func number(value,center,size_factor=1.0,color=WHITE):
 	var ts=TextServerManager.get_primary_interface()
 	var rid=bold.get_rids()[0]
 	var n=roundi((36 if value<10 else 30)*size_factor)
@@ -140,7 +153,7 @@ func number(value,center,size_factor=1.0):
 		pen+=ts.font_get_glyph_advance(rid,n,glyph)
 	var origin=center-bounds.get_center()
 	draw_string_outline(bold,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,n,3,Color("a0060818"))
-	draw_string(bold,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,n,WHITE)
+	draw_string(bold,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,n,color)
 
 func fighter_frame():
 	# Cover the opening with a small bleed behind the gold rim.
@@ -155,8 +168,10 @@ func fighter_frame():
 	draw_polygon([Vector2(-151,top),Vector2(151,top),Vector2(151,mid),Vector2(-151,mid)],[Color(DARK,0),Color(DARK,0),tint,tint])
 	draw_polygon([Vector2(-151,mid),Vector2(151,mid),area.end,Vector2(-151,226)],[tint,tint,shade,shade])
 	draw_texture_rect(frame,Rect2(-200,-280,400,560),false)
-	number(data.attack+buff,Vector2(-123,211))
-	number(data.health,Vector2(123,211))
+	var stats=Vector2i(data.attack+buff,data.health) if current==null else current
+	var base=stats if current==null else Vector2i(data.attack,data.health)
+	number(stats.x,Vector2(-123,211),1.0,stat_color(stats.x,base.x))
+	number(stats.y,Vector2(123,211),1.0,stat_color(stats.y,base.y))
 
 func spell_frame():
 	var p=Vector2(0,-99)

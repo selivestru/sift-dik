@@ -121,7 +121,8 @@ func skill_icon(key):
 		"Самому слабому":"<path d='M4 5l6 10 6-10M7 15h6'/>",
 		"Поддержка":"<circle cx='6' cy='7' r='3'/><circle cx='14' cy='7' r='3'/><path d='M2 16c0-3 2-5 4-5s4 2 4 5m0 0c0-3 2-5 4-5s4 2 4 5'/>",
 		"Розыгрыш":"<rect x='5' y='3' width='10' height='14' rx='1'/><path d='M8 7h4m-4 3h4m-4 3h3'/>",
-		"Атака":"<path d='M4 16L15 5m-4 0h4v4M4 12l4 4'/>"
+		"Атака":"<path d='M4 16L15 5m-4 0h4v4M4 12l4 4'/>",
+		"Призыв":"<path d='M10 3v9m-4-4l4 4 4-4M4 17h12'/>"
 	}
 	return svg_icon("<g fill='none' stroke='#ebc68a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>"+symbols.get(key,"")+"</g>")
 

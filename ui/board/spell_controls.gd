@@ -62,7 +62,7 @@ func queue():
 
 # Карта руки, которая уже лежит на поле значком.
 func holds(index):
-	if game.reserved(index) or field.choice.holds(index) or field.swap.holds(index): return true
+	if game.reserved(index) or field.choice.holds(index) or field.swap.holds(index) or field.picker.holds(index): return true
 	if draft!=null and draft.index==index: return true
 	return casting!=null and casting.side==0 and casting.index==index
 
@@ -94,7 +94,7 @@ func _process(delta):
 		view.age+=delta
 		kept.append(view)
 	var kicking=field.flights.active or field.flights.styles.marks
-	if field.swap.active() or kicking or moving or kept.size()!=views.size() or dragging(): queue_redraw()
+	if field.swap.active() or field.picker.active() or kicking or moving or kept.size()!=views.size() or dragging(): queue_redraw()
 	views=kept
 
 # Новая запись модели продолжает движение прежнего значка.
@@ -390,7 +390,40 @@ func draw_swap():
 	write(font,message,rect,27,Card.WHITE)
 	if !swap.side: label_at("ПКМ — вернуть",Vector2(swap.CENTER.x+165*swap.ZOOM+110,400))
 
+# Лучи от карты бойца к выбранным врагам и к курсору.
+func draw_picker_beams():
+	var picker=field.picker
+	if field.prediction!=null: return
+	var center=picker.card.position
+	var ends=picker.targets.map(func(u): return beam_end(center,u))
+	var aimed=picker.pick(field.pointer)
+	if aimed!=null and !picker.chosen(aimed): ends.append(beam_end(center,aimed))
+	elif aimed==null and !picker.hit(field.pointer): ends.append(field.pointer)
+	var half=Vector2(165,238)*picker.card.scale
+	for end in ends:
+		var delta=end-center
+		var ratio=minf(half.x/maxf(.01,absf(delta.x)),half.y/maxf(.01,absf(delta.y)))
+		beam(center+delta*minf(1,ratio),end,SKY)
+
+func draw_picker():
+	var picker=field.picker
+	if field.prediction!=null: return
+	if picker.replaced!=null: outline(picker.replaced,ROSE)
+	var aimed=picker.pick(field.pointer)
+	if aimed!=null: outline(aimed,SKY)
+	for i in picker.targets.size():
+		outline(picker.targets[i],SKY)
+		label_at(str(i+1),target_pos(picker.targets[i]))
+	var count=game.Abilities.chosen_count(picker.card.data)
+	var edge=picker.CENTER.x-165*picker.ZOOM-26
+	write(Card.Fonts.display,"Выберите до %d врагов" % count,Rect2(edge-330,397,330,34),27,Card.WHITE)
+	write(Card.Fonts.body,"Выбрано %d из %d" % [picker.targets.size(),picker.limit],Rect2(edge-330,424,330,20),15,SKY)
+	label_at("ПКМ — вернуть",Vector2(picker.CENTER.x+165*picker.ZOOM+110,400))
+
 func draw_beams():
+	if field.picker.active():
+		draw_picker_beams()
+		return
 	if field.swap.active():
 		draw_swap_beam()
 		return
@@ -479,6 +512,9 @@ func draw_caption(entry,edge):
 
 func _draw():
 	beams.queue_redraw()
+	if field.picker.active():
+		draw_picker()
+		return
 	if field.swap.active():
 		draw_swap()
 		return

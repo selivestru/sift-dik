@@ -65,7 +65,7 @@ func filters():
 	click(rose)
 	check(b.cards.keys()==[C.LILY])
 	click(b.faction_buttons.hots.get_global_rect().get_center())
-	check(b.cards.size()==5 and b.cards.has(C.LILY) and b.cards.has(C.JOSY))
+	check(b.cards.size()==7 and b.cards.has(C.LILY) and b.cards.has(C.JOSY) and b.cards.has(C.ARIET))
 	click(b.faction_buttons.diks.get_global_rect().get_center())
 	check(b.factions.size()==3 and b.cards.size()==C.collection_ids().size()-1)
 	click(b.faction_buttons.hots.get_global_rect().get_center())
@@ -73,7 +73,7 @@ func filters():
 	b.toggle_cost(1)
 	check(b.cards.is_empty())
 	click(b.all_factions.get_global_rect().get_center())
-	check(!b.factions and b.cards.keys()==[C.SNOW])
+	check(!b.factions and b.cards.keys()==[C.SNOW,C.LICE])
 	b.clear_filters()
 	check(b.rarity.selected==0 and b.rarity.text=="Любая")
 	for opt in [b.rarity,b.skill]:
@@ -93,7 +93,7 @@ func filters():
 	b.clear_filters()
 	b.kind.select(2)
 	b.refresh()
-	check(b.cards.keys()==[C.SNOW,C.LOW_BLOW,C.TOGETHER])
+	check(b.cards.keys()==[C.SNOW,C.LICE,C.LOW_BLOW,C.TOGETHER])
 	b.toggle_cost(4)
 	check(b.cards.keys()==[C.TOGETHER])
 	b.kind.select(0)
@@ -101,11 +101,11 @@ func filters():
 	b.refresh()
 	check(b.cards.keys()==[C.LILY])
 	b.clear_filters()
-	for term in ["Оглушение","Уязвимость","Отсчёт","Стойкость","Щит","Изворотливость"]:
+	for term in ["Оглушение","Уязвимость","Отсчёт","Стойкость","Щит","Изворотливость","Призыв"]:
 		b.skill.select(b.SKILLS.keys().find(term)+1)
 		b.refresh()
 		check(!b.cards.has(C.TREMOLO))
-		check(b.cards.has({"Оглушение":13,"Уязвимость":0,"Изворотливость":0,"Стойкость":8,"Щит":10,"Отсчёт":12}[term]))
+		check(b.cards.has({"Оглушение":13,"Уязвимость":0,"Изворотливость":0,"Стойкость":8,"Щит":10,"Отсчёт":12,"Призыв":14}[term]))
 	b.clear_filters()
 	b.availability.select(2)
 	b.refresh()
@@ -222,7 +222,7 @@ func run():
 	await process_frame
 	await process_frame
 	check(menu.title_field.text=="Первые шаги" and menu.browser.costs==[2])
-	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.JOSY])
+	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.ARIET,C.JOSY])
 	menu.browser.clear_filters()
 	check(!menu.browser.factions and menu.draft.is_empty())
 	table.request_close()

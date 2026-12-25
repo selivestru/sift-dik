@@ -12,6 +12,17 @@ static func supports(unit):
 	var rules=Catalog.lookup(unit.card_id).get("triggers",{}).get("attack",[])
 	return rules.any(func(rule): return rule.get("target")=="right")
 
+# Список действующих эффектов только описывает их для просмотра бойца.
+# Расчёты ведутся по самим полям бойца.
+static func record(unit,source,details):
+	var id=-1 if source==null else source.get("card_id",source.get("kind",-1))
+	unit.effects.append({"source":id,"power":0,"health":0,"skill":"","barrier":false,"stun":false,
+		"temporary":false}.merged(details,true))
+
+static func drop_barrier(unit):
+	for effect in unit.effects: effect.barrier=false
+	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun)
+
 static func stun(game,source,target):
 	if target.life<=0: return
 	var previous_lane=target.lane
@@ -21,6 +32,7 @@ static func stun(game,source,target):
 			if attacker!=null: attacker.blocked=true
 		target.lane=-1
 		target.forced=false
+	if !target.stunned: record(target,source,{"stun":true,"temporary":true})
 	target.stunned=true
 	game.stun_applied.emit(source,target,previous_lane)
 
@@ -28,6 +40,7 @@ static func grant_skill(game,source,target,skill):
 	var present=has_skill(target,skill)
 	if !present:
 		target.granted.append(skill)
+		record(target,source,{"skill":skill})
 		if skill=="Стойкость": game.toughness_gained.emit(target)
 	if skill=="Уязвимость": game.vulnerability_applied.emit(source,target,present)
 
@@ -41,6 +54,11 @@ static func boost(game,source,unit,power,health,permanent=false,barrier=false):
 		unit.round_health+=health
 	var had_barrier=unit.barrier
 	if barrier: unit.barrier=true
+	# Повторный Щит заряда не добавляет, поэтому и в описании он один.
+	var shield=barrier and !had_barrier
+	if shield and permanent: record(unit,source,{"barrier":true,"temporary":true})
+	if power or health or (shield and !permanent):
+		record(unit,source,{"power":power,"health":health,"barrier":shield and !permanent,"temporary":!permanent})
 	if power>0 or health>0 or barrier:
 		var bonus=Vector2i(maxi(power,0),maxi(health,0))
 		game.unit_boosted.emit(source,unit,bonus,barrier,had_barrier)
@@ -48,14 +66,36 @@ static func boost(game,source,unit,power,health,permanent=false,barrier=false):
 static func round_stats(game,source,unit,effect):
 	boost(game,source,unit,effect.get("power_bonus",0),effect.get("health_bonus",0),false,effect.get("barrier",false))
 
+# Сколько врагов выбирает игрок при розыгрыше бойца с такими способностями.
+static func chosen_count(data):
+	for rule in data.get("triggers",{}).get("summon",[]):
+		if rule.target=="chosen": return rule.count
+	return 0
+
+# Отложенный урон висит на самом бойце. Каждое наложение отсчитывается отдельно.
+static func delay(game,source,target,card):
+	var data=Catalog.lookup(card)
+	var effect={"turns":data.delay,"damage":data.delayed_damage,"card":card}
+	target.delayed.append(effect)
+	game.delayed_applied.emit(source,target,effect)
+
 static func advance_countdowns(game):
 	var expired=[]
 	for unit in game.units:
-		if unit.life<=0 or !unit.has("countdown"): continue
-		unit.countdown-=1
-		if unit.countdown==0:
-			unit.life=0
-			expired.append(unit)
+		if unit.life<=0: continue
+		var due=[]
+		for effect in unit.delayed:
+			effect.turns-=1
+			if effect.turns<=0: due.append(effect)
+		unit.delayed=unit.delayed.filter(func(effect): return effect.turns>0)
+		for effect in due:
+			if unit.life<=0: break
+			var lost=damage(unit,effect.damage,game)
+			game.delayed_struck.emit(unit,lost)
+		if unit.has("countdown"):
+			unit.countdown-=1
+			if unit.countdown==0: unit.life=0
+		if unit.life<=0: expired.append(unit)
 	if expired:
 		game.units=game.units.filter(func(unit): return unit.life>0)
 		for unit in expired: on_death(game,unit)
@@ -88,7 +128,7 @@ static func weakest_ally(game,side):
 				best=u
 	return best
 
-static func trigger(game,event,source,data=null,fallen=null):
+static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 	if event=="summon" and has_skill(source,"Эзотерика"):
 		var previous=game.reserve[source.side]
 		game.reserve[source.side]=mini(3,previous+1)
@@ -99,6 +139,14 @@ static func trigger(game,event,source,data=null,fallen=null):
 		# Особые карты могут обработать событие собственным скриптом.
 		if rule.has("handler"):
 			rule.handler.resolve(game,source,rule)
+			continue
+		# Целей, выбранных игроком, может быть несколько или ни одной.
+		if rule.target=="chosen":
+			for enemy in chosen:
+				if !game.valid_target(enemy,1-source.side): continue
+				match rule.effect:
+					"delayed_damage": delay(game,source,enemy,rule.card)
+					_: assert(false,"Неизвестный эффект")
 			continue
 		var target=source
 		match rule.target:
@@ -132,6 +180,7 @@ static func damage(unit,amount,game=null):
 	if amount<=0: return 0
 	if unit.barrier:
 		unit.barrier=false
+		drop_barrier(unit)
 		if game!=null: game.barrier_broken.emit(unit)
 		return 0
 	if has_skill(unit,"Стойкость"):

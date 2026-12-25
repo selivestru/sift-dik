@@ -12,8 +12,8 @@ func check(ok):
 
 func _initialize():
 	var collection=C.collection_ids()
-	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное"}
-	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW]
+	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное"}
+	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE]
 	check(collection.size()==expected.size() and expected.all(func(id): return id in collection))
 	check(collection.filter(func(id): return C.lookup(id).has("speed")).size()==spells.size())
 	var snow_ids=[]
@@ -39,7 +39,9 @@ func _initialize():
 	for side in 2:
 		var deck=Decks.starter(side)
 		check(deck.cards.size()==40 and deck.cards.all(func(id): return id in collection))
-		check(spells.keys().all(func(id): return deck.cards.has(id)))
+		# Новые карты есть только в колоде игрока.
+		for id in spells: check(deck.cards.has(id)==(side==0 or id!=C.LICE))
+		for id in [C.ARIET,C.LICE]: check(deck.cards.count(id)==1-side)
 		check(!C.deck_matches_factions(deck.cards,deck.factions))
 		check(C.deck_matches_factions(deck.cards,deck.factions,3))
 		var hand=g.enemy_hand if side else g.hand

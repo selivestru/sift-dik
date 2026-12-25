@@ -1,5 +1,7 @@
 extends Node2D
 signal inspect(index)
+# Просмотр бойца с поля: вместе с картой видны его эффекты.
+signal inspect_unit(unit)
 signal leave_requested
 const Card=preload("res://ui/cards/card.gd")
 const GOLD=Color("dbba7b")
@@ -44,6 +46,9 @@ var swap=preload("res://ui/board/replacement.gd").new()
 var swap_ready=false
 const Opponent=preload("res://core/match/opponent.gd")
 var choice=preload("res://ui/board/path_choice.gd").new()
+var picker=preload("res://ui/board/target_picker.gd").new()
+# Отложенный урон, пришедший при смене раунда: показываем его позже.
+var round_hits=[]
 var mulligan=preload("res://ui/board/mulligan.gd").new()
 var mutual=false
 var overflow_hit=0
@@ -226,6 +231,9 @@ func _ready():
 	add_child(card_draw)
 	add_child(spells)
 	add_child(swap)
+	add_child(picker)
+	game.delayed_applied.connect(flights.delayed)
+	game.delayed_struck.connect(func(unit,amount): round_hits.append({"unit":unit,"amount":amount}))
 	add_child(choice)
 	choice.decided.connect(finish_choice)
 	add_child(mulligan)
@@ -263,6 +271,7 @@ func clear_board():
 	formation_units.clear()
 	spells.clear()
 	swap.clear()
+	round_hits.clear()
 	shatter.clear()
 	stun_fx.clear()
 	parts.catches.clear()
@@ -291,6 +300,8 @@ func start_intro(snapshot):
 	auto_wait=0.0
 	cancel()
 	intro=snapshot
+	intro.settle(game,round_hits.duplicate())
+	round_hits.clear()
 	flights.begin_round()
 	busy=true
 	timeout=0
@@ -299,6 +310,7 @@ func start_intro(snapshot):
 func pass_side(side):
 	auto_wait=0.0
 	var snapshot=RoundIntro.new(game) if game.passed else null
+	round_hits.clear()
 	if !game.pass_turn(side): return
 	if snapshot and !game.ending:
 		start_intro(snapshot)
@@ -324,7 +336,9 @@ func update_turn(delta):
 		return
 	if intro:
 		dirty=true
-		if intro.advance(delta):
+		var finished=intro.advance(delta)
+		if !intro.landed and intro.elapsed>=RoundIntro.LAND: land_round()
+		if finished:
 			var overflow=intro.hands[0]==game.MAX_HAND
 			intro=null
 			card_draw.clear()
@@ -344,10 +358,24 @@ func update_turn(delta):
 			busy=false
 			dirty=true
 			opponent_action()
-	elif auto_wait>0 and drag==null and replacement==null:
+	elif auto_wait>0 and drag==null and replacement==null and !picker.active():
 		auto_wait=maxf(0.0,auto_wait-delta)
 		if auto_wait==0 and auto_pass and game.should_auto_pass(0):
 			pass_side(0)
+
+# Отложенный урон становится виден вместе с убыванием счётчиков.
+func land_round():
+	intro.landed=true
+	var rows=[]
+	for hit in intro.hits:
+		if game.Abilities.has_skill(hit.unit,"Стойкость"): parts.block_damage(hit.unit)
+		if hit.amount<=0: continue
+		flights.impact(hit.unit,hit.amount)
+		# Погибший раскалывается сам, а числа нескольких ударов не слипаются.
+		flights.impacts.back().ghost=false
+		flights.impacts.back().row=rows.filter(func(u): return is_same(u,hit.unit)).size()
+		rows.append(hit.unit)
+	if rows: sounds.play("unit")
 
 # Временный сценарий до этапа решений соперника. Каждый ход проходит через модель.
 func schedule_turn():
@@ -589,9 +617,9 @@ func pick_hand(p):
 
 func update_focus():
 	var previous=hover
-	hover=-1 if drag!=null or replacement!=null or (busy and !waiting_for_opponent()) or game.ending else pick_hand(pointer)
+	hover=-1 if drag!=null or replacement!=null or picker.active() or (busy and !waiting_for_opponent()) or game.ending else pick_hand(pointer)
 	if previous!=hover: dirty=true
-	focus=at(pointer) if hover<0 and drag==null and replacement==null and (!busy or waiting_for_opponent()) else null
+	focus=at(pointer) if hover<0 and drag==null and replacement==null and !picker.active() and (!busy or waiting_for_opponent()) else null
 
 func waiting_for_opponent():
 	return busy and !intro and game.priority==1 and (settling or opponent_wait>0 or formation_motion!=null or game.phase==MatchState.Phase.RESPONSE)
@@ -608,6 +636,7 @@ func update_indicators(delta):
 	var show_result=!busy and !game.ending and (tab_held or pointer.distance_to(EYE)<33)
 	spells.preview.modulate.a=0.0 if show_result else 1.0
 	swap.modulate.a=spells.preview.modulate.a
+	picker.modulate.a=spells.preview.modulate.a
 	if show_result and (dirty or prediction==null):
 		prediction=game.forecast()
 		dirty=true
@@ -629,6 +658,7 @@ func _process(delta):
 	flights.advance(delta)
 	update_turn(delta)
 	swap.advance(delta)
+	picker.advance(delta)
 	update_indicators(delta)
 	stun_fx.advance(delta)
 	animate_zone(delta)
@@ -700,6 +730,7 @@ func _process(delta):
 		var old_aura=u.aura
 		var highlight=u.side==0 and u.lane<0 if replacement!=null else can_enter(u) and !is_same(drag,u)
 		if spells.selected>=0: highlight=spells.accepts(u)
+		if picker.active(): highlight=picker.accepts(u)
 		u.aura=Card.fade_aura(u.aura,highlight,delta)
 		if old_aura!=u.aura: halos.queue_redraw()
 		if stun_fx.holding(u): continue
@@ -760,7 +791,7 @@ func surrender():
 func can_cancel():
 	if choice.visible: return choice.can_cancel()
 	if busy or mulligan.visible or game.ending: return false
-	return drag!=null or replacement!=null or spells.selected>=0 or spells.pressed>=0 or !game.pending.is_empty()
+	return drag!=null or replacement!=null or picker.active() or spells.selected>=0 or spells.pressed>=0 or !game.pending.is_empty()
 
 func handle_end_screen(e):
 	if e is InputEventKey:
@@ -774,6 +805,7 @@ func cancel():
 	dirty=true
 	spells.clear_selection()
 	swap.close()
+	picker.close()
 	swap_ready=false
 	replacement=null
 	bench_slot=-1
@@ -783,7 +815,7 @@ func cancel():
 	focus=null
 
 func can_play(c):
-	return !paused and !busy and (replacement==null or c==replacement) and game.can_play(c.data)
+	return !paused and !busy and !picker.active() and (replacement==null or c==replacement) and game.can_play(c.data)
 
 func play(c):
 	if !DROP_ZONE.has_point(pointer): return
@@ -806,11 +838,11 @@ func finish_choice(index,target,side,form):
 	if form>=0: deploy(index,target,side,form)
 
 # Боец выходит на поле. При замене прежний раскалывается на том же месте.
-func deploy(index,target,side,form=-1):
+func deploy(index,target,side,form=-1,chosen=[]):
 	busy=false
 	cancel()
 	swap.landing=target.pos if target!=null else null
-	var played=game.play(index,target,side,form)
+	var played=game.play(index,target,side,form,chosen)
 	swap.landing=null
 	if played:
 		if target!=null: swap.destroy(target)
@@ -829,12 +861,33 @@ func commit_card(c,target):
 		cancel()
 		choice.open(hand.find(c),target,0,options)
 		return
+	var wanted=game.Abilities.chosen_count(c.data)
+	if wanted and can_play(c) and picker.enemies():
+		var index=hand.find(c)
+		cancel()
+		auto_wait=0.0
+		picker.open(index,target,wanted)
+		return
 	if target!=null:
 		busy=true
 		swap.drop(target)
 		return
 	if !game.play(hand.find(c),null): return
 	schedule_turn()
+
+# Враги выбраны: боец выходит на поле, на полной скамейке — через замену.
+func finish_pick(index,target,chosen):
+	cancel()
+	if target!=null:
+		busy=true
+		swap.open(index)
+		swap.chosen=chosen
+		swap.drop(target)
+		return
+	swap.landing=picker.CENTER
+	var played=game.play(index,null,0,-1,chosen)
+	swap.landing=null
+	if played: schedule_turn()
 
 func place(u):
 	if u.side:
@@ -853,6 +906,7 @@ func place(u):
 func action():
 	if busy: return "Ход соперника" if waiting_for_opponent() else "…"
 	if game.ending: return "В меню"
+	if picker.active(): return "Без целей" if picker.targets.is_empty() else "Подтвердить"
 	if replacement!=null or spells.selected>=0: return "Выбрать цель"
 	if spells.over_board(): return "Играть"
 	if game.phase==MatchState.Phase.RESPONSE:
@@ -964,6 +1018,9 @@ func impact_pending():
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
+	if picker.active():
+		picker.confirm()
+		return
 	dirty=true
 	if game.ending:
 		leave_requested.emit()
@@ -1060,6 +1117,9 @@ func hovered_control(p):
 
 func activate_button():
 	if busy or drag!=null or spells.pressed>=0: return
+	if picker.active():
+		picker.confirm()
+		return
 	if spells.selected>=0 or replacement!=null: return
 	cancel()
 	confirm()
@@ -1084,7 +1144,10 @@ func handle(e):
 			update_focus()
 			if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
 				if hover>=0: inspect.emit(hand[hover].card_id)
-				elif focus!=null: inspect.emit(focus.card_id)
+				elif focus!=null: inspect_unit.emit(focus)
+		return
+	if picker.active():
+		handle_picker(e)
 		return
 	if e is InputEventKey and e.pressed and !e.echo:
 		if e.keycode==KEY_SPACE:
@@ -1126,7 +1189,7 @@ func handle(e):
 	if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed:
 		if drag!=null: cancel()
 		elif hover>=0: inspect.emit(hand[hover].card_id)
-		elif focus!=null: inspect.emit(focus.card_id)
+		elif focus!=null: inspect_unit.emit(focus)
 		return
 	if e.button_index!=MOUSE_BUTTON_LEFT: return
 	if e.pressed:
@@ -1172,6 +1235,27 @@ func handle(e):
 	update_slots()
 	update_focus()
 
+
+# Пока выбирают врагов, остальные действия недоступны.
+func handle_picker(e):
+	if e is InputEventKey:
+		if e.pressed and !e.echo:
+			if e.keycode==KEY_SPACE: activate_button()
+			elif e.keycode==KEY_ESCAPE: cancel()
+		return
+	if !(e is InputEventMouse): return
+	pointer=to_local(e.position)
+	dirty=true
+	update_focus()
+	if !(e is InputEventMouseButton) or !e.pressed: return
+	if e.button_index==MOUSE_BUTTON_RIGHT: cancel()
+	elif e.button_index==MOUSE_BUTTON_LEFT:
+		if pointer.distance_to(BUTTON)<66:
+			activate_button()
+			return
+		var target=picker.pick(pointer)
+		if target!=null: picker.toggle(target)
+		elif picker.hit(pointer): cancel()
 
 func txt(s,x,y,n=16,c=WHITE,accent=false):
 	var font=Card.Fonts.display if accent or s is int else Card.Fonts.body
@@ -1312,7 +1396,7 @@ func draw_armor_cell(rect,side,radius):
 			draw_circle(p,2.05,Color("71400c"),true,-1,true)
 			draw_circle(p-Vector2(.3,.4),1.55,Color("fff1af"),true,-1,true)
 
-func draw_stat_rail(inner,side,wide,power,life,boosted,armored):
+func draw_stat_rail(inner,side,wide,power,life,base,armored):
 	var rail=stat_rail(inner,side,wide)
 	var height=rail.size.y
 	var top=rail.position.y
@@ -1328,12 +1412,15 @@ func draw_stat_rail(inner,side,wide,power,life,boosted,armored):
 		var radius=maxf(0,INNER_RADIUS-(inner.size.x*.5-stat.size.x))
 		if i and armored:
 			draw_armor_cell(stat,side,radius)
-			txt(life,x+1,center.y+1,21,Color("633007"))
+			# На золотой пластине Стойкости цвета темнее.
+			txt(life,x+1,center.y+1,21,Card.stat_color(life,base.y,Color("633007"),Color("0d5a24"),Color("a30b1c")))
 		elif radius>0:
 			draw_colored_polygon(unit_panel_points(stat,1-side,radius,i),fill)
 		else:
 			draw_rect(stat,fill)
-		txt(life if i else power,x,center.y,21,Color("93ffaf") if boosted and !i else WHITE)
+		if !i or !armored:
+			var value=life if i else power
+			txt(value,x,center.y,21,Card.stat_color(value,base.y if i else base.x))
 	draw_rect(Rect2(center.x-UNIT_BORDER*.5,top,UNIT_BORDER,height),GOLD)
 	var seam=rail.position.y if side else rail.end.y
 	draw_rect(Rect2(rail.position.x,seam-UNIT_BORDER*.5,rail.size.x,UNIT_BORDER),GOLD)
@@ -1460,11 +1547,15 @@ func draw_badges():
 		draw_skill_badge(u,unit_center(u),skill_icons(result))
 		if result.has("countdown"):
 			draw_counter(u,result.countdown)
+		var old=intro.before(u) if intro and intro.elapsed<RoundIntro.COUNTDOWN_END else null
+		draw_delays(u,result.delayed if old==null else old.delayed,old!=null)
 	if intro:
 		for unit in intro.expiring:
 			if intro.elapsed<RoundIntro.LAND+.25:
 				draw_skill_badge(unit,unit.pos,skill_icons(unit))
-			if intro.elapsed<RoundIntro.COUNTDOWN_END: draw_counter(unit,0)
+			if intro.elapsed<RoundIntro.COUNTDOWN_END:
+				if unit.has("countdown"): draw_counter(unit,unit.countdown-1)
+				draw_delays(unit,unit.delayed,true)
 
 func counter_center(unit):
 	return unit_center(unit)+Vector2(card_width(unit)*.5-13,(1 if unit.side else -1)*(unit_height(unit)*.5-45))
@@ -1480,6 +1571,38 @@ func draw_counter(unit,value):
 	badges.draw_circle(center,radius,Color(INK,opacity))
 	badges.draw_circle(center,radius,Color(color,opacity),false,2,true)
 	badges.draw_string(Card.Fonts.display,center+Vector2(-20,7),str(number),HORIZONTAL_ALIGNMENT_CENTER,40,20,Color(WHITE,opacity))
+
+# Отсчёт эффектов стоит у левого края, напротив счётчика самого бойца.
+func delay_center(unit):
+	return unit_center(unit)+Vector2(16-card_width(unit)*.5,(1 if unit.side else -1)*(unit_height(unit)*.5-45))
+
+# Значок один: у одного эффекта срок, у нескольких их число.
+static func delay_label(effects):
+	return "x%d" % effects.size() if effects.size()>1 else str(effects[0].turns)
+
+# При смене раунда показываем прежнюю надпись и меняем её в момент LAND.
+func delay_mark(effects,aging):
+	var shown=effects.filter(func(e): return !flights.pending_delay(e))
+	if shown.is_empty(): return null
+	var progress=smoothstep(RoundIntro.LAND,RoundIntro.COUNTDOWN_END,intro.elapsed) if aging else 0.0
+	var mark={"label":delay_label(shown),"urgent":shown.any(func(e): return e.turns<=1),
+		"opacity":1.0,"grow":sin(progress*PI)*3}
+	if aging and progress>=.45:
+		var left=shown.filter(func(e): return e.turns>1).map(func(e): return {"turns":e.turns-1})
+		mark.label=delay_label(left) if left else "0"
+		mark.urgent=left.is_empty() or left.any(func(e): return e.turns<=1)
+	if aging and shown.all(func(e): return e.turns<=1):
+		mark.opacity=1.0-smoothstep(RoundIntro.LAND+.28,RoundIntro.LAND+.48,intro.elapsed)
+	return mark
+
+func draw_delays(unit,effects,aging):
+	var mark=delay_mark(effects,aging)
+	if mark: Card.Skills.draw_delay(badges,delay_center(unit),mark.label,mark.urgent,mark.opacity,mark.grow)
+
+# Откуда расходятся трещины у погибающего по отсчёту.
+func crack_origin(unit):
+	if unit.get("countdown",0)!=1 and !unit.delayed.is_empty(): return delay_center(unit)
+	return counter_center(unit)
 
 func draw_skill_badge(u,p,keys):
 	if !keys: return
@@ -1514,6 +1637,8 @@ func skill_tip(point):
 		var result=prediction.units[j] if prediction!=null else u
 		if result.life>0 and result.has("countdown") and counter_center(u).distance_to(point)<=14:
 			return ["Отсчёт"]
+		if result.life>0 and result.delayed.any(func(e): return !flights.pending_delay(e)):
+			if delay_center(u).distance_to(point)<=13: return ["Отсчёт"]
 		var i=badge_at(u,result,point)
 		if i>=0: return Card.Skills.slot_keys(skill_icons(result),skill_slots(u),i)
 	return []
@@ -1560,7 +1685,7 @@ func draw_unit(u):
 			var offset=(strike_direction if active else -strike_direction)*minf(33.0,strike_offset.length()*.22)*i
 			ghost.position-=offset
 			draw_unit_effect(frame,ghost,Color(GOLD,trail*.09*(4-i)))
-	var aimed=spells.selected>=0 and spells.accepts(u)
+	var aimed=(spells.selected>=0 and spells.accepts(u)) or picker.accepts(u)
 	var rim_color=SKY if aimed else GOLD
 	box(frame,rim_color,rim_color,UNIT_RADIUS,UNIT_BORDER)
 	var art=frame.grow(-UNIT_BORDER)
@@ -1586,7 +1711,8 @@ func draw_unit(u):
 	if result.stunned and result.life>0 and !stun_fx.applying(result): draw_rect(art,Color("100d284f"))
 	var stats=Vector2i(result.power,result.life)
 	if prediction==null: stats=flights.visible_stats(u,stats)
-	draw_stat_rail(frame.grow(-UNIT_BORDER),u.side,u.wide,stats.x,stats.y,stats.x>data.attack,parts.armored(result))
+	if intro and !intro.landed: stats.y+=intro.lost(u)
+	draw_stat_rail(frame.grow(-UNIT_BORDER),u.side,u.wide,stats.x,stats.y,Vector2i(data.attack,data.health),parts.armored(result))
 	if u.forced: box(frame.grow(2),Color.TRANSPARENT,ROSE,7,2)
 	if (active or hit) and impact_age<.24 and !shatter.flashing(u):
 		draw_unit_effect(frame,rect,Color(ROSE if hit else WHITE,.55*pow(1-impact_age/.24,2)))
@@ -1726,12 +1852,17 @@ func draw_action():
 	ring(BUTTON,62,fill if enabled else Color("152233"),tint)
 	var label=action()
 	var color=WHITE if enabled else Color("a3b5c7")
-	if label in ["Завершить раунд","Не блокировать","Ход соперника","В меню","Выбрать цель"]:
+	if label in ["Без целей","Завершить раунд","Не блокировать","Ход соперника","В меню","Выбрать цель"]:
 		var lines=label.split(" ")
 		txt(lines[0],BUTTON.x,BUTTON.y-11,16,color,true)
 		txt(lines[1],BUTTON.x,BUTTON.y+10,15,color,true)
 	else:
 		txt(label,BUTTON.x,BUTTON.y,15 if label.length()>9 else 18,color,true)
+
+# Во время выбора цели допустимые бойцы остаются яркими.
+func highlighted(u):
+	if picker.active(): return picker.accepts(u) or is_same(u,picker.replaced)
+	return spells.accepts(u)
 
 func _draw():
 
@@ -1756,7 +1887,7 @@ func _draw():
 	box(Rect2(18,14,126,39),INK,GOLD)
 	txt("Раунд "+str(game.turn),81,33,17,GOLD,true)
 	draw_eye()
-	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
+	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !picker.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
 		txt(status_text(),640,400,15,GOLD)
 	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
@@ -1768,12 +1899,12 @@ func _draw():
 			var extent=Vector2(spacing(lane_count())-12,BATTLE_HEIGHT)
 			box(Rect2(center-extent*.5,extent),Color(INK,.5),Color(GOLD,.5),7)
 			txt("Блок",center.x,center.y,15,GOLD)
-	if spells.selected>=0:
+	if spells.selected>=0 or picker.active():
 		for u in game.units:
-			if !spells.accepts(u): draw_unit(u)
+			if !highlighted(u): draw_unit(u)
 		draw_rect(area,Color(INK,.35))
 		for u in game.units:
-			if spells.accepts(u): draw_unit(u)
+			if highlighted(u): draw_unit(u)
 	else:
 		for u in game.units:
 			if !is_same(u,drag) and !is_same(u,striker): draw_unit(u)
