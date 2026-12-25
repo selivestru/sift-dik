@@ -182,25 +182,39 @@ func interface():
 	var flight_time=styles.PACE.shockwave*(fx.HIT-fx.LAUNCH)
 	check(is_equal_approx(flight_time,styles.SHOCK_HIT*styles.SHOCK_SLOW))
 	check(is_equal_approx(styles.SHOCK_SOUND_DELAY+styles.SHOCK_HIT,flight_time))
-	# Огонь гаснет вместе с концом записи.
+	# Эффект гаснет вместе с концом записи.
 	check(absf(flight_time+styles.LIFE.shockwave-styles.SHOCK_SOUND_DELAY-field.sounds.SHOCKWAVE.get_length())<.05)
-	# Ease-in: каждый следующий отрезок пути длиннее, на толчке фронт только выходит из-за значка.
+	# Вал разгоняется к удару и не теряет скорость, пройдя скамейки.
+	var wave=styles.wave
 	var travelled=[]
-	for i in 5: travelled.append(styles.shock_reach(lerpf(styles.SHOCK_START,styles.SHOCK_HIT,i/4.0)))
-	check(travelled[0]==0 and is_equal_approx(travelled[4],1))
+	for i in 5: travelled.append(wave.front(lerpf(wave.BURST,0,i/4.0)))
+	check(travelled[0]==0 and is_equal_approx(travelled[4],wave.REACH))
 	for i in range(2,5): check(travelled[i]-travelled[i-1]>travelled[i-1]-travelled[i-2])
-	check(styles.shock_reach(styles.SHOCK_BURST)<.15)
+	var before_hit=wave.front(0)-wave.front(-.01)
+	check(absf((wave.front(.01)-wave.front(0))/before_hit-1)<.1)
+	var lens=false
+	var thrown=false
+	var victims=g.units.duplicate()
 	var deck=g.decks[0].size()
 	for i in 600:
 		await process_frame
 		waves=maxi(waves,fx.active.filter(func(f): return f.get("style")=="shockwave").size())
 		hits=maxi(hits,fx.impacts.size())
+		if wave.active() and wave.time<0: lens=lens or wave.lens.visible
+		# Карты отлетают от центра только после удара.
+		for u in victims:
+			var push=wave.push(u)
+			if push==Vector2.ZERO: continue
+			thrown=true
+			check(wave.time>=0 and push.length()<=wave.PUSH+.01)
 		if fx.creating():
 			made=true
 			check(field.busy)
 			check(g.decks[0].size()+fx.leaving_deck(0)==deck)
 		elif made: break
-	check(heard==["shockwave"])
+	check(heard==["shockwave"] and lens and thrown)
+	while wave.active(): await process_frame
+	check(!wave.lens.visible and wave.push(victims[0])==Vector2.ZERO)
 	check(waves==1 and hits==5 and made and !alive(g,nick) and g.hand.back()==C.SECRETS)
 	check(field.hand.size()==g.hand.size() and field.hand.back().card_id==C.SECRETS)
 

@@ -165,7 +165,7 @@ NEW_SPELL: {"name":"Имя заклинания","art":"new_spell","energy":2,"f
 | Навык, меняющий блок | `can_block()`, `can_force()` в [match_state.gd](../core/match/match_state.gd) |
 | Эффект заклинания | `apply_spell()` в [match_state.gd](../core/match/match_state.gd) |
 | Название, подсказка и значок навыка | `TIPS` и `ICONS` в [skills.gd](../ui/cards/skills.gd), картинка в `art/skills/` |
-| Анимация урона | `PACE`, `LIFE`, `land()` и `_draw()` в [hit_styles.gd](../animations/hit_styles.gd). Одного нового значения `hit_style` мало: без записи в `PACE` игра выдаст ошибку |
+| Анимация урона | `PACE`, `LIFE`, `land()` и `_draw()` в [hit_styles.gd](../animations/hit_styles.gd). Одного нового значения `hit_style` мало: без записи в `PACE` игра выдаст ошибку. Эффект на всё поле рисует отдельный файл, образец — [secret_wave.gd](../animations/secret_wave.gd) |
 | Звук | `STREAMS` в [hit_sounds.gd](../audio/hit_sounds.gd), файл в `audio/sfx/` |
 
 3. Эффект меняет только переданное состояние `game`. Иначе прогноз испортит настоящую партию.

@@ -2,7 +2,7 @@ extends Node2D
 
 # Собственные снаряды заклинаний. Стиль задаёт поле hit_style в каталоге,
 # без него skill_flights.gd рисует общий огненный снаряд.
-enum Part { BALL, PUFF, SPLASH, SMEAR, WAVE, RUSH, SHOCK }
+enum Part { BALL, PUFF, SPLASH, SMEAR, WAVE, RUSH }
 const SNOWBALL="snowball"
 const KICK="kick"
 const SHOCKWAVE="shockwave"
@@ -13,17 +13,8 @@ const LIFE={SNOWBALL:1.30,KICK:.55,SHOCKWAVE:.60*SHOCK_SLOW}
 # На экране всё идёт в SHOCK_SLOW раз дольше. Звук не растягиваем, а запускаем позже,
 # чтобы главный удар по-прежнему совпадал.
 const SHOCK_SLOW=1.2
-# Движение ease-in: медленное начало и разгон. Энергия стягивается к значку до толчка.
-# Фронт трогается раньше, на толчке выходит из-за значка и на ударе задевает скамейки.
-const SHOCK_START=.45
-const SHOCK_BURST=.61
 const SHOCK_HIT=.79
 const SHOCK_SOUND_DELAY=SHOCK_HIT*(SHOCK_SLOW-1)
-# Второй, слабый фронт идёт вместе с раскатами после удара.
-const ECHO_DELAY=.09
-const ECHO_TIME=.42
-const SHOCK_REACH=Vector2(560,268)
-const SHOCK_LIMIT=1.6
 const WINDUP=.60
 const PULL=40.0
 const FREEZE=.075
@@ -32,21 +23,27 @@ const RETURN=.26
 @onready var field=flights.field
 # Следы попаданий живут отдельно от чисел: они видны и при уроне в Щит.
 var marks=[]
+# Волна по всему полю рисуется отдельно.
+var wave=preload("res://animations/secret_wave.gd").new()
 var freeze=0.0
 
 func _ready():
 	material=ShaderMaterial.new()
 	material.shader=preload("res://shaders/hits.gdshader")
 	show_behind_parent=true
+	wave.field=field
+	field.add_child.call_deferred(wave)
 
 func clear():
 	marks.clear()
 	freeze=0.0
+	wave.clear()
 	queue_redraw()
 
 func land(f):
 	marks.append({"style":f.style,"target":f.victim,"source":f.source,"pos":flights.endpoint(f),
 		"direction":Vector2.ZERO if f.victim==null else (flights.endpoint(f)-f.start).normalized(),"age":0.0,"seed":randf()})
+	if f.style==SHOCKWAVE: wave.strike()
 	if f.style==SNOWBALL: field.sounds.play("snow")
 	if f.style==KICK:
 		field.sounds.play("low_blow")
@@ -59,6 +56,9 @@ func hold(delta):
 	return true
 
 func advance(delta):
+	for f in flights.active:
+		if f.get("style")==SHOCKWAVE and f.age<flights.HIT: wave.approach((1-flights.progress(f))*SHOCK_HIT*SHOCK_SLOW,f.start)
+	wave.advance(delta)
 	if marks:
 		for m in marks: m.age+=delta
 		marks=marks.filter(func(m): return m.age<LIFE[m.style])
@@ -92,6 +92,8 @@ func arc(f):
 
 # Карту подбрасывает по направлению удара и возвращает на место.
 func push(target):
+	var thrown=wave.push(target) if target is Dictionary else Vector2.ZERO
+	if thrown!=Vector2.ZERO: return thrown
 	for m in marks:
 		if m.style==KICK and is_same(m.target,target) and m.age<.42:
 			var t=m.age/.42
@@ -120,30 +122,10 @@ func _draw():
 		if f.get("style","")=="" or f.age>=flights.HIT: continue
 		var t=flights.progress(f)
 		if f.style==SNOWBALL: draw_snowball(f,t)
-		elif f.style==SHOCKWAVE:
-			var time=t*SHOCK_HIT
-			if time<SHOCK_BURST: draw_shock(f.start,time/SHOCK_BURST-1)
-			if time>SHOCK_START: draw_shock(f.start,shock_reach(time))
-		elif t>WINDUP: draw_rush(f,t)
+		elif f.style==KICK and t>WINDUP: draw_rush(f,t)
 	for m in marks:
 		if m.style==SNOWBALL: draw_snow(m)
-		elif m.style==SHOCKWAVE:
-			var t=m.age/LIFE[SHOCKWAVE]
-			draw_shock(m.pos,lerpf(1,SHOCK_LIMIT,1-pow(1-t,2)),pow(1-t,1.6))
-			var echo=(m.age/SHOCK_SLOW-ECHO_DELAY)/ECHO_TIME
-			if echo>0 and echo<1: draw_shock(m.pos,lerpf(.1,1.25,echo*echo),.55*(1-echo*echo))
-		elif m.age<.5: part(Part.WAVE,m.pos+m.direction*26,Vector2(230,230),m.age/.5,m.seed,1.0,m.direction.angle())
-
-# Доля пути фронта до скамеек через time секунд от начала волны.
-func shock_reach(time):
-	return pow(clampf((time-SHOCK_START)/(SHOCK_HIT-SHOCK_START),0,1),3)
-
-# reach: от -1 до 0 энергия стягивается к значку, 1 — фронт на скамейках.
-func draw_shock(center,reach,alpha=1.0):
-	if reach<0:
-		part(Part.SHOCK,center,Vector2.ONE*300,1+reach,1,smoothstep(0,.9,1+reach))
-		return
-	part(Part.SHOCK,center,SHOCK_REACH*SHOCK_LIMIT*2,reach/SHOCK_LIMIT,0,alpha)
+		elif m.style==KICK and m.age<.5: part(Part.WAVE,m.pos+m.direction*26,Vector2(230,230),m.age/.5,m.seed,1.0,m.direction.angle())
 
 func draw_snowball(f,t):
 	for i in range(12,0,-1):

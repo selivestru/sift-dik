@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 
-// COLOR.r*10 — деталь: 0 снежок, 1 снежная пыль, 2 брызги, 3 налипший снег, 4 волна удара, 5 след удара, 6 волна по всему полю.
+// COLOR.r*10 — деталь: 0 снежок, 1 снежная пыль, 2 брызги, 3 налипший снег, 4 волна удара, 5 след удара.
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -103,32 +103,6 @@ vec4 rush(vec2 uv, float power) {
 	return vec4(vec3(1.0, 0.91, 0.78) * light, light * 0.4);
 }
 
-// Кольцо расходится от центра рваным огненным фронтом. seed = 1 — сбор энергии перед ним.
-vec4 shock(vec2 p, float t, float seed) {
-	float r = length(p);
-	vec2 around = p / max(r, 0.001);
-	if (seed > 0.5) {
-		float ring = mix(0.95, 0.22, t * t * t);
-		float streak = 0.45 + 0.55 * noise(around * 7.0 + TIME * 2.0);
-		float light = exp(-pow((r - ring) / 0.05, 2.0)) * 0.9;
-		light += smoothstep(ring, 1.0, r) * (1.0 - smoothstep(0.82, 1.0, r)) * pow(streak, 3.0) * 0.8;
-		light += exp(-r * r * 14.0) * t * 0.8;
-		return vec4(mix(vec3(1.0, 0.22, 0.12), vec3(1.0, 0.82, 0.5), t * 0.7) * light, light * 0.4);
-	}
-	float rough = fbm(around * 5.0 + vec2(t * 3.0, -t * 2.0));
-	float front = t + (rough - 0.5) * 0.05;
-	float d = r - front;
-	float line = exp(-pow(d / 0.012, 2.0));
-	float glow = exp(-abs(d) / 0.035) * 0.6;
-	// За фронтом тянутся языки жара, перед ним воздух чист.
-	float tail = (1.0 - smoothstep(0.0, 0.01, d)) * exp(d / (0.10 + 0.10 * rough));
-	float tongues = tail * smoothstep(0.30, 0.75, fbm(vec2(r * 9.0 - t * 14.0, 0.0) + around * 6.0));
-	float light = line + glow + tongues * 0.75;
-	light *= smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.92, 1.0, r));
-	vec3 tint = mix(vec3(1.0, 0.16, 0.10), vec3(1.0, 0.90, 0.68), clamp(line + tongues * 0.35, 0.0, 1.0));
-	return vec4(tint * light, clamp(light * 0.5, 0.0, 1.0));
-}
-
 void fragment() {
 	vec4 data = COLOR;
 	int kind = int(round(data.r * 10.0));
@@ -138,7 +112,6 @@ void fragment() {
 	else if (kind == 2) { COLOR = splash(p, data.g, data.b); }
 	else if (kind == 3) { COLOR = smear(p, data.g, data.b); }
 	else if (kind == 4) { COLOR = wave(p, data.g, data.b); }
-	else if (kind == 6) { COLOR = shock(p, data.g, data.b); }
 	else { COLOR = rush(UV, data.g); }
 	COLOR *= data.a;
 }
