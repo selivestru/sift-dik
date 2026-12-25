@@ -12,6 +12,8 @@ const HomeArt=preload("res://ui/menus/home_art.gd")
 const LOGO=preload("res://art/icon.png")
 enum Page { HOME, PLAY, DECKS, CARDS, EDIT, SOUND }
 const SIDEBAR=324
+# Громкость музыки и эффектов, пока игрок не выбрал свою.
+const DEFAULT_VOLUME=50
 const VOLUME_ROW=96
 # Две строки громкости с отступом между ними.
 const VOLUME_HEIGHT=220
@@ -26,8 +28,8 @@ var music_fade=1.0:
 		music_fade=value
 		apply_volume()
 var audio_path="user://siftdik_audio.cfg"
-var music_percent=100
-var effects_percent=100
+var music_percent=DEFAULT_VOLUME
+var effects_percent=DEFAULT_VOLUME
 var volume_unsaved=false
 var browser
 var modal
@@ -113,9 +115,9 @@ func set_effects_volume(percent):
 func load_volume():
 	var config=ConfigFile.new()
 	if config.load(audio_path)==OK:
-		var value=config.get_value("audio","music",100)
+		var value=config.get_value("audio","music",DEFAULT_VOLUME)
 		if value is int: music_percent=clampi(value,0,100)
-		var effects=config.get_value("audio","effects",100)
+		var effects=config.get_value("audio","effects",DEFAULT_VOLUME)
 		if effects is int: effects_percent=clampi(effects,0,100)
 	apply_volume()
 

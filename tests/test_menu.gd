@@ -137,6 +137,11 @@ func run():
 	for i in range(2,positions.size()):
 		check(positions[i]-positions[i-1]==positions[1]-positions[0])
 	menu.audio_path=path+".audio"
+	var fresh=menu.get_script().new()
+	fresh.audio_path=menu.audio_path
+	root.add_child(fresh)
+	check(fresh.music_percent==50 and fresh.effects_percent==50 and is_equal_approx(fresh.music.volume_linear,.5))
+	fresh.free()
 	await press("Настройки")
 	check(!menu.modal and menu.page==menu.Page.SOUND)
 	check(find_button("Звук")!=null and find_button("Назад")!=null)
