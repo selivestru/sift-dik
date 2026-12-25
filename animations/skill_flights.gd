@@ -321,7 +321,7 @@ func endpoint(f):
 		return field.unit_center(f.victim)
 	if f.kind==Kind.HEAL: return field.reputation_pos(f.source.side)
 	if f.kind==Kind.MARK: return field.mark_point(f.target)
-	if f.kind==Kind.DELAY: return field.delay_center(f.target)
+	if f.kind==Kind.DELAY: return field.countdown_point(f.target)
 	if f.has("target"): return field.unit_center(f.target)
 	return field.reserve_center(f.source.side,f.slot)
 
@@ -476,7 +476,7 @@ func _draw():
 				for axis in [Vector2.RIGHT,Vector2.DOWN]:
 					draw_line(p-axis*7,p+axis*7,Color("c2ffe0"),4,true)
 			elif f.kind==Kind.DELAY:
-				Skills.draw_delay(self,p,str(f.effect.turns),false,1.0,0.0)
+				Skills.draw_countdown(self,p,11.0,f.effect.turns,false)
 			elif energy:
 				draw_circle(p,7,CYAN.lerp(GOLD,t),true,-1,true)
 				draw_circle(p,4,Color.WHITE,true,-1,true)

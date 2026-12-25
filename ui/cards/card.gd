@@ -13,13 +13,24 @@ const SPEED_ICONS={
 }
 
 var skill_rect=Rect2()
+# Остаток Отсчёта бойца с поля. Без него видно число каталога.
+var countdown=null:
+	set(value):
+		if countdown==value: return
+		countdown=value
+		queue_redraw()
 var trigger_rect=Rect2()
 var term_rects=[]
 var name_bottom=0.0
 
+# Навыки на лицевой стороне: Отсчёт стоит первым.
+func skill_keys():
+	var keys=data.get("keywords",[])
+	return [Skills.COUNTDOWN]+keys if data.has("countdown") else keys
+
 func skill_tip(point):
 	if skill_rect.has_point(point):
-		var keys=data.keywords
+		var keys=skill_keys()
 		if keys.size()==1: return keys
 		for i in mini(keys.size(),MAX_SKILLS):
 			if skill_slot(i).has_point(point): return Skills.slot_keys(keys,MAX_SKILLS,i)
@@ -232,7 +243,7 @@ func skill_gap(slots):
 	return minf(GAP,(284-slots*SKILL_HEIGHT)/maxi(1,slots-1))
 
 func skill_slot(i):
-	var x=skill_rect.position.x+i*(SKILL_HEIGHT+skill_gap(mini(data.keywords.size(),MAX_SKILLS)))
+	var x=skill_rect.position.x+i*(SKILL_HEIGHT+skill_gap(mini(skill_keys().size(),MAX_SKILLS)))
 	return Rect2(x,skill_rect.position.y,SKILL_HEIGHT,SKILL_HEIGHT)
 
 func draw_skills(keys,bottom):
@@ -252,11 +263,12 @@ func draw_skills(keys,bottom):
 		if i==slots-1 and caption:
 			text(caption,slot.get_center().x,slot.get_center().y+6*SKILL_SCALE,SKILL_FONT_SIZE,GOLD,bold,SKILL_HEIGHT-4)
 		else:
-			Skills.draw_icon(self,keys[i],slot.grow(-PAD_Y))
+			var left=countdown if countdown!=null else data.get("countdown")
+			Skills.draw_icon(self,keys[i],slot.grow(-PAD_Y),left,left!=null and left<=1)
 
 func draw_copy(lines,line_height):
 	term_rects.clear()
-	var keys=data.get("keywords",[])
+	var keys=skill_keys()
 	var y=TEXT_BOTTOM
 	if spell:
 		text(data.name,0,speed_rect.position.y-BLOCK_GAP-title.get_descent(31),31,WHITE,title,278,3)
@@ -321,7 +333,7 @@ func _draw():
 	var line_height=maxf(23,Fonts.body.get_height(19))
 	name_bottom=TEXT_BOTTOM
 	if lines: name_bottom-=line_height*lines.size()+BLOCK_GAP
-	if data.get("keywords",[]): name_bottom-=SKILL_HEIGHT+BLOCK_GAP
+	if skill_keys(): name_bottom-=SKILL_HEIGHT+BLOCK_GAP
 	if spell: spell_frame()
 	else: fighter_frame()
 

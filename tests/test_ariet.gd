@@ -252,38 +252,37 @@ func interface():
 	check(!field.swap.active() and !g.units.any(func(u): return is_same(u,old)))
 	check(turns(foes[0])==[2] and turns(foes[1])==[2])
 
-	# Значок один: срок одного эффекта или число эффектов.
+	# Кольцо одно: ближайший из сроков.
 	await arrange()
 	var target=foes[1]
 	var source=g.group(0)[0]
-	check(field.delay_mark(target.delayed,false)==null)
+	check(field.countdown_mark(target)==null)
 	g.Abilities.delay(g,source,target,C.LICE)
 	field.flights.clear()
-	var mark=field.delay_mark(target.delayed,false)
-	check(mark.label=="2" and !mark.urgent)
+	var mark=field.countdown_mark(target)
+	check(mark.number==2 and !mark.urgent)
 	for i in 2: g.Abilities.delay(g,source,target,C.LICE)
 	field.flights.clear()
 	target.delayed[0].turns=1
-	mark=field.delay_mark(target.delayed,false)
-	check(mark.label=="x3" and mark.urgent)
-	check(field.skill_tip(field.delay_center(target))==["Отсчёт"])
+	mark=field.countdown_mark(target)
+	check(mark.number==1 and mark.urgent)
+	check(field.skill_tip(field.countdown_point(target))==["Отсчёт"] and field.skill_icons(target)[0]=="Отсчёт")
 	check(C.related_ids(C.ARIET).size()==2 and field.Card.Skills.TIPS["Отсчёт"]=="В начале каждого раунда счётчик уменьшается на 1. На нуле срабатывает эффект карты.")
 
-	# Надпись меняется с xN на число вместе с убыванием счётчика, не раньше.
+	# Число меняется вместе с убыванием счётчика, не раньше.
 	await arrange()
 	var shared=foes[1]
 	shared.life=10
-	shared.delayed=[{"turns":1,"damage":2,"card":C.LICE},{"turns":2,"damage":2,"card":C.LICE}]
+	shared.delayed=[{"turns":1,"damage":2,"card":C.LICE},{"turns":3,"damage":2,"card":C.LICE}]
 	g.passed=true
 	field.set_process(false)
 	field.pass_side(0)
-	var earlier=field.intro.before(shared).delayed
 	while field.intro.elapsed<RoundIntro.LAND-.02: field._process(1.0/60)
-	check(field.delay_mark(earlier,true).label=="x2")
+	check(field.countdown_mark(shared).number==1)
 	while field.intro.elapsed<RoundIntro.COUNTDOWN_END-.02: field._process(1.0/60)
-	check(field.delay_mark(earlier,true).label=="1")
+	check(field.countdown_mark(shared).number==2)
 	while field.intro!=null: field._process(1.0/60)
-	check(field.delay_mark(shared.delayed,false).label=="1")
+	check(field.countdown_mark(shared).number==2)
 	field.set_process(true)
 
 	# При смене раунда урон и гибель не видны до LAND.

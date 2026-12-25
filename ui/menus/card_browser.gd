@@ -116,7 +116,7 @@ func skill_icon(key):
 		image.resize(20,20,Image.INTERPOLATE_LANCZOS)
 		return ImageTexture.create_from_image(image)
 	var symbols={
-		"Отсчёт":"<circle cx='10' cy='10' r='7'/><path d='M10 5v5l3 2'/>",
+		"Отсчёт":"<circle cx='10' cy='10' r='7' stroke='#8fd63f' stroke-width='2.4' stroke-dasharray='8 3'/>",
 		"Начало раунда":"<path d='M3 10a7 7 0 1 1 2 5M3 10V5m0 5h5'/>",
 		"Самому слабому":"<path d='M4 5l6 10 6-10M7 15h6'/>",
 		"Поддержка":"<circle cx='6' cy='7' r='3'/><circle cx='14' cy='7' r='3'/><path d='M2 16c0-3 2-5 4-5s4 2 4 5m0 0c0-3 2-5 4-5s4 2 4 5'/>",

@@ -147,7 +147,7 @@ func _draw():
 		var phase=i*.317
 		var quick=Abilities.has_skill(result,"Быстрая атака")
 		if result.get("countdown",0)==1:
-			part(Part.WARNING,field.counter_center(u),Vector2(48,48),1.0,0)
+			part(Part.WARNING,field.countdown_point(u),Vector2(48,48),1.0,0)
 		if strength>0 and Abilities.has_skill(result,"Пробивание"):
 			for x in [-1,1]:
 				var pos=center+Vector2(x*(half.x-10),0)

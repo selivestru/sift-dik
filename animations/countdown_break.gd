@@ -70,7 +70,7 @@ static func draw(field,unit,t):
 				field.draw_circle(spark,1.8*fade,Color(HOT,fade))
 
 static func draw_cracks(field,unit,art,t):
-	var start=field.crack_origin(unit)
+	var start=field.countdown_point(unit)
 	var flash=sin(PI*clampf((t-.12)/.43,0,1))
 	field.draw_circle(start,22+flash*9,Color(EMBER,flash*.4))
 	if t<.25: return

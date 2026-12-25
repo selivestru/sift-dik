@@ -203,6 +203,7 @@ func update_effects():
 		stats=field.flights.visible_stats(inspected_unit,stats)
 		stats.y+=field.intro.lost(inspected_unit)
 	fan.cards[0].current=stats if present else null
+	fan.cards[0].countdown=source.get("countdown") if present else null
 	if !present or stats.y<=0 or full_art or fan.index!=0: effects.clear()
 	else: effects.display(effects.Rows.build(source),screen,fan.BAR_HEIGHT)
 

@@ -50,7 +50,9 @@ func advance(delta):
 func badge(unit):
 	var keys=field.skill_icons(unit)
 	var slots=mini(keys.size()+int(!keys.has("Оглушение")),field.skill_slots(unit))
-	return field.icon_rect(unit,field.unit_center(unit),0,slots,"Оглушение").get_center()
+	# Кольцо Отсчёта стоит впереди оглушения.
+	var index=int(keys.has("Отсчёт"))
+	return field.icon_rect(unit,field.unit_center(unit),index,slots,"Оглушение").get_center()
 
 func spiral(p,r,angle,alpha):
 	draw_set_transform(p,angle)

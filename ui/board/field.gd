@@ -1548,13 +1548,14 @@ func skill_icons(u,landed=false):
 	if !landed and flights.pending_mark(u): keys.erase("Уязвимость")
 	if flights.visible_barrier(u): keys.append("Щит")
 	if u.stunned and !stun_fx.applying(u): keys.push_front("Оглушение")
+	if countdown_mark(u)!=null: keys.push_front(Card.Skills.COUNTDOWN)
 	return keys
 
 const BADGE_WIDTH=40.0
 const BADGE_HEIGHT=26.0
 const SKILL_STEP=26.0
 # Плотные силуэты при одинаковом размере выглядят крупнее тонких.
-const FIELD_ICON_SIZE={"Щит":17.0,"Выбор противника":17.5,"Стойкость":18.0}
+const FIELD_ICON_SIZE={"Щит":17.0,"Выбор противника":17.5,"Стойкость":18.0,"Отсчёт":22.0}
 
 func badge_rect(u,p,slots):
 	var size=Vector2(BADGE_WIDTH+(slots-1)*SKILL_STEP,BADGE_HEIGHT)
@@ -1590,69 +1591,51 @@ func draw_badges():
 		var u=game.units[i]
 		var result=prediction.units[i] if prediction!=null else u
 		if result.life<=0: continue
-		draw_skill_badge(u,unit_center(u),skill_icons(result))
-		if result.has("countdown"):
-			draw_counter(u,result.countdown)
-		var old=intro.before(u) if intro and intro.elapsed<RoundIntro.COUNTDOWN_END else null
-		draw_delays(u,result.delayed if old==null else old.delayed,old!=null)
+		draw_skill_badge(u,unit_center(u),skill_icons(result),countdown_mark(result))
 	if intro:
 		for unit in intro.fading:
 			if intro.elapsed<.25: draw_skill_badge(unit,unit.pos,skill_icons(unit))
 		for unit in intro.expiring:
 			if intro.elapsed<RoundIntro.LAND+.25:
-				draw_skill_badge(unit,unit.pos,skill_icons(unit))
-			if intro.elapsed<RoundIntro.COUNTDOWN_END:
-				if unit.has("countdown"): draw_counter(unit,unit.countdown-1)
-				draw_delays(unit,unit.delayed,true)
+				draw_skill_badge(unit,unit.pos,skill_icons(unit),countdown_mark(unit))
 
-func counter_center(unit):
-	return unit_center(unit)+Vector2(card_width(unit)*.5-13,(1 if unit.side else -1)*(unit_height(unit)*.5-45))
-
-func draw_counter(unit,value):
-	var center=counter_center(unit)
-	var progress=smoothstep(RoundIntro.LAND,RoundIntro.COUNTDOWN_END,intro.elapsed) if intro and intro.has_countdown else 1.0
-	if value==0: progress=smoothstep(0,.25,intro.elapsed-RoundIntro.LAND)
-	var number=value+1 if progress<.45 else value
-	var opacity=1.0-smoothstep(.28,.48,intro.elapsed-RoundIntro.LAND) if value==0 else 1.0
-	var radius=14+sin(progress*PI)*4
-	var color=ROSE if number<=1 else GOLD
-	badges.draw_circle(center,radius,Color(INK,opacity))
-	badges.draw_circle(center,radius,Color(color,opacity),false,2,true)
-	badges.draw_string(Card.Fonts.display,center+Vector2(-20,7),str(number),HORIZONTAL_ALIGNMENT_CENTER,40,20,Color(WHITE,opacity))
-
-# Отсчёт эффектов стоит у левого края, напротив счётчика самого бойца.
-func delay_center(unit):
-	return unit_center(unit)+Vector2(16-card_width(unit)*.5,(1 if unit.side else -1)*(unit_height(unit)*.5-45))
-
-# Значок один: у одного эффекта срок, у нескольких их число.
-static func delay_label(effects):
-	return "x%d" % effects.size() if effects.size()>1 else str(effects[0].turns)
-
-# При смене раунда показываем прежнюю надпись и меняем её в момент LAND.
-func delay_mark(effects,aging):
-	var shown=effects.filter(func(e): return !flights.pending_delay(e))
-	if shown.is_empty(): return null
-	var progress=smoothstep(RoundIntro.LAND,RoundIntro.COUNTDOWN_END,intro.elapsed) if aging else 0.0
-	var mark={"label":delay_label(shown),"urgent":shown.any(func(e): return e.turns<=1),
-		"opacity":1.0,"grow":sin(progress*PI)*3}
-	if aging and progress>=.45:
-		var left=shown.filter(func(e): return e.turns>1).map(func(e): return {"turns":e.turns-1})
-		mark.label=delay_label(left) if left else "0"
-		mark.urgent=left.is_empty() or left.any(func(e): return e.turns<=1)
-	if aging and shown.all(func(e): return e.turns<=1):
-		mark.opacity=1.0-smoothstep(RoundIntro.LAND+.28,RoundIntro.LAND+.48,intro.elapsed)
+# Одно кольцо на бойца: ближайший из собственного отсчёта и наложенных эффектов.
+# При смене раунда показываем прежнее число и меняем его в момент LAND.
+func countdown_mark(unit):
+	var source=unit
+	var aging=false
+	if intro and intro.elapsed<RoundIntro.COUNTDOWN_END:
+		var old=intro.before(unit)
+		if old!=null:
+			source=old
+			aging=true
+		else:
+			aging=intro.expiring.any(func(u): return is_same(u,unit))
+	var turns=[]
+	if source.has("countdown"): turns.append(source.countdown)
+	for effect in source.delayed:
+		if !flights.pending_delay(effect): turns.append(effect.turns)
+	if turns.is_empty(): return null
+	var mark={"number":turns.min(),"opacity":1.0,"grow":0.0}
+	if aging:
+		var progress=smoothstep(RoundIntro.LAND,RoundIntro.COUNTDOWN_END,intro.elapsed)
+		mark.grow=sin(progress*PI)*3
+		if progress>=.45:
+			var left=turns.filter(func(n): return n>1).map(func(n): return n-1)
+			mark.number=left.min() if left else 0
+		if turns.all(func(n): return n<=1):
+			mark.opacity=1.0-smoothstep(RoundIntro.LAND+.28,RoundIntro.LAND+.48,intro.elapsed)
+	mark.urgent=mark.number<=1
 	return mark
 
-func draw_delays(unit,effects,aging):
-	var mark=delay_mark(effects,aging)
-	if mark: Card.Skills.draw_delay(badges,delay_center(unit),mark.label,mark.urgent,mark.opacity,mark.grow)
+# Место кольца в плашке: сюда летят вши, отсюда расходятся трещины.
+func countdown_point(unit):
+	var keys=skill_icons(unit)
+	var count=keys.size()+int(!keys.has(Card.Skills.COUNTDOWN))
+	var slots=clampi(count,1,skill_slots(unit))
+	return icon_rect(unit,unit_center(unit),0,slots).get_center()
 
-# Откуда расходятся трещины у погибающего по отсчёту.
-func crack_origin(unit):
-	if unit.get("countdown",0)!=1 and !unit.delayed.is_empty(): return delay_center(unit)
-	return counter_center(unit)
-
-func draw_skill_badge(u,p,keys):
+func draw_skill_badge(u,p,keys,mark=null):
 	if !keys: return
 	var limit=skill_slots(u)
 	var slots=mini(keys.size(),limit)
@@ -1666,6 +1649,8 @@ func draw_skill_badge(u,p,keys):
 		var icon=icon_rect(u,p,i,slots,keys[i])
 		if i==slots-1 and keys.size()>limit:
 			badges.draw_string(Card.Fonts.display,icon.position+Vector2(0,15),Card.Skills.caption(keys,limit),HORIZONTAL_ALIGNMENT_CENTER,icon.size.x,13,GOLD)
+		elif keys[i]==Card.Skills.COUNTDOWN and mark!=null:
+			Card.Skills.draw_icon(badges,keys[i],icon.grow(mark.grow),mark.number,mark.urgent,mark.opacity)
 		else:
 			Card.Skills.draw_icon(badges,keys[i],icon)
 
@@ -1683,10 +1668,6 @@ func skill_tip(point):
 	for j in game.units.size():
 		var u=game.units[j]
 		var result=prediction.units[j] if prediction!=null else u
-		if result.life>0 and result.has("countdown") and counter_center(u).distance_to(point)<=14:
-			return ["Отсчёт"]
-		if result.life>0 and result.delayed.any(func(e): return !flights.pending_delay(e)):
-			if delay_center(u).distance_to(point)<=13: return ["Отсчёт"]
 		var i=badge_at(u,result,point)
 		if i>=0: return Card.Skills.slot_keys(skill_icons(result),skill_slots(u),i)
 	return []

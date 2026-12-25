@@ -47,28 +47,33 @@ static func caption(keys,limit):
 	if keys.size()>limit: return "+"+str(keys.size()-visible_count(keys.size(),limit))
 	return ""
 
-static func draw_icon(canvas,key,rect):
-	if ICONS.has(key):
+const COUNTDOWN="Отсчёт"
+
+# number и urgent нужны только кольцу Отсчёта.
+static func draw_icon(canvas,key,rect,number=null,urgent=false,opacity=1.0):
+	if key==COUNTDOWN:
+		draw_countdown(canvas,rect.get_center(),rect.size.x*.5,number,urgent,opacity)
+	elif ICONS.has(key):
 		canvas.draw_texture_rect(ICONS[key],rect,false)
 	else:
 		canvas.draw_circle(rect.get_center(),rect.size.x*.47,Color("101929"))
 		canvas.draw_string(preload("res://ui/fonts.gd").display,rect.position+Vector2(0,rect.size.y*.72),key.left(1),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,15,Color("f4cc84"))
 
-# Значок отложенных эффектов: насекомое с числом раундов или числом эффектов.
-static func draw_delay(canvas,center,label,urgent,opacity,grow):
-	var radius=10.5+grow
-	var edge=Color("ff8a5c") if urgent else Color("b6e35a")
-	for side in [-1,1]:
-		for i in [-1,0,1]:
-			var root=center+Vector2(side*radius*.8,i*radius*.55)
-			canvas.draw_line(root,root+Vector2(side*4.5,i*3.0),Color(edge,opacity),1.6,true)
-	canvas.draw_circle(center,radius+1.5,Color("050818",.85*opacity),true,-1,true)
-	canvas.draw_circle(center,radius,Color("23350f",opacity),true,-1,true)
-	canvas.draw_circle(center,radius,Color(edge,opacity),false,2,true)
+# Отсчёт — разорванное кольцо с числом раундов. На единице краснеет.
+static func draw_countdown(canvas,center,radius,number,urgent,opacity=1.0):
+	var color=Color("ff6a5c") if urgent else Color("8fd63f")
+	var width=maxf(2.0,radius*.2)
+	canvas.draw_circle(center,radius,Color("101929",opacity),true,-1,true)
+	for i in 4:
+		var from=i*PI*.5-PI*.5+.17
+		canvas.draw_arc(center,radius-width*.5,from,from+PI*.5-.34,10,Color(color,opacity),width,true)
+	if number==null: return
 	var font=preload("res://ui/fonts.gd").display
-	var size=17
-	while size>9 and font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>radius*2-5: size-=1
-	canvas.draw_string(font,center+Vector2(-20,size*.35),label,HORIZONTAL_ALIGNMENT_CENTER,40,size,Color("fff6df",opacity))
+	var size=roundi(radius*1.35)
+	# Выравнивание по ширине округляет до пикселя и сдвигает цифру влево,
+	# поэтому середину считаем сами по крупному кеглю.
+	var advance=font.get_string_size(str(number),HORIZONTAL_ALIGNMENT_LEFT,-1,100).x*size/100.0
+	canvas.draw_string(font,center+Vector2(-advance*.5,size*.36),str(number),HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color("fff6df",opacity))
 
 static func draw_star(canvas,center,radius,angle,fill=Color("ffcc46"),edge=Color("fff5b4")):
 	var points=PackedVector2Array()

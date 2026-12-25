@@ -99,19 +99,23 @@ func lice():
 	derek.life=20
 	game.Abilities.delay(game,{"card_id":C.ARIET},derek,C.LICE)
 	game.Abilities.delay(game,{"kind":C.LICE},derek,C.LICE)
-	check(rows(derek)==["Лобковые вши: 2 ед. урона через 2 раунда x2"])
+	check(rows(derek)==["Лобковые вши: Через 2 раунда: 2 ед. урона x2"])
 	advance(game)
 	game.Abilities.delay(game,null,derek,C.LICE)
-	check(rows(derek)==["Лобковые вши: 2 ед. урона через 1 раунд x2","Лобковые вши: 2 ед. урона через 2 раунда"])
+	check(rows(derek)==["Лобковые вши: Через 1 раунд: 2 ед. урона x2","Лобковые вши: Через 2 раунда: 2 ед. урона"])
 	advance(game)
-	check(derek.life==16 and rows(derek)==["Лобковые вши: 2 ед. урона через 1 раунд"])
+	check(derek.life==16 and rows(derek)==["Лобковые вши: Через 1 раунд: 2 ед. урона"])
 	advance(game)
 	check(derek.life==14 and rows(derek).is_empty())
 
 	check(Rows.rounds(1)=="1 раунд" and Rows.rounds(3)=="3 раунда" and Rows.rounds(5)=="5 раундов")
 	check(Rows.rounds(11)=="11 раундов" and Rows.rounds(21)=="21 раунд")
 	var triad=game.spawn(0,C.TRIAD)
-	check(rows(triad)==["Триада: Погибнет через "+Rows.rounds(triad.countdown)])
+	check(rows(triad)==["Триада: Через %s: погибнет" % Rows.rounds(triad.countdown)])
+	# Отсчёт стоит выше прочих эффектов, ближайший срок первым.
+	game.Abilities.boost(game,null,triad,1,1)
+	game.Abilities.delay(game,null,triad,C.LICE)
+	check(Rows.build(triad).map(func(r): return r.turns)==[2,3,0])
 
 func colors():
 	for base in [1,3]:

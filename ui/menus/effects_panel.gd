@@ -9,6 +9,7 @@ const WIDTH=300.0
 const PAD=16.0
 const ICON=24.0
 const HEADER=44.0
+const SECTION=34.0
 # Правый край панели не доходит до увеличенной карты.
 const RIGHT=448.0
 const CENTER_Y=365.0
@@ -59,6 +60,7 @@ func wrap_words(row,width):
 func layout():
 	entries.clear()
 	height=HEADER
+	if rows.any(func(r): return r.turns>0): height+=SECTION
 	for row in rows:
 		var lines=wrap_words(row,WIDTH-PAD*2-ICON-8)
 		var size=28.0+LINE*lines.size()+10
@@ -84,6 +86,10 @@ func _draw():
 	var head=Card.Fonts.display
 	var body=Card.Fonts.body
 	draw_string(head,Vector2(0,29),"Действующие эффекты",HORIZONTAL_ALIGNMENT_CENTER,WIDTH,20,GOLD)
+	if !entries.is_empty() and entries[0].row.turns>0:
+		draw_line(Vector2(PAD,HEADER),Vector2(WIDTH-PAD,HEADER),Color(GOLD,.4),1)
+		Skills.draw_countdown(self,Vector2(PAD+ICON*.5,HEADER+17),10.0,null,false)
+		draw_string(head,Vector2(PAD+ICON+8,HEADER+23),Skills.COUNTDOWN,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE,GOLD)
 	for entry in entries:
 		var row=entry.row
 		var y=entry.y
@@ -92,7 +98,9 @@ func _draw():
 		var key=""
 		for skill in row.skills:
 			if key=="" and Skills.ICONS.has(skill): key=skill
-		if key!="":
+		if row.turns>0:
+			Skills.draw_countdown(self,icon,ICON*.5,row.turns,row.turns<=1)
+		elif key!="":
 			draw_texture_rect(Skills.ICONS[key],Rect2(icon-Vector2.ONE*ICON*.5,Vector2.ONE*ICON),false)
 		else:
 			draw_colored_polygon([icon+Vector2.UP*6,icon+Vector2.RIGHT*6,icon+Vector2.DOWN*6,icon+Vector2.LEFT*6],GOLD)

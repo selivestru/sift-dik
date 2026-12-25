@@ -9,18 +9,25 @@ static func rounds(n):
 	if n%10 in [2,3,4] and n%100 not in [12,13,14]: return "%d раунда" % n
 	return "%d раундов" % n
 
-static func add(rows,source,text,skills=[]):
+static func add(rows,source,text,skills=[],turns=0):
 	var title=Catalog.lookup(source).name if source>=0 else "Эффект"
 	# Полностью одинаковые эффекты объединяются.
 	for row in rows:
 		if row.source==title and row.text==text:
 			row.count+=1
 			return
-	rows.append({"source":title,"text":text,"skills":skills,"count":1})
+	rows.append({"source":title,"text":text,"skills":skills,"count":1,"turns":turns})
 
+# Сначала всё, что ждёт Отсчёта, от ближайшего срока, затем прочие эффекты.
 static func build(unit):
 	var rows=[]
-	if unit.has("countdown"): add(rows,unit.card_id,"Погибнет через "+rounds(unit.countdown))
+	var waiting=[]
+	if unit.has("countdown"): waiting.append({"card":unit.card_id,"turns":unit.countdown,"text":"погибнет"})
+	for effect in unit.delayed:
+		waiting.append({"card":effect.card,"turns":effect.turns,"text":"%d ед. урона" % effect.damage})
+	waiting.sort_custom(func(a,b): return a.turns<b.turns)
+	for item in waiting:
+		add(rows,item.card,"Через %s: %s" % [rounds(item.turns),item.text],[],item.turns)
 	for effect in unit.effects:
 		var parts=[]
 		var skills=[]
@@ -30,6 +37,4 @@ static func build(unit):
 		if effect.skill!="": skills.append(effect.skill)
 		parts.append_array(skills)
 		add(rows,effect.source," и ".join(parts)+(" до конца раунда" if effect.temporary else ""),skills)
-	for effect in unit.delayed:
-		add(rows,effect.card,"%d ед. урона через %s" % [effect.damage,rounds(effect.turns)])
 	return rows
