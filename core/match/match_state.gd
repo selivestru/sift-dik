@@ -651,9 +651,18 @@ func prepare_combat():
 func hit(striker,victim):
 	Combat.hit(self,striker,victim)
 
+# Выжившие садятся на скамейку в том порядке, в котором стояли в бою.
+# Они делят между собой свои места, оставшиеся на скамейке не сдвигаются.
+func keep_combat_order(side):
+	var fighters=group(side,true)
+	fighters.sort_custom(func(a,b): return a.lane<b.lane)
+	for i in units.size():
+		if units[i].side==side and units[i].lane>=0: units[i]=fighters.pop_front()
+
 func finish_combat():
 	if ending or phase!=Phase.STRIKES: return
 	units=units.filter(func(u): return u.life>0)
+	for side in 2: keep_combat_order(side)
 	for u in units:
 		u.lane=-1
 		u.forced=false

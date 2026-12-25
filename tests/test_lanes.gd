@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MatchState=preload("res://core/match/match_state.gd")
+const C=preload("res://cards/catalog.gd")
 var failed=false
 
 func check(ok):
@@ -11,6 +12,7 @@ func check(ok):
 func _initialize():
 	for side in 2:
 		check_combat(side)
+		check_return(side)
 	if !failed: print("PASS lanes")
 	quit(int(failed))
 
@@ -57,7 +59,8 @@ func check_combat(side):
 	for pair in pairs: game.hit(pair[0],pair[1])
 	check(game.hp[other]==17 and attackers[2].life==3 and defenders[1].lane==1)
 	game.finish_combat()
-	for i in 4: check(is_same(game.group(side)[i],attackers[i]))
+	# Не атаковавший остаётся первым, остальные садятся в боевом порядке 3, 2, 1.
+	for i in 4: check(is_same(game.group(side)[i],attackers[[0,3,2,1][i]]))
 	check(is_same(game.group(other)[1],defenders[2]) and game.priority==other)
 
 	game.reset(false,side)
@@ -71,3 +74,27 @@ func check_combat(side):
 	game.finish_combat()
 	check(game.can_act(other) and !game.attack_available and blocker.life==3)
 	check(game.hp==[20,20] and game.group(side).is_empty())
+
+# Джози, Майя, Дерек атакуют как Дерек, Джози, Майя. Джози гибнет: на скамейке Дерек, Майя.
+func check_return(side):
+	var game=MatchState.new()
+	game.reset(false,side)
+	var other=1-side
+	var josy=game.spawn(side,C.JOSY)
+	var home=game.spawn(side,C.LILY)
+	var maya=game.spawn(side,C.MAYA)
+	var derek=game.spawn(side,C.DEREK)
+	var first=game.spawn(other,C.DEREK)
+	var second=game.spawn(other,C.DEREK)
+	for u in [derek,josy,maya]: check(game.enter_combat(u))
+	check(game.declare_attack(side))
+	check(game.enter_combat(second,0) and game.enter_combat(first,2))
+	check(game.confirm_blocks(other) and game.skip_response(side))
+	check(game.prepare_combat().size()==3)
+	josy.life=0
+	game.finish_combat()
+	var row=game.group(side)
+	check(row.size()==3 and is_same(row[0],home) and is_same(row[1],derek) and is_same(row[2],maya))
+	# Блокировавшие тоже сохраняют боевой порядок.
+	row=game.group(other)
+	check(row.size()==2 and is_same(row[0],second) and is_same(row[1],first))
