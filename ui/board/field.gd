@@ -99,6 +99,8 @@ var focus=null
 var hint=""
 var timeout=0.0
 var busy=false
+const PartyEntrance=preload("res://animations/party_entrance.gd")
+var entrance=PartyEntrance.new()
 var striker=null
 var victim=null
 var strike_offset=Vector2.ZERO
@@ -198,6 +200,9 @@ func _ready():
 	badges.draw.connect(draw_badges)
 	add_child(badges)
 	add_child(flights)
+	entrance.field=self
+	entrance.z_index=flights.z_index
+	add_child(entrance)
 	badges.z_index=flights.z_index+2
 	game.unit_boosted.connect(flights.boost)
 	game.reputation_restored.connect(flights.heal)
@@ -281,6 +286,7 @@ func clear_board():
 	parts.blocks.clear()
 	parts.impact_layer.queue_redraw()
 	flights.clear()
+	entrance.clear()
 	if choice.visible: choice.finish(-1)
 	mulligan.close()
 	prediction=null
@@ -412,6 +418,7 @@ func opponent_action():
 		Opponent.arrange(game)
 		await animate_opponent_formation(enemies)
 		game.declare_attack(1)
+		if !await await_entrance(): return
 		busy=false
 		tell("Поставьте защитников напротив атакующих")
 		return
@@ -487,10 +494,19 @@ func on_spawn(u):
 	if choice.landing!=null: u.pos=choice.landing
 	elif swap.landing!=null: u.pos=swap.landing
 
-# Призванный в атаку выходит из-за призвавшего и сдвигается на своё место в ряду.
+# Призванный в атаку спускается сразу на своё место в ряду.
 func on_reinforced(source,unit):
-	unit.pos=source.pos
 	unit.wide=1.0
+	unit.pos=destination(unit)
+	entrance.add(source,unit)
+
+# Ждём выхода призванных. false, если партию за это время убрали.
+func await_entrance():
+	var run=entrance.run
+	while entrance.blocking():
+		busy=true
+		await get_tree().process_frame
+	return run==entrance.run
 
 func hand_layer(index):
 	return badges.z_index+1+index
@@ -567,10 +583,10 @@ func destination(u):
 	return Vector2(bench_x(index,count),132 if u.side else BENCH.get_center().y)
 
 func card_width(u):
-	return lerpf(95,spacing(lane_count())-12,u.wide)*flights.styles.squash(u).x
+	return lerpf(95,spacing(lane_count())-12,u.wide)*flights.styles.squash(u).x*entrance.scale_of(u).x
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*entrance.scale_of(u).y
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -697,6 +713,7 @@ func _process(delta):
 		end_screen.advance(delta)
 		return
 	flights.advance(delta)
+	entrance.advance(delta)
 	update_turn(delta)
 	swap.advance(delta)
 	picker.advance(delta)
@@ -813,6 +830,7 @@ func surrender():
 	cancel()
 	spells.clear()
 	flights.clear()
+	entrance.clear()
 	swap.clear()
 	choice.hide()
 	if mulligan.visible:
@@ -1081,6 +1099,7 @@ func confirm():
 			game.confirm_spells(0)
 		else:
 			if !game.declare_attack(0): return
+			if !await await_entrance(): return
 			var defenders=game.group(1)
 			Opponent.block(game)
 			await animate_opponent_formation(defenders)
@@ -1590,7 +1609,7 @@ func draw_badges():
 	for i in game.units.size():
 		var u=game.units[i]
 		var result=prediction.units[i] if prediction!=null else u
-		if result.life<=0: continue
+		if result.life<=0 or entrance.hidden(u): continue
 		draw_skill_badge(u,unit_center(u),skill_icons(result),countdown_mark(result))
 	if intro:
 		for unit in intro.fading:
@@ -1675,7 +1694,7 @@ func skill_tip(point):
 func unit_center(u):
 	if is_same(u,striker): return u.pos+strike_offset-recoil()
 	if is_same(u,victim): return u.pos+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return u.pos+flights.shake(u)
+	return u.pos+flights.shake(u)+entrance.offset(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -1698,6 +1717,7 @@ func draw_status_effects(layer):
 		layer.draw_texture_rect(white_pixel,Rect2(center-size*.5,size).grow(12),false,data)
 
 func draw_unit(u):
+	if entrance.hidden(u): return
 	var active=is_same(u,striker)
 	var hit=is_same(u,victim)
 	if u.life<=0 and (!(active or hit) or impact_age>.24):

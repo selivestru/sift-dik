@@ -206,7 +206,9 @@ func interface():
 	var hp=g.hp[1]
 	field.confirm()
 	var guests=g.group(0,true).slice(1)
-	check(guests.size()==2 and guests.all(func(u): return u.pos.distance_to(start)<1 and u.wide==1.0))
+	# Гости ждут своей очереди и появляются сразу на местах в ряду.
+	check(guests.size()==2 and guests.all(func(u): return field.entrance.hidden(u) and u.wide==1.0))
+	check(field.busy and field.entrance.blocking() and g.hp[1]==hp)
 	check(guests.all(func(u): return field.portraits.has(u.card_id)))
 	for i in 900:
 		await process_frame

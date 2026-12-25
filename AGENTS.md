@@ -37,7 +37,7 @@
 | `ui/cards/` | Отрисовка карты, определения навыков (`skills.gd`), строки действующих эффектов (`effect_rows.gd`), подсказки (`hover_tip.gd`) |
 | `ui/menus/` | `table.gd` — экраны и масштаб, `main_menu.gd` — меню и редактор, `card_browser.gd` — сетка и фильтры, `card_fan.gd` — веер по ПКМ, `effects_panel.gd` — действующие эффекты бойца, `pause_menu.gd` — меню паузы по Esc |
 | `audio/` | Звуки ударов, снежка и волны по полю (`hit_sounds.gd`, файлы в `sfx/`, они в Git), музыка меню, `playlist.gd` — очередь треков матча, `playlist/` — песни (не в Git, только на компьютере автора и в сборке) |
-| `animations/`, `shaders/` | Полёты, удары, смена раунда и добор (`card_draw.gd`), свечение |
+| `animations/`, `shaders/` | Полёты, удары, смена раунда и добор (`card_draw.gd`), выход гостей (`party_entrance.gd`), свечение |
 
 Точка входа — `table.tscn`.
 
