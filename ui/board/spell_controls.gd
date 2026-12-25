@@ -428,7 +428,6 @@ func draw_picker():
 	if aimed!=null: outline(aimed,SKY)
 	for i in picker.targets.size():
 		outline(picker.targets[i],SKY)
-		label_at(str(i+1),target_pos(picker.targets[i]))
 	var count=game.Abilities.chosen_count(picker.card.data)
 	var edge=picker.CENTER.x-165*picker.ZOOM-26
 	write(Card.Fonts.display,"Выберите до %d врагов" % count,Rect2(edge-330,397,330,34),27,Card.WHITE)
@@ -558,7 +557,6 @@ func _draw():
 			draw_icon(field.pointer,shape,false,true,lerpf(62,40,morph),morph)
 		return
 	if field.prediction!=null: return
-	for i in targets.size(): label_at(str(i+1),target_pos(targets[i]))
 	if focus!=null:
 		var marked=game.affected(focus) if game.card_data(focus.kind).get("everyone",false) else focus.targets.duplicate()
 		var aimed=target_at(field.pointer) if selected>=0 else null
