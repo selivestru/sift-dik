@@ -2,10 +2,8 @@ extends Node2D
 
 const Abilities=preload("res://core/match/abilities.gd")
 # Номера совпадают с ветвями шейдера. Один прямоугольник на деталь.
-enum Part { BOLT, ARMOR, CHAIN, GOLD_CHAIN, WARNING }
+enum Part { BOLT, ARMOR, WARNING }
 @onready var field=get_parent()
-const CATCH_TIME=.48
-var catches=[]
 const ARMOR_TIME=1.12
 const LOCK=.76
 # Высота и отступ совпадают с HEIGHT и INSET в шейдере.
@@ -71,35 +69,17 @@ func armor_progress(unit):
 func armored(unit):
 	return Abilities.has_skill(unit,"Стойкость") and armor_progress(unit)>=LOCK
 
-func capture(target):
-	field.sounds.play("card_grab")
-	for effect in catches:
-		if is_same(effect.target,target):
-			effect.age=0.0
-			return
-	catches.append({"target":target,"age":0.0})
-	queue_redraw()
-
 func _process(delta):
 	if field.paused: return
 	if blocks: advance_blocks(delta)
-	if !catches and !armor_effects: return
+	if !armor_effects: return
 	for i in range(armor_effects.size()-1,-1,-1):
 		var effect=armor_effects[i]
 		var before=effect.age
 		effect.age+=delta
 		if before<LOCK*ARMOR_TIME and effect.age>=LOCK*ARMOR_TIME: field.dirty=true
 		if effect.age>=ARMOR_TIME or effect.unit.life<=0: armor_effects.remove_at(i)
-	for i in range(catches.size()-1,-1,-1):
-		var effect=catches[i]
-		effect.age+=delta
-		if effect.age>=CATCH_TIME or !effect.target.forced: catches.remove_at(i)
 	queue_redraw()
-
-func catch_progress(target):
-	for effect in catches:
-		if is_same(target,effect.target): return effect.age/CATCH_TIME
-	return 1.0
 
 func _ready():
 	impact_layer.z_index=11
@@ -116,11 +96,6 @@ func part(kind,pos,size,strength,seed_value,flip=Vector2.ONE,angle=0.0):
 	draw_set_transform(pos,angle,flip)
 	var data=Color(kind/10.0,strength,fposmod(seed_value,1.0),size.x/512.0)
 	draw_texture_rect(field.white_pixel,Rect2(-size*.5,size),false,data)
-
-func chain(a,b,gold,strength):
-	var delta=b-a
-	if delta.length()<7: return
-	part(Part.GOLD_CHAIN if gold else Part.CHAIN,(a+b)*.5,Vector2(delta.length(),19),strength,0,Vector2.ONE,delta.angle())
 
 # Молнии идут по полосе характеристик и не закрывают цифры. На скамейке этой полосы нет.
 func lightning(u,center,half,phase,forward):
@@ -153,23 +128,6 @@ func _draw():
 		if progress_armor>=0 and progress_armor<1.0:
 			var health=field.unit_stat_cell(u,1)
 			part(Part.ARMOR,health.get_center(),Vector2(160,118),progress_armor,0)
-		var challenge=Abilities.has_skill(result,"Выбор противника")
 		var forward=1 if u.side else -1
-		var target=null
-		var pulling=false
-		if strength==1.0 and field.striker==null:
-			target=game.unit_at_lane(1-u.side,u.lane)
-			if target!=null and !target.forced: target=null
-			if field.drag is Dictionary and field.fight_slot==u.lane and game.can_force(u,field.drag):
-				target=field.drag
-				pulling=true
-		var progress=catch_progress(target)
 		if quick and strength==1.0: lightning(u,center,half,phase,forward)
-		if target!=null and (pulling or progress<1.0):
-			var reach=1.0 if pulling else smoothstep(0.0,.32,progress)
-			var opacity=.85 if pulling else 1.0-smoothstep(.52,1.0,progress)
-			for x in [-1,1]:
-				var a=center+Vector2(x*(half.x-3),forward*29)
-				var b=target.pos+Vector2(x*(field.card_width(target)*.5-2),-forward*(field.unit_height(target)*.5-8))
-				chain(a,a.lerp(b,reach),challenge,opacity)
 	draw_set_transform(Vector2.ZERO)

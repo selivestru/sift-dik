@@ -92,6 +92,7 @@ var shield=Node2D.new()
 var crumble=preload("res://animations/ephemeral_break.gd").new()
 var shatter=preload("res://animations/barrier_break.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
+var chains=preload("res://animations/chain_grab.gd").new()
 var flights=preload("res://animations/skill_flights.gd").new()
 var badges=Node2D.new()
 var zone_light=ColorRect.new()
@@ -208,6 +209,8 @@ func _ready():
 	crumble.field=self
 	game.perished.connect(on_perished)
 	add_child(parts)
+	chains.field=self
+	add_child(chains)
 	add_child(stun_fx)
 	game.stun_applied.connect(stun_fx.start)
 	game.damage_dealt.connect(flights.impact)
@@ -315,7 +318,7 @@ func clear_board():
 	shatter.clear()
 	crumble.clear()
 	stun_fx.clear()
-	parts.catches.clear()
+	chains.clear()
 	parts.armor_effects.clear()
 	parts.blocks.clear()
 	parts.impact_layer.queue_redraw()
@@ -504,12 +507,16 @@ func animate_opponent_formation(previous_bench):
 		if game.attacker()==1:
 			var defender=game.unit_at_lane(0,unit.lane)
 			if defender!=null and defender.forced:
-				formation_motion.parallel().tween_callback(parts.capture.bind(defender))
+				formation_motion.parallel().tween_callback(grab.bind(defender))
 				queue_formation_move(formation_motion.parallel(),defender)
 	await formation_motion.finished
 	formation_motion=null
 	formation_units.clear()
 	dirty=true
+
+func grab(target):
+	sounds.play("card_grab")
+	chains.capture(target)
 
 func queue_formation_move(motion,unit):
 	formation_units.append(unit)
@@ -794,6 +801,7 @@ func _process(delta):
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	entrance.advance(delta)
+	chains.advance(delta)
 	crumble.advance(delta)
 	update_turn(delta)
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
@@ -1048,7 +1056,7 @@ func place(u):
 		if FOE_BENCH.has_point(pointer) and u.forced:
 			game.challenge(game.unit_at_lane(0,u.lane),null)
 		elif fight_slot>=0 and !u.forced:
-			if game.challenge(game.unit_at_lane(0,fight_slot),u): parts.capture(u)
+			if game.challenge(game.unit_at_lane(0,fight_slot),u): grab(u)
 			else: reject("Нужна Уязвимость или Выбор противника")
 		return
 	if BENCH.has_point(pointer) and u.lane>=0:
@@ -1805,7 +1813,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+entrance.offset(u)
+	return base+flights.shake(u)+chains.tug(u)+entrance.offset(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null

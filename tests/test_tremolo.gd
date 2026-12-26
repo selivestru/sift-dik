@@ -179,13 +179,13 @@ func ui():
 	mouse(foe.pos,true)
 	mouse(f.FOE_FIGHT.get_center(),false)
 	check(foe.forced and foe.lane==0)
-	check(f.parts.catch_progress(foe)==0)
+	check(f.chains.find(foe).time==0)
 	await create_timer(.4).timeout
 	mouse(foe.pos,true)
 	mouse(f.FOE_BENCH.get_center(),false)
 	check(!foe.forced and foe.lane==-1)
 	await create_timer(.06).timeout
-	check(f.parts.catches.is_empty())
+	check(f.chains.active.is_empty())
 
 	# Замена через Тремоло: сначала вытесняемый боец, затем форма.
 	Fixture.board(f)

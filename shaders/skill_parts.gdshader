@@ -98,42 +98,13 @@ vec4 armor(vec2 uv, float t) {
 	return vec4(mix(light,col,mask)+seam+flare,clamp(mask+seam+halo*.47+flare+sparks,0.,1.));
 }
 
-vec4 links(vec2 uv, float span, float power, bool gold) {
-	float n=max(2.0,round(span/7.0)-1.0);
-	vec2 p=vec2((uv.x-.5)*(n+.8)+n*.5, (uv.y-.5)*19.0);
-	float d=20.0;
-	float shine=0.0;
-	for (int i=-1;i<=1;i++) {
-		float k=floor(p.x)+float(i);
-		if (k<0.0 || k>=n) {continue;}
-		float x=(p.x-k-.5)*7.0;
-		float y=p.y;
-		float thin=mod(k,2.0);
-		vec2 q=vec2(max(abs(x)-2.5,0.0),y);
-		float ring=abs(length(q)-mix(3.3,1.5,thin))-1.48;
-		if (ring<d) {
-			d=ring;
-			shine=.5+.5*cos(y*1.24+x*.49+.7);
-		}
-	}
-	float pulse=.5+.5*sin(TIME*2.2+p.x*.85);
-	vec3 light=gold ? vec3(1.0,.73,.13) : vec3(.72,.20,1.0);
-	vec3 metal=mix(vec3(.074,.038,.14),light,shine*.81+.13);
-	metal+=vec3(.6,.49,.72)*pow(shine,6.0)*(.5+.5*pulse);
-	metal=mix(metal,vec3(.048,.018,.09),smoothstep(-.75,.0,d));
-	float shape=1.0-smoothstep(-.25,.65,d);
-	float halo=(.38+.35*pulse)*exp(-.13*d*d);
-	return vec4(mix(light,metal,shape),power*max(shape,halo));
-}
-
 void fragment() {
 	int kind=int(round(COLOR.r*10.0));
 	vec4 data=COLOR;
 	if(kind==0) { COLOR=bolt(UV,data.a*512.0,data.g,data.b); }
 	else if(kind==1) { COLOR=armor(UV,data.g); }
-	else if(kind==4) {
+	else if(kind==2) {
 		float glow=1.0-smoothstep(0.26,0.5,length(UV-0.5));
 		COLOR=vec4(1.0,0.08,0.02,glow*(0.6+0.35*sin(TIME*5.0)));
 	}
-	else { COLOR=links(UV,data.a*512.0,data.g,kind==3); }
 }
