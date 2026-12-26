@@ -61,19 +61,54 @@ func summon():
 		g.finish_combat()
 		check(g.units.size()==2 and alive(g,tommy) and alive(g,lily))
 
-	# Поле вмещает шестерых: выходит столько гостей, сколько есть мест.
-	for free in 3:
-		var g=fresh()
-		var tommy=g.spawn(0,C.TOMMY)
-		for i in 5-free: g.spawn(0,C.DEREK)
-		check(g.enter_combat(tommy) and g.declare_attack(0))
-		check(g.group(0,true).map(func(u): return u.card_id)==[C.TOMMY,C.GUESTS,C.GUESTS_ALT].slice(0,free+1))
-		check(g.units.size()==6 and g.combat_width==free+1)
+	# В бою шесть мест: выходит столько гостей, сколько свободно. Бойцы на скамейке не мешают.
+	for side in 2:
+		for attackers in range(1,7):
+			for bench in 7-attackers:
+				var g=fresh(side)
+				var row=[g.spawn(side,C.TOMMY)]
+				for i in attackers-1: row.append(g.spawn(side,C.DEREK))
+				for i in bench: g.spawn(side,C.DEREK)
+				for u in row: check(g.enter_combat(u))
+				check(g.declare_attack(side))
+				var guests=mini(2,6-attackers)
+				check(g.group(side,true).slice(attackers).map(func(u): return u.card_id)==[C.GUESTS,C.GUESTS_ALT].slice(0,guests))
+				check(g.combat_width==attackers+guests and g.group(side).size()==bench)
+				# Гости погибают от удара, остальные помещаются на скамейку.
+				check(g.confirm_blocks(1-side))
+				var expected=g.forecast()
+				fight(g)
+				check(g.hp==expected.hp)
+				g.finish_combat()
+				check(g.units.size()==attackers+bench)
+
+	overflow()
 
 	# Без Томми в атаке гостей нет.
 	var g=fresh()
 	g.spawn(0,C.TOMMY)
 	check(g.enter_combat(g.spawn(0,C.LILY)) and g.declare_attack(0) and g.units.size()==2)
+
+# Если гости пережили бой, лишние удаляются без гибели. Томми и скамейка остаются.
+func overflow():
+	for stunned in [false,true]:
+		var g=fresh()
+		var tommy=g.spawn(0,C.TOMMY)
+		var bench=[]
+		for i in 4: bench.append(g.spawn(0,C.DEREK))
+		check(g.enter_combat(tommy) and g.declare_attack(0) and g.units.size()==7)
+		var guests=g.group(0,true).slice(1)
+		var fallen=[]
+		g.perished.connect(func(u): fallen.append(u))
+		for guest in guests:
+			if stunned: g.Abilities.stun(g,null,guest)
+			else: guest.power=0
+		check(g.confirm_blocks(1))
+		fight(g)
+		g.finish_combat()
+		check(g.units.size()==6 and alive(g,tommy) and bench.all(func(u): return alive(g,u)))
+		check(alive(g,guests[0]) and !alive(g,guests[1]) and fallen.is_empty())
+		check(g.units.all(func(u): return u.lane==-1))
 
 func brash():
 	var g=fresh()

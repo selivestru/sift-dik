@@ -89,6 +89,7 @@ var mist=Node2D.new()
 var shield=Node2D.new()
 # Гибель эфемерных бойцов: трещины, затем мелкие осколки.
 var crumble=preload("res://animations/ephemeral_break.gd").new()
+var unit_cut=preload("res://animations/unit_cut.gd").new()
 var shatter=preload("res://animations/barrier_break.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
@@ -111,6 +112,7 @@ var timeout=0.0
 var busy=false
 const PartyEntrance=preload("res://animations/party_entrance.gd")
 var entrance=PartyEntrance.new()
+var crowd=preload("res://animations/crowded_row.gd").new()
 var striker=null
 var victim=null
 var strike_offset=Vector2.ZERO
@@ -225,9 +227,15 @@ func _ready():
 	move_child(crystal.ground,0)
 	add_child(wave.ground)
 	move_child(wave.ground,0)
+	unit_cut.field=self
+	unit_cut.z_index=flights.z_index
+	add_child(unit_cut)
 	entrance.field=self
 	entrance.z_index=flights.z_index
 	add_child(entrance)
+	crowd.field=self
+	crowd.z_index=flights.z_index
+	add_child(crowd)
 	badges.z_index=flights.z_index+2
 	game.unit_boosted.connect(flights.boost)
 	game.reputation_restored.connect(flights.heal)
@@ -253,6 +261,7 @@ func _ready():
 	add_child(end_screen)
 	game.spawned.connect(on_spawn)
 	game.reinforced.connect(on_reinforced)
+	game.crowded_out.connect(on_crowded_out)
 	game.toughness_blocked.connect(parts.block_damage)
 	game.toughness_gained.connect(parts.armor.bind(.5))
 	game.drawn.connect(on_draw)
@@ -321,6 +330,7 @@ func clear_board():
 	round_hits.clear()
 	shatter.clear()
 	crumble.clear()
+	unit_cut.clear()
 	stun_fx.clear()
 	chains.clear()
 	parts.armor_effects.clear()
@@ -330,6 +340,7 @@ func clear_board():
 	deck_boost.clear()
 	hand_burn.clear()
 	entrance.clear()
+	crowd.clear()
 	deployment.clear()
 	if choice.visible: choice.finish(-1)
 	mulligan.close()
@@ -350,6 +361,12 @@ func clear_board():
 
 func on_perished(unit):
 	if game.Abilities.has_skill(unit,"Эфемерность"): crumble.start(unit)
+
+# Бойцу не хватило места в боевом ряду или после боя. Эфемерный раскалывается как обычно, остальных рассекает на месте.
+func dismiss(unit,rate=1.0):
+	if game.Abilities.has_skill(unit,"Эфемерность"): crumble.start(unit,rate)
+	else: unit_cut.start(unit,rate)
+	dirty=true
 
 func start_intro(snapshot):
 	auto_wait=0.0
@@ -540,10 +557,17 @@ func tell(s):
 	hint=s
 	timeout=3.0
 
-func on_spawn(u):
-	flights.landing(u)
+func load_portrait(u):
 	if !portraits.has(u.card_id):
 		portraits[u.card_id]=load("res://art/"+game.card_data(u.card_id).art+".webp")
+
+func on_crowded_out(source,unit):
+	load_portrait(unit)
+	crowd.add(source,unit)
+
+func on_spawn(u):
+	flights.landing(u)
+	load_portrait(u)
 	dirty=true
 	var covered=choice.landing!=null or deployment.landing!=null
 	if game.Abilities.has_skill(u,"Стойкость"): parts.armor(u,deployment.ARMOR_DELAY if covered else 0.0)
@@ -563,7 +587,7 @@ func on_reinforced(source,unit):
 # Ждём выхода призванных. false, если партию за это время убрали.
 func await_entrance():
 	var run=entrance.run
-	while entrance.blocking():
+	while run==entrance.run and (entrance.blocking() or crowd.blocking()):
 		busy=true
 		await get_tree().process_frame
 	return run==entrance.run
@@ -614,8 +638,9 @@ func lane_x(i):
 	var n=lane_count()
 	return 640+(i-(n-1)*.5)*spacing(n)
 
+# Оглушённые гости могут временно оказаться на скамейке седьмыми, тогда ряд сжимается.
 func bench_x(i,n):
-	return 640+(i-(n-1)*.5)*117
+	return 640+(i-(n-1)*.5)*minf(117,702.0/maxi(1,n))
 
 func update_slots():
 	bench_slot=-1
@@ -661,10 +686,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-12,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*entrance.scale_of(u).x
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*entrance.scale_of(u).x*crowd.scale_of(u).x
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*entrance.scale_of(u).y
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*entrance.scale_of(u).y*crowd.scale_of(u).y
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -753,6 +778,10 @@ func inspect_at(p):
 	if icon>=0:
 		inspect.emit(spells.queue()[icon].kind)
 		return
+	var leaving=unit_cut.unit_at(p)
+	if leaving!=null:
+		inspect_unit.emit(leaving)
+		return
 	# Погибшие уже ушли из модели, но ещё видны.
 	var fallen=crumble.entries.map(func(e): return e.unit)
 	if intro and intro.elapsed<RoundIntro.BREAK_END: fallen=fallen+intro.expiring
@@ -809,8 +838,10 @@ func _process(delta):
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	entrance.advance(delta)
+	crowd.advance(delta)
 	chains.advance(delta)
 	crumble.advance(delta)
+	unit_cut.advance(delta)
 	update_turn(delta)
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
 	if busy: update_focus()
@@ -894,7 +925,7 @@ func _process(delta):
 		if stun_fx.holding(u): continue
 		if formation_motion!=null and formation_units.any(func(unit): return is_same(unit,u)): continue
 		if intro and intro.expiring and intro.elapsed<RoundIntro.BREAK_END: continue
-		if crumble.blocking() and !is_same(drag,u): continue
+		if (crumble.blocking() or unit_cut.blocking()) and !is_same(drag,u): continue
 		var dest=pointer if is_same(drag,u) else destination(u)
 		var wide=1.0 if u.lane>=0 or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
 		if u.pos.distance_squared_to(dest)>.001 or absf(u.wide-wide)>.0001: dirty=true
@@ -934,7 +965,9 @@ func surrender():
 	flights.clear()
 	deck_boost.clear()
 	hand_burn.clear()
+	unit_cut.clear()
 	entrance.clear()
+	crowd.clear()
 	swap.clear()
 	deployment.clear()
 	choice.hide()
@@ -1277,6 +1310,9 @@ func continue_exchange():
 		if game.units.any(func(u): return u.life<=0):
 			await get_tree().create_timer(.24,false).timeout
 		while crumble.active() and !surrendered: await get_tree().process_frame
+		if surrendered: return
+		for unit in game.remove_overflow(): dismiss(unit)
+		while (crumble.blocking() or unit_cut.blocking()) and !surrendered: await get_tree().process_frame
 		if surrendered: return
 		game.finish_combat()
 		dirty=true
@@ -1738,6 +1774,7 @@ func draw_badges():
 		var result=prediction.units[i] if prediction!=null else u
 		if result.life<=0 or entrance.hidden(u): continue
 		draw_skill_badge(u,unit_center(u),skill_icons(result),countdown_mark(result))
+	for u in crowd.badge_units(): draw_skill_badge(u,unit_center(u),skill_icons(u),countdown_mark(u))
 	for entry in crumble.entries:
 		if entry.age<crumble.SPLIT: draw_skill_badge(entry.unit,unit_center(entry.unit),skill_icons(entry.unit),countdown_mark(entry.unit))
 	if intro:
@@ -1823,7 +1860,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+entrance.offset(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+entrance.offset(u)+crowd.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -2098,6 +2135,7 @@ func _draw():
 	# Убитые заклинанием или концом раунда уже ушли из модели.
 	for entry in crumble.entries:
 		if crumble.holding(entry.unit) and !game.units.any(func(u): return is_same(u,entry.unit)): draw_unit(entry.unit)
+	crowd.draw_units()
 	crumble.draw()
 	if drag is Dictionary: draw_unit(drag)
 	if striker!=null: draw_unit(striker)

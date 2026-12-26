@@ -17,10 +17,10 @@ var field
 var entries=[]
 var rng=RandomNumberGenerator.new()
 
-func start(unit):
+func start(unit,rate=1.0):
 	if find(unit)!=null: return
 	var size=Vector2(field.card_width(unit),field.unit_height(unit))+Vector2.ONE*2*field.RIM
-	var entry={"unit":unit,"age":0.0,"pieces":[],"rect":Rect2()}
+	var entry={"unit":unit,"age":0.0,"rate":rate,"pieces":[],"rect":Rect2()}
 	entry.cells=cells(size)
 	entry.cracks=cracks(entry.cells,size)
 	entries.append(entry)
@@ -51,7 +51,7 @@ func advance(delta):
 	if entries.any(func(e): return e.age==0.0): field.sounds.play("ephemeral_death")
 	for entry in entries:
 		var before=entry.age
-		entry.age+=delta
+		entry.age+=delta*entry.rate
 		if before<SPLIT and entry.age>=SPLIT: split(entry)
 	entries=entries.filter(func(e): return e.age<DURATION)
 	field.dirty=true

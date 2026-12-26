@@ -6,6 +6,8 @@ const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
 # Бойца призвали сразу в атаку. Сигнал приходит после spawned.
 signal reinforced(source,unit)
+# Боевой ряд полон: этот боец на поле не вышел, его только показывают.
+signal crowded_out(source,unit)
 signal toughness_gained(unit)
 signal damage_dealt(target,amount)
 signal stun_applied(source,target,previous_lane)
@@ -146,13 +148,17 @@ func clear_match(owner):
 	mana=[1,1]
 	reserve=[0,0]
 
-func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1,grants=[]):
+func make_unit(side,card_id,lane=-1):
 	var data=card_data(card_id)
-	if data.has("speed"): return null
 	var u={"side":side,"card_id":card_id,"lane":lane,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"blocked":false,"stunned":false,"silenced":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
+	return u
+
+func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1,grants=[]):
+	if card_data(card_id).has("speed"): return null
+	var u=make_unit(side,card_id,lane)
 	Abilities.carry(u,grants)
 	if slot<0: units.append(u)
 	else: units[slot]=u
@@ -160,11 +166,13 @@ func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1,grants=[]):
 	Abilities.trigger(self,"summon",u,null,null,chosen)
 	return u
 
-# Призванные встают справа от всех атакующих. Кому не хватило места на поле, те не выходят.
+# Призванные встают справа от всех атакующих. Скамейка не мешает: важны только шесть мест в бою.
 func summon_attackers(source,cards):
 	for id in cards:
 		var row=group(source.side,true).size()
-		if row+group(source.side).size()>=MAX_UNITS: return
+		if row>=MAX_UNITS:
+			crowded_out.emit(source,make_unit(source.side,id))
+			continue
 		combat_width=row+1
 		reinforced.emit(source,spawn(source.side,id,-1,[],row))
 
@@ -767,8 +775,19 @@ func keep_combat_order(side):
 	for i in units.size():
 		if units[i].side==side and units[i].lane>=0: units[i]=fighters.pop_front()
 
+# После боя на стороне снова не больше шести. Призванные в атаку стоят в конце units,
+# поэтому лишними оказываются только они. Удаление не считается гибелью.
+# Поле вызывает функцию до finish_combat, чтобы показать исчезновение, пока ряд стоит на месте.
+func remove_overflow():
+	var excess=[]
+	if ending or phase!=Phase.STRIKES: return excess
+	for side in 2: excess.append_array(units.filter(func(u): return u.side==side and u.life>0).slice(MAX_UNITS))
+	units=units.filter(func(u): return !excess.any(func(v): return is_same(u,v)))
+	return excess
+
 func finish_combat():
 	if ending or phase!=Phase.STRIKES: return
+	remove_overflow()
 	units=units.filter(func(u): return u.life>0)
 	for side in 2: keep_combat_order(side)
 	for u in units:
