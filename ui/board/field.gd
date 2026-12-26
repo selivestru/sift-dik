@@ -30,6 +30,7 @@ const MatchState=preload("res://core/match/match_state.gd")
 const Strike=preload("res://animations/strike.gd")
 const RoundIntro=preload("res://animations/round_intro.gd")
 var card_draw=preload("res://animations/card_draw.gd").new()
+var hand_burn=preload("res://animations/hand_burn.gd").new()
 var deck_boost=preload("res://animations/deck_boost.gd").new()
 const PRESENTATION_DURATION_SCALE=1.2
 const FORMATION_MOVE=.20*PRESENTATION_DURATION_SCALE
@@ -253,6 +254,8 @@ func _ready():
 	game.card_removed.connect(on_remove)
 	add_child(sounds)
 	add_child(card_draw)
+	add_child(hand_burn)
+	game.card_burned.connect(hand_burn.start)
 	add_child(spells)
 	add_child(swap)
 	add_child(picker)
@@ -268,7 +271,6 @@ func _ready():
 	add_child(deck_boost)
 	game.deck_strengthened.connect(deck_boost.start)
 	game.strengthened.connect(on_strengthened)
-	game.hand_full.connect(tell.bind("Рука заполнена"))
 
 func reset():
 	clear_board()
@@ -319,6 +321,7 @@ func clear_board():
 	parts.impact_layer.queue_redraw()
 	flights.clear()
 	deck_boost.clear()
+	hand_burn.clear()
 	entrance.clear()
 	deployment.clear()
 	if choice.visible: choice.finish(-1)
@@ -351,6 +354,7 @@ func start_intro(snapshot):
 	crumble.clear()
 	for unit in intro.fading: crumble.start(unit)
 	flights.begin_round()
+	flights.queue_time=maxf(flights.queue_time,hand_burn.field_hold())
 	busy=true
 	timeout=0
 	if hand.size()>intro.hands[0]: hand[intro.hands[0]].hide()
@@ -387,13 +391,11 @@ func update_turn(delta):
 		var finished=intro.advance(delta)
 		if !intro.landed and intro.elapsed>=RoundIntro.LAND: land_round()
 		if finished:
-			var overflow=game.history.any(func(e): return e.event=="overflow" and e.round==game.turn and e.side==0)
 			intro=null
 			card_draw.clear()
 			busy=false
 			if hand: hand.back().show()
 			if game.can_act(0): tell("Ваш ход")
-			if overflow: reject("Рука переполнена")
 			schedule_turn()
 	elif settling:
 		if flights.queue_time<=0:
@@ -723,7 +725,7 @@ func drawn_card(p):
 
 # Просмотр во время эффектов: ищем карту по тому, что видно на экране.
 func inspect_at(p):
-	var shown=[swap.card_at(to_global(p)) if swap.active() else null,deployment.card_at(to_global(p)),drawn_card(p)]
+	var shown=[swap.card_at(to_global(p)) if swap.active() else null,deployment.card_at(to_global(p)),hand_burn.card_at(to_global(p)),drawn_card(p)]
 	if spells.preview.visible and Rect2(-173,-250,346,504).has_point(spells.preview.to_local(to_global(p))): shown.push_front(spells.preview)
 	for c in shown:
 		if c!=null and !c.face_down:
@@ -790,6 +792,7 @@ func _process(delta):
 		return
 	flights.advance(delta)
 	deck_boost.advance(delta)
+	hand_burn.advance(delta)
 	entrance.advance(delta)
 	crumble.advance(delta)
 	update_turn(delta)
@@ -914,6 +917,7 @@ func surrender():
 	spells.clear()
 	flights.clear()
 	deck_boost.clear()
+	hand_burn.clear()
 	entrance.clear()
 	swap.clear()
 	deployment.clear()

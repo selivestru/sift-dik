@@ -19,10 +19,14 @@ const LEAVE_TIME=.56
 const CANCEL_TIME=.26
 # Посадка общая с обычным бойцом: карта белеет, вспышка скрывает подмену.
 const Flight=preload("res://ui/board/deploy_flight.gd")
-# Соперник думает, открывает карту и даёт её прочитать.
+# Соперник думает и приподнимает выбранную рубашку. Форма видна только на пути к скамейке:
+# карта переворачивается в первой половине спуска и белеет позже, чем своя.
 const AI_THINK=.25
-const AI_TURN=.40
-const AI_SHOW=.60
+const AI_PICK=.40
+const AI_HOLD=.15
+const AI_LEAVE=.95
+const AI_FLIP=Vector2(.12,.50)
+const AI_WHITEN=.58
 const SPARKS=26
 var stage=Stage.OPEN
 var cards=[]
@@ -166,13 +170,17 @@ func advance(delta):
 		Stage.CHOOSE: place_choice(delta)
 		Stage.REVEAL:
 			place_reveal()
-			if elapsed>=AI_THINK+AI_TURN+AI_SHOW: leave(selected)
+			if elapsed>=AI_THINK+AI_PICK+AI_HOLD: leave(selected)
 		Stage.LEAVE:
 			place_leaving()
-			if elapsed>=(LEAVE_TIME if picked>=0 else CANCEL_TIME):
+			if elapsed>=leave_time():
 				finish(cards[picked].card_id if picked>=0 else -1)
 				return
 	redraw()
+
+func leave_time():
+	if picked<0: return CANCEL_TIME
+	return AI_LEAVE if side else LEAVE_TIME
 
 func enter(next):
 	stage=next
@@ -224,7 +232,7 @@ func place_choice(delta):
 		card.material.set_shader_parameter("sweep",-.4+2.2*clampf((elapsed-i*.09)/.75,0,1))
 
 func place_reveal():
-	var t=glide(clampf((elapsed-AI_THINK)/AI_TURN,0,1))
+	var t=glide(clampf((elapsed-AI_THINK)/AI_PICK,0,1))
 	for i in cards.size():
 		var card=cards[i]
 		var own=i==middle()
@@ -232,10 +240,8 @@ func place_reveal():
 		card.rotation=0
 		focus[i]=t if own else 0.0
 		card.modulate=Color.WHITE if own else Color.WHITE.lerp(Color(.42,.45,.55),t)
-		if own: turn(card,PI*(1+t),lerpf(ZOOM,HOVER,t))
-		else: turn(card,0,lerpf(ZOOM,.84,t),true)
+		turn(card,0,lerpf(ZOOM,HOVER if own else .84,t),true)
 		card.z_index=int(own)
-	cards[middle()].material.set_shader_parameter("sweep",-.4+2.2*clampf((elapsed-AI_THINK-AI_TURN*.7)/.7,0,1))
 
 func leave(form):
 	if stage==Stage.LEAVE: return
@@ -252,7 +258,7 @@ func leave(form):
 	enter(Stage.LEAVE)
 
 func place_leaving():
-	var t=clampf(elapsed/(LEAVE_TIME if picked>=0 else CANCEL_TIME),0,1)
+	var t=clampf(elapsed/leave_time(),0,1)
 	if played.visible: played.modulate.a=1-t
 	for i in cards.size():
 		var card=cards[i]
@@ -266,7 +272,8 @@ func place_leaving():
 			card.rotation=(landing.x-pose[0].x)*.00035*sin(PI*fall)
 			card.scale=(pose[1]*(1+.05*lift)).lerp(field.deployment.seat_size()/Flight.BODY.size,fall)
 			card.modulate=Color.WHITE
-			Flight.whiten(card,landing_progress())
+			if side: flip(card)
+			Flight.whiten(card,whiten_progress())
 			# Выше гаснущей кнопки отмены.
 			card.z_index=9
 			focus[i]=lerpf(1.0,0.0,smoothstep(.3,.9,t))
@@ -283,12 +290,22 @@ func place_leaving():
 			card.position=pose[0].lerp(Vector2(640,400),away)
 			card.scale=pose[1]*lerpf(1,.45,away)
 
+# Карта соперника раскрывается только на пути к скамейке.
+func flip(card):
+	var angle=PI*(1+smoothstep(AI_FLIP.x,AI_FLIP.y,landing_progress()))
+	card.face_down=cos(angle)<0
+	card.scale.x*=maxf(.02,absf(cos(angle)))
+	card.skew=.10*sin(angle)*signf(cos(angle))
+
 # Доля пути вниз после короткого подъёма.
 func landing_progress():
-	return clampf((elapsed/LEAVE_TIME-.20)/.80,0,1)
+	return clampf((elapsed/leave_time()-.20)/.80,0,1)
+
+func whiten_progress():
+	return clampf((landing_progress()-AI_WHITEN)/(1-AI_WHITEN),0,1) if side else landing_progress()
 
 func draw_cover():
-	if stage==Stage.LEAVE and picked>=0 and picked<cards.size(): Flight.draw_cover(cover,cards[picked],landing_progress())
+	if stage==Stage.LEAVE and picked>=0 and picked<cards.size(): Flight.draw_cover(cover,cards[picked],whiten_progress())
 
 func card_at(point):
 	if side or stage!=Stage.CHOOSE: return null
@@ -316,11 +333,17 @@ func handle(e):
 # Общая видимость фона и подписей.
 func shade():
 	if stage==Stage.OPEN: return smoothstep(0,MERGE,elapsed)
-	if stage==Stage.LEAVE: return 1-smoothstep(.25,1.0,elapsed/(LEAVE_TIME if picked>=0 else CANCEL_TIME))
+	if stage==Stage.LEAVE: return 1-smoothstep(.25,1.0,elapsed/leave_time())
 	return 1.0
 
 func _draw():
 	draw_rect(field.area,Color(Color("050b17"),.90*shade()))
+	# У рубашки нет выступающих значков, поэтому ореол повторяет её ровный край.
+	for i in cards.size():
+		if !cards[i].face_down or focus[i]<=.01: continue
+		draw_set_transform_matrix(cards[i].transform)
+		Flight.rounded(self,Flight.BODY,Flight.BODY_RADIUS,Color(Flight.GLOW,.6*focus[i]),Color(Flight.GLOW,.6*focus[i]),24)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func glow(p,size,tint):
 	light.draw_texture_rect(field.white_pixel,Rect2(p-size*.5,size),false,tint)
@@ -346,9 +369,10 @@ func draw_light():
 
 func draw_halo():
 	for i in cards.size():
-		if focus[i]<=.01: continue
+		if focus[i]<=.01 or cards[i].face_down: continue
 		halo.draw_set_transform_matrix(cards[i].transform)
-		var kind=.66 if cards[i].data.factions.size()==2 else .33
+		# Ореол соперника одинаков для любой формы.
+		var kind=.66 if !side and cards[i].data.factions.size()==2 else .33
 		halo.draw_texture_rect(field.white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,focus[i]*cards[i].modulate.a))
 	halo.draw_set_transform_matrix(Transform2D.IDENTITY)
 

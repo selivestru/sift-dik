@@ -155,12 +155,20 @@ func ui():
 	# Первой раскрывается средняя карта, крайние расходятся следом.
 	check(f.choice.flight_progress(1)>0.0 and f.choice.flight_progress(0)==0.0 and f.choice.flight_progress(2)==0.0)
 	f.choice.advance(f.choice.arrival())
-	# Соперник сначала показывает выбранную форму, остальные остаются закрытыми.
-	f.choice.advance(f.choice.AI_THINK+f.choice.AI_TURN)
-	check(f.choice.cards.filter(func(c): return !c.face_down).map(func(c): return c.card_id)==[6])
+	# Выбранная карта приподнимается, но все остаются рубашкой вверх.
+	f.choice.advance(f.choice.AI_THINK+f.choice.AI_PICK)
+	var hidden=func(): return f.choice.cards.all(func(c): return c.face_down)
+	check(hidden.call() and f.choice.cards[1].scale.x>f.choice.cards[0].scale.x)
 	check(f.choice.card_at(table.to_global(f.choice.center(1)))==null)
-	f.choice.advance(f.choice.AI_SHOW)
-	f.choice.advance(f.choice.LEAVE_TIME)
+	f.choice.advance(f.choice.AI_HOLD)
+	check(f.choice.stage==f.choice.Stage.LEAVE and hidden.call())
+	# Форма раскрывается только на пути к скамейке.
+	f.choice.advance(f.choice.AI_LEAVE*.25)
+	check(hidden.call() and f.choice.cards[1].position.y<f.choice.center(1).y)
+	f.choice.advance(f.choice.AI_LEAVE*.38)
+	check(f.choice.cards.filter(func(c): return !c.face_down).map(func(c): return c.card_id)==[6])
+	check(f.choice.whiten_progress()<.1 and is_zero_approx(f.choice.cards[1].skew))
+	f.choice.advance(f.choice.AI_LEAVE*.4)
 	check(!f.choice.visible and g.group(1).back().card_id==6 and g.mana[1]==1)
 	var neutral=g.group(0).back()
 	check(f.parts.attack_strength(neutral,0)>0 and f.parts.attack_strength(neutral,0)<1)

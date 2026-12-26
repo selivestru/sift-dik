@@ -33,7 +33,8 @@ func clear():
 	queue_redraw()
 
 # Ставит карту в точку пути. t идёт от 0 (колода) до 1 (рука).
-func place(card,side,t,start,dest,angle,zoom):
+# burning — запись сгорающей карты из hand_burn.gd: у неё своя тень.
+func place(card,side,t,start,dest,angle,zoom,burning=null):
 	var rise=smoothstep(0.0,RISE[side],t)
 	var leave=smoothstep(LEAVE[side],1.0,t)
 	var lift=sin(PI*rise)
@@ -51,7 +52,17 @@ func place(card,side,t,start,dest,angle,zoom):
 	card.show()
 	# Чем крупнее карта, тем она «выше» над столом и тем дальше её тень.
 	var height=clampf((size-zoom)/(SHOW_ZOOM[side]-zoom),0,1)
-	shadows[side]={"pos":card.position+Vector2(34,50)*height,"angle":card.rotation,"scale":card.scale,"skew":card.skew,"alpha":.34*height}
+	var shadow={"pos":card.position+Vector2(34,50)*height,"angle":card.rotation,"scale":card.scale,"skew":card.skew,"alpha":.34*height}
+	if burning==null: shadows[side]=shadow
+	else: burning.shadow=shadow
+	queue_redraw()
+
+func fade_shadow(burning,level):
+	if burning.has("shadow"): burning.shadow.alpha=.34*level
+	queue_redraw()
+
+func drop_shadow(burning):
+	burning.erase("shadow")
 	queue_redraw()
 
 # Карта долетела: тень исчезает, а временная карта соперника прячется.
@@ -65,7 +76,8 @@ func finish(card,side):
 	queue_redraw()
 
 func _draw():
-	for shadow in shadows.values():
+	var burning=get_parent().hand_burn.active.filter(func(f): return f.has("shadow")).map(func(f): return f.shadow)
+	for shadow in burning+shadows.values():
 		draw_set_transform_matrix(Transform2D(shadow.angle,shadow.scale,shadow.skew,shadow.pos))
 		shadow_style.bg_color=Color(0,0,0,shadow.alpha)
 		draw_style_box(shadow_style,Rect2(-165,-238,330,476))

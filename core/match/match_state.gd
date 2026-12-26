@@ -19,9 +19,10 @@ signal vulnerability_applied(source,target,already_present)
 signal drawn(kind)
 # Карту вытянула способность бойца, а не обычный добор.
 signal card_fetched(source)
+# Карта не поместилась в руку. source пуст при обычном доборе. from_field — карта создана или возвращена бойцом source.
+signal card_burned(side,kind,grants,source,from_field)
 # Карту создал эффект бойца: в колоде её не было.
 signal card_created(source)
-signal hand_full
 # Сторона постоянно усилила своих бойцов на поле, в руке и в колоде.
 signal strengthened(side)
 # Постоянные прибавки получили карты в колоде: там есть подходящие бойцы.
@@ -187,17 +188,21 @@ func deal(side):
 		finish("Победа" if side else "Поражение")
 		return
 	var kind=decks[side].pop_front()
-	add_to_hand(side,kind,"draw",matching_grants(side,kind))
+	draw_to_hand(side,kind,null)
+
+func draw_to_hand(side,kind,source):
+	var grants=matching_grants(side,kind)
+	if add_to_hand(side,kind,"draw",grants,source) and source!=null: card_fetched.emit(source)
 
 func draw_card(side,kind,source=null):
 	var i=decks[side].find(kind)
 	if i<0: return
 	decks[side].remove_at(i)
-	if add_to_hand(side,kind,"draw",matching_grants(side,kind)) and source!=null: card_fetched.emit(source)
+	draw_to_hand(side,kind,source)
 
-# Созданная карта не берётся из колоды. При полной руке она пропадает.
+# Созданная карта не берётся из колоды. При полной руке она сгорает.
 func create_card(side,kind,source=null):
-	if add_to_hand(side,kind,"create") and source!=null: card_created.emit(source)
+	if add_to_hand(side,kind,"create",[],source) and source!=null: card_created.emit(source)
 
 func heal_reputation(side,amount,source=null):
 	var previous=hp[side]
@@ -242,12 +247,12 @@ func grant_everywhere(entry,rule):
 	strengthened.emit(side)
 	if decks[side].any(func(kind): return suits(grant,kind)): deck_strengthened.emit(entry,grant)
 
-func add_to_hand(side,kind,event,grants=[]):
+func add_to_hand(side,kind,event,grants=[],source=null):
 	kind=Catalog.base_id(kind)
 	var cards=enemy_hand if side else hand
 	if cards.size()>=MAX_HAND:
 		record("overflow",side)
-		if !side: hand_full.emit()
+		card_burned.emit(side,kind,grants,source,event!="draw" and source!=null)
 		return false
 	hand_grants[side].resize(cards.size())
 	hand_grants[side].append(grants)
@@ -261,7 +266,7 @@ func recall(unit):
 		if !is_same(units[i],unit): continue
 		if unit.lane>=0: return false
 		units.remove_at(i)
-		add_to_hand(unit.side,unit.card_id,"recall")
+		add_to_hand(unit.side,unit.card_id,"recall",[],unit)
 		return true
 	return false
 

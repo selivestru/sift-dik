@@ -78,7 +78,11 @@ func fetch(source):
 func fetch_wait(source):
 	if !source.has("speed"): return take_turn(source,FETCH)
 	var earlier=fetches.filter(func(f): return is_same(f.get("source"),source)).size()
-	return maxf(SPELL_FETCH,field.deck_boost.hold(source))+earlier*FETCH
+	return maxf(SPELL_FETCH,field.deck_boost.hold(source))+earlier*FETCH+field.hand_burn.from_source(source)*field.hand_burn.GONE
+
+# Лишняя карта выходит из колоды в той же очереди, но занимает больше времени.
+func burn_wait(source):
+	return fetch_wait(source) if source.has("speed") else take_turn(source,field.hand_burn.GONE)
 
 func create(source):
 	var card=null if source.side else field.hand.back()
@@ -87,7 +91,7 @@ func create(source):
 	field.dirty=true
 
 func creating():
-	return fetches.any(func(f): return f.has("from"))
+	return fetches.any(func(f): return f.has("from")) or field.hand_burn.creating()
 
 # Карта ещё в колоде или не создана: в руке для неё пока нет места.
 func undrawn(card):
@@ -98,7 +102,7 @@ func undrawn_count(side):
 
 # Созданные карты не меняют число карт в колоде.
 func leaving_deck(side):
-	return fetches.filter(func(f): return f.wait>0 and f.side==side and !f.has("from")).size()
+	return fetches.filter(func(f): return f.wait>0 and f.side==side and !f.has("from")).size()+field.hand_burn.leaving_deck(side)
 
 func in_flight(side):
 	return fetches.filter(func(f): return f.wait<=0 and f.side==side)
@@ -243,7 +247,7 @@ func charging_spell():
 	return null
 
 func has_effects_from(source):
-	return (active+fetches).any(func(f): return is_same(f.get("source"),source)) or field.deck_boost.running(source)
+	return (active+fetches).any(func(f): return is_same(f.get("source"),source)) or field.deck_boost.running(source) or field.hand_burn.running(source)
 
 func clear():
 	z_index=12
