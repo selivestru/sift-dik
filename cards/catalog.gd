@@ -68,7 +68,7 @@ static var _cards = {
 	"description":"Поддержка: дайте союзнику\n+1|+1 до конца раунда. Майе\nвместо этого дайте Щит.\nКогда погибает союзная Майя,\nдаруйте мне +2|+1 и Стойкость.",
 	"triggers":{"attack":[{"target":"right","effect":"round_stats","power_bonus":1,"health_bonus":1,"barrier_instead":MAYA}],
 		"ally_death":[{"target":"self","fallen":MAYA,"effect":"grant","power":2,"health":1,"skill":"Стойкость"}]}},
-	MAYA: {"name":"Майя","portrait_x":0.39,"art":"maya","energy":3,"factions":["hots"],"rarity":"Редкая",
+	MAYA: {"name":"Майя","portrait_x":0.39,"art":"maya","energy":2,"factions":["hots"],"rarity":"Редкая",
 	"quote":"Мне всё ещё страшно думать о будущем, но теперь я хотя бы чувствую, что оно принадлежит мне",
 	"attack":2,"health":2,"keywords":[],
 	"description":"Розыгрыш: вытяните Дерека\nиз колоды и восстановите\n2 ед. вашей Репутации.",

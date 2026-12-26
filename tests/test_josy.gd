@@ -36,6 +36,9 @@ func _initialize():
 	g.reset(false,0)
 	var maya=g.spawn(0,C.MAYA)
 	josy=g.spawn(0,C.JOSY)
+	# При равных атаке, здоровье и стоимости берётся первый на скамейке.
+	check(is_same(g.Abilities.weakest_ally(g,0),maya))
+	maya.life=3
 	check(is_same(g.Abilities.weakest_ally(g,0),josy))
 	maya.life=1
 	check(is_same(g.Abilities.weakest_ally(g,0),maya))

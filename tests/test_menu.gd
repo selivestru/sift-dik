@@ -240,7 +240,7 @@ func run():
 	await process_frame
 	await process_frame
 	check(menu.title_field.text=="Первые шаги" and menu.browser.costs==[2])
-	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.ARIET,C.JOSY])
+	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.ARIET,C.JOSY,C.MAYA])
 	menu.browser.clear_filters()
 	check(!menu.browser.factions and menu.draft.is_empty())
 	table.request_close()
