@@ -124,7 +124,7 @@ NEW_SPELL: {"name":"Имя заклинания","art":"new_spell","energy":2,"f
 | Даровать атаку и здоровье своим бойцам фракции на поле, в руке и в колоде | `"everywhere":{"faction":"diks","power":2,"health":2}` |
 | Вытянуть из колоды конкретные карты | `"fetch":[TREMOLO,DEREK]` |
 | Сработать, только если уцелели все цели | `"require_all":true` |
-| Анимация урона | `hit_style`: `snowball`, `kick`, `silence` (для Безмолвия) или `shockwave` (только вместе с `everyone`). Без поля летит огненный снаряд |
+| Анимация урона | `hit_style`: `snowball`, `kick`, `silence` (для Безмолвия) или `shockwave` (только вместе с `everyone`). Для урона и Безмолвия поле обязательно: общего снаряда нет |
 
 `apply_spell()` сначала проверяет наличие целей и `require_all`. Если целей требовалось больше нуля и все они исчезли, отменяется весь эффект, включая лечение и добор. Урон наносится всем целям до обработки гибелей. Далее применяются эффекты по порядку таблицы. `hit_style` управляет только анимацией.
 
@@ -142,8 +142,6 @@ NEW_SPELL: {"name":"Имя заклинания","art":"new_spell","energy":2,"f
 | Название, подсказка и значок навыка | `TIPS` и `ICONS` в [skills.gd](../ui/cards/skills.gd), картинка в `art/skills/` |
 | Анимация урона | `PACE`, `LIFE`, `land()` и `_draw()` в [hit_styles.gd](../animations/hit_styles.gd). Одного нового значения `hit_style` мало: без записи в `PACE` игра выдаст ошибку. Эффект на всё поле рисует отдельный файл, образец — [secret_wave.gd](../animations/secret_wave.gd) |
 | Звук | `STREAMS` в [hit_sounds.gd](../audio/hit_sounds.gd), файл в `audio/sfx/` |
-
-Для особой карты в `Abilities.trigger()` есть `condition.matches(game, source, target)` и `handler.resolve(game, source, rule)` — статические методы подключаемых скриптов. Ветка `handler` выполняется до выбора цели и обходит `condition`. Ветка `chosen` тоже обходит `condition`. Эффект меняет только переданное состояние `game`, иначе прогноз затронет партию.
 
 ### Действующие эффекты
 

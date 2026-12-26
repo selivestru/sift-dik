@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 
-// COLOR.r выбирает деталь: 0 — хвост, 0.5 — ядро снаряда, 1 — попадание.
+// Взрыв в точке удара. COLOR.g — его возраст от 0 до 1, COLOR.b — зерно шума.
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -23,28 +23,6 @@ vec3 heat(float h) {
 	vec3 color = mix(vec3(0.20, 0.0, 0.03), vec3(0.95, 0.06, 0.12), smoothstep(0.0, 0.42, h));
 	color = mix(color, vec3(1.0, 0.47, 0.20), smoothstep(0.42, 0.72, h));
 	return mix(color, vec3(1.0, 0.96, 0.86), smoothstep(0.72, 1.0, h));
-}
-
-vec4 trail(vec2 uv, float power) {
-	float x = uv.x;
-	float y = abs(uv.y - 0.5) * 2.0;
-	float flame = fbm(vec2(x * 5.0 - TIME * 7.0, uv.y * 3.4));
-	float width = mix(0.62, 0.10, x) * (0.70 + 0.75 * flame);
-	float body = 1.0 - smoothstep(width * 0.35, width, y);
-	body *= 1.0 - smoothstep(0.30 + 0.55 * flame, 0.62 + 0.55 * flame, x);
-	float value = body * (1.12 - x * 0.95) * (0.70 + 0.5 * flame);
-	float alpha = clamp(body * 1.25, 0.0, 1.0) * power;
-	return vec4(heat(value) * alpha, alpha * 0.72);
-}
-
-vec4 head(vec2 p) {
-	float r = length(p);
-	float angle = atan(p.y, p.x);
-	float edge = 0.42 + 0.17 * (noise(vec2(cos(angle), sin(angle)) * 2.3 + TIME * 5.0) - 0.5);
-	float body = 1.0 - smoothstep(edge * 0.75, edge, r);
-	float value = 1.15 - r * 1.55;
-	float glow = pow(max(0.0, 1.0 - r), 3.0) * 0.75;
-	return vec4(heat(value) * body + vec3(1.0, 0.13, 0.14) * glow, body);
 }
 
 vec4 blast(vec2 p, float t, float seed) {
@@ -79,9 +57,5 @@ vec4 blast(vec2 p, float t, float seed) {
 }
 
 void fragment() {
-	vec4 data = COLOR;
-	vec2 p = UV * 2.0 - 1.0;
-	if (data.r < 0.25) { COLOR = trail(UV, data.a); }
-	else if (data.r < 0.75) { COLOR = head(p); }
-	else { COLOR = blast(p, data.g, data.b); }
+	COLOR = blast(UV * 2.0 - 1.0, COLOR.g, COLOR.b);
 }

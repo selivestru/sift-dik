@@ -107,13 +107,6 @@ func run():
 	check(f.intro.stunned.size()==1 and !target.stunned)
 	Fixture.board(f)
 	check(fx.styles.marks.is_empty())
-	# Без стиля в каталоге остаётся общий огненный снаряд.
-	var snow=C.lookup(C.SNOW)
-	snow.erase("hit_style")
-	fx.damage({"kind":C.SNOW,"side":0,"speed":"Быстрое"},0,Vector2(640,400))
-	check(fx.active.back().style=="")
-	snow.hit_style=fx.styles.SNOWBALL
-	fx.clear()
 	g.hp[0]=1
 	g.priority=1
 	f.opponent_action()

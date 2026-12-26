@@ -1,7 +1,7 @@
 extends Node2D
 
-# Собственные снаряды заклинаний. Стиль задаёт поле hit_style в каталоге,
-# без него skill_flights.gd рисует общий огненный снаряд.
+# Снаряды заклинаний. Стиль задаёт поле hit_style в каталоге,
+# оно обязательно для урона и Безмолвия.
 enum Part { BALL, PUFF, SPLASH, SMEAR, WAVE, RUSH }
 const SNOWBALL="snowball"
 const KICK="kick"

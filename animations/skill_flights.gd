@@ -24,8 +24,7 @@ const RED=Color("ff213d")
 const IMPACT_END=.95
 const SHAKE=.36
 const BLAST=.62
-const TRAIL_STEPS=22
-# Обычный слой рисует огонь поверх поля, числа остаются выше него.
+# Слой взрывов ударов лежит поверх поля, числа остаются выше него.
 var fire=Node2D.new()
 var styles=preload("res://animations/hit_styles.gd").new()
 var impacts=[]
@@ -163,13 +162,12 @@ func launch(kind,source,details):
 # Игровую цель не меняем до контакта. Карта может быть бойцом или заклинанием.
 func damage(source,victim,origin):
 	z_index=field.spells.z_index+1
-	var style=field.game.card_data(source.kind).get("hit_style","")
+	var style=field.game.card_data(source.kind).hit_style
 	launch(Kind.DAMAGE,source,{"victim":victim,"style":style})
 	var flight=active.back()
 	flight.start=origin
-	if style!="":
-		flight.age=LAUNCH
-		flight.duration_scale=styles.PACE[style]
+	flight.age=LAUNCH
+	flight.duration_scale=styles.PACE[style]
 
 func impact(target,amount):
 	var p=field.reputation_pos(target) if target is int else field.unit_center(target)
@@ -303,9 +301,7 @@ func advance(delta):
 			continue
 		var age_step=delta/f.duration_scale
 		if f.age<LAUNCH:
-			if f.kind==Kind.DAMAGE and f.source.has("speed"):
-				f.start=field.spells.damage_origin(f.source)
-			elif !f.source.has("speed"):
+			if !f.source.has("speed"):
 				f.start=field.unit_center(f.source)
 			elif f.age+age_step>=LAUNCH: field.dirty=true
 		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
@@ -356,8 +352,6 @@ func path_point(f,t):
 		var rise=Vector2(0,1 if f.target.side else -1)*minf(diff.length()*.45,96)
 		return a.bezier_interpolate(a+diff*.28+rise,b-diff*.28+rise,b,t)
 	var bend=diff.orthogonal().normalized()*minf(diff.length()*.23,112)
-	if f.kind==Kind.DAMAGE:
-		bend=diff.orthogonal().normalized()*clampf(diff.length()*.23,59,112)
 	return a.bezier_interpolate(a+diff*.33+bend,b-diff*.27+bend*.35,b,t)
 
 func progress(f):
@@ -369,32 +363,7 @@ func progress(f):
 func glow(p,r,tint,opacity):
 	lights.draw_texture_rect(field.white_pixel,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(tint,opacity))
 
-# Лента повторяет изгиб полёта, поэтому пламя не рвётся на поворотах.
-func draw_trail(f,t):
-	var span=minf(t,.40)
-	if span<=.004: return
-	var charge=smoothstep(0,.12,t)
-	var last=[]
-	for i in TRAIL_STEPS+1:
-		var u=float(i)/TRAIL_STEPS
-		var p=path_point(f,t-span*u)
-		var ahead=path_point(f,minf(1,t-span*u+.012))
-		var behind=path_point(f,maxf(0,t-span*u-.012))
-		var n=(ahead-behind).normalized().orthogonal()*lerpf(30,16,u)*charge
-		if last:
-			var color=Color(0,0,0,charge)
-			fire.draw_primitive(PackedVector2Array([last[0],p+n,p-n,last[1]]),PackedColorArray([color,color,color,color]),
-				PackedVector2Array([Vector2(last[2],0),Vector2(u,0),Vector2(u,1),Vector2(last[2],1)]),field.white_pixel)
-		last=[p+n,p-n,u]
-
 func draw_fire():
-	for f in ([] if field.intro else active):
-		if f.kind!=Kind.DAMAGE or f.style!="" or f.age>=HIT: continue
-		var t=progress(f)
-		if f.age>=LAUNCH: draw_trail(f,t)
-		var p=path_point(f,t)
-		var r=34*smoothstep(0,LAUNCH,f.age)
-		fire.draw_texture_rect(field.white_pixel,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(.5,0,0,1))
 	for h in impacts:
 		if h.age>=BLAST or h.style!="": continue
 		var r=104+mini(h.amount,5)*9
@@ -404,7 +373,8 @@ func draw_lights():
 	for h in impacts:
 		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
 	for f in ([] if field.intro else active):
-		if f.wait>0: continue
+		# Снаряды урона рисует hit_styles.gd.
+		if f.wait>0 or f.kind==Kind.DAMAGE: continue
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
@@ -415,14 +385,11 @@ func draw_lights():
 				var p=endpoint(f).lerp(cell.get_center(),smoothstep(SPLIT,HIT,f.age))
 				glow(p,32,STAT_COLORS[i],.62*(1.0-smoothstep(HIT,BOOST_END,f.age)))
 			continue
-		var tint=RED if f.kind==Kind.DAMAGE else GOLD
+		var tint=GOLD
 		if f.kind==Kind.ENERGY: tint=CYAN.lerp(GOLD,t)
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.DELAY: tint=LIME
-		if f.kind==Kind.DAMAGE:
-			if f.age<HIT and f.style=="": glow(path_point(f,t),74,tint,.6*smoothstep(0,LAUNCH,f.age))
-			continue
 		if f.age<HIT:
 			glow(path_point(f,t),42,tint,smoothstep(0,LAUNCH,f.age))
 			for i in range(1,9):
@@ -442,11 +409,11 @@ func _draw():
 	var labels=[0,0]
 	for i_flight in range(active.size()-1,-1,-1):
 		var f=active[i_flight]
-		if f.wait>0: continue
+		if f.wait>0 or f.kind==Kind.DAMAGE: continue
 		var t=progress(f)
 		var p=path_point(f,t)
 		var energy=f.kind==Kind.ENERGY
-		var tint=RED if f.kind==Kind.DAMAGE else GOLD
+		var tint=GOLD
 		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.DELAY: tint=LIME
@@ -460,7 +427,6 @@ func _draw():
 			if f.kind==Kind.MARK: draw_emblem(p,EMBLEM*charge)
 			continue
 		# После попадания хвост втягивается в цель.
-		if f.kind==Kind.DAMAGE: continue
 		var impact=maxf(0,(f.age-HIT)/(END-HIT))
 		var length=minf(t,.24)*maxf(0,1-impact*3)
 		var prev=p
@@ -540,7 +506,7 @@ func draw_damage(h):
 		draw_texture_rect_region(field.portraits[u.card_id],rect,field.portrait_crop(u,size),Color(1,.46,.48,1-fade_out))
 		draw_rect(rect,Color(RED,1-fade_out),false,2,true)
 	if h.style in ["",styles.SHOCKWAVE]:
-		draw_wound(h,p)
+		draw_wound(h)
 		draw_shards(h,p)
 	if field.prediction!=null: return
 	# Число резко вырастает, держится и поднимается вместе с затуханием.
@@ -558,7 +524,7 @@ func draw_damage(h):
 	draw_set_transform(Vector2.ZERO)
 
 # Трещины расходятся от места попадания и не выходят за портрет.
-func draw_wound(h,p):
+func draw_wound(h):
 	if h.target is Dictionary and h.target.life<=0 and h.age>=.32: return
 	var center=field.reputation_pos(h.target)+shake(h.target) if h.target is int else field.unit_center(h.target)
 	var half=Vector2(33,33) if h.target is int else Vector2(field.card_width(h.target),field.unit_height(h.target))*.5-Vector2.ONE*5

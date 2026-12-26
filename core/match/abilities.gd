@@ -186,10 +186,6 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 	if data==null: data=Catalog.lookup(source.card_id)
 	for rule in data.get("triggers",{}).get(event,[]):
 		if rule.has("fallen") and (fallen==null or fallen.card_id!=rule.fallen): continue
-		# Особые карты могут обработать событие собственным скриптом.
-		if rule.has("handler"):
-			rule.handler.resolve(game,source,rule)
-			continue
 		# Целей, выбранных игроком, может быть несколько или ни одной.
 		if rule.target=="chosen":
 			for enemy in chosen:
@@ -207,7 +203,6 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 			_: assert(false,"Неизвестная цель"); continue
 		# Собственная гибель — единственное событие, где источник уже мёртв.
 		if target==null or (target.life<=0 and event!="death"): continue
-		if rule.has("condition") and !rule.condition.matches(game,source,target): continue
 		match rule.effect:
 			"stun": stun(game,source,target)
 			"barrier": boost(game,source,target,0,0,false,true)

@@ -3,6 +3,7 @@ extends SceneTree
 const C=preload("res://cards/catalog.gd")
 const Decks=preload("res://cards/decks.gd")
 const MatchState=preload("res://core/match/match_state.gd")
+const HitStyles=preload("res://animations/hit_styles.gd")
 var failed=false
 
 func check(ok):
@@ -30,6 +31,10 @@ func _initialize():
 		for suffix in ["","_short"] if guest else ["","_short","_sidebar"]:
 			check(ResourceLoader.exists("res://art/"+data.art+suffix+".webp"))
 	check(snow_ids==[C.SNOW])
+	# Урон и Безмолвие летят только своим снарядом, общего запасного нет.
+	for id in C._cards:
+		var data=C.lookup(id)
+		if data.has("target_damage") or data.has("silence"): check(HitStyles.PACE.has(data.get("hit_style","")))
 	for id in [C.LOW_BLOW,C.SNOW]: check(C.related_ids(id)==[id])
 	for id in spells:
 		check(id in collection and C.lookup(id).speed==spells[id])
