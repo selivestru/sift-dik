@@ -130,6 +130,49 @@ func grabbing():
 	await f.animate_opponent_formation(row)
 	check(heard==["card_grab","card_grab"])
 
+# Пополнение резерва звучит один раз на каждого бойца, даже если резерв полон.
+func attuning():
+	for side in 2:
+		for before in [0,3]:
+			await board()
+			f.game.reserve[side]=before
+			f.game.spawn(side,C.JOSY)
+			check(heard.is_empty())
+			await until(func(): return !f.flights.active)
+			check(heard==["attune"])
+	await board()
+	for i in 2: f.game.spawn(0,C.JOSY)
+	await until(func(): return !f.flights.active)
+	check(heard==["attune","attune"])
+
+# Щелчок один на все счётчики. На нуле его заменяют гибель или урон.
+func counting():
+	for side in 2:
+		await board()
+		for i in 2: f.game.spawn(side,C.TRIAD)
+		await new_round()
+		check(heard==[FOE,OWN,"countdown"])
+		await board()
+		f.game.spawn(side,C.TRIAD).countdown=1
+		await new_round()
+		check(heard==[FOE,OWN,"ephemeral_death"])
+		await board()
+		var target=f.game.group(side)[0]
+		target.life=9
+		f.game.Abilities.delay(f.game,f.game.group(1-side)[0],target,C.LICE)
+		await until(func(): return !f.flights.active)
+		await new_round()
+		check(heard==[FOE,OWN,"countdown"])
+		heard.clear()
+		await new_round()
+		check(heard==[FOE,OWN,"unit"])
+	# Один счётчик дошёл до нуля, другой ещё идёт.
+	await board()
+	f.game.spawn(0,C.TRIAD).countdown=1
+	f.game.spawn(1,C.TRIAD)
+	await new_round()
+	check(heard==[FOE,OWN,"ephemeral_death","countdown"])
+
 func run():
 	Engine.time_scale=3
 	var table=load("res://table.tscn").instantiate()
@@ -143,5 +186,7 @@ func run():
 	await rounds()
 	await fetching()
 	await grabbing()
+	await attuning()
+	await counting()
 	if !failed: print("PASS card_sounds")
 	quit(int(failed))

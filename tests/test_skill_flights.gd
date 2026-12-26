@@ -9,6 +9,10 @@ func check(ok):
 		failed=true
 		push_error("Полёт навыка ",get_stack())
 
+func step(fx,delta):
+	fx.advance(delta)
+	fx.crystal.advance()
+
 func _initialize():
 	call_deferred("run")
 
@@ -31,13 +35,24 @@ func run():
 			check(fx.visible_reserve(side,game.reserve[side])==before)
 			check(flight.wait==fx.LANDING)
 			fx.advance(flight.wait)
-			fx.advance(.15)
-			check(fx.path_point(flight,0)==source.pos)
-			check(fx.path_point(flight,1)==Vector2(1132+19*mini(before,2),273 if side else 527))
-			fx.advance(.41)
+			var crystal=fx.crystal
+			var neighbor=game.group(side)[0]
+			neighbor.pos.x=source.pos.x-105
+			var effect=crystal.active[0]
+			step(fx,.15)
+			check(effect.view.visible and crystal.place(effect,0).pos==crystal.portrait(effect))
+			check(crystal.push(source)!=Vector2.ZERO and crystal.squash(source)<1 and crystal.jolt(side)==Vector2.ZERO)
+			step(fx,.40)
+			check(fx.visible_reserve(side,game.reserve[side])==before and !effect.shards)
+			# Соседа толкает, карты другой стороны стоят на месте.
+			check(crystal.push(neighbor).x<0 and crystal.push(game.group(1-side)[0])==Vector2.ZERO)
+			step(fx,.08)
+			check(crystal.place(effect,effect.time).pos.is_equal_approx(Vector2(1132+19*mini(before,2),273 if side else 527)))
+			check(!effect.view.visible and crystal.jolt(side)!=Vector2.ZERO and crystal.jolt(1-side)==Vector2.ZERO)
+			check(effect.shards.size()==(15 if before==3 else 30))
 			check(fx.visible_reserve(side,game.reserve[side])==game.reserve[side])
-			fx.advance(.4)
-			check(fx.active.is_empty())
+			step(fx,.8)
+			check(fx.active.is_empty() and crystal.active.is_empty() and crystal.push(source)==Vector2.ZERO)
 		Fixture.board(field)
 		var target=game.group(1-side)[0]
 		var other=game.spawn(1-side,game.Catalog.LILY)

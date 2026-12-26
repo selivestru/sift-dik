@@ -219,6 +219,11 @@ func _ready():
 	add_child(flights)
 	var wave=flights.styles.wave
 	add_child(wave)
+	var crystal=flights.crystal
+	crystal.field=self
+	add_child(crystal)
+	add_child(crystal.ground)
+	move_child(crystal.ground,0)
 	add_child(wave.ground)
 	move_child(wave.ground,0)
 	entrance.field=self
@@ -393,6 +398,9 @@ func update_turn(delta):
 		dirty=true
 		var finished=intro.advance(delta)
 		if !intro.landed and intro.elapsed>=RoundIntro.LAND: land_round()
+		if !intro.ticked and intro.elapsed>=RoundIntro.TICK:
+			intro.ticked=true
+			if intro.ticking(): sounds.play("countdown")
 		if finished:
 			intro=null
 			card_draw.clear()
@@ -654,10 +662,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-12,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*entrance.scale_of(u).x
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*entrance.scale_of(u).x
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*entrance.scale_of(u).y
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*entrance.scale_of(u).y
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -798,6 +806,7 @@ func _process(delta):
 		end_screen.advance(delta)
 		return
 	flights.advance(delta)
+	flights.crystal.advance()
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	entrance.advance(delta)
@@ -1530,6 +1539,7 @@ func resources(side):
 	if side==0 and paying!=null:
 		saved=mini(game.reserve[0],paying.data.energy) if paying.spell else 0
 		spend=paying.data.energy-saved
+	draw_set_transform(flights.crystal.jolt(side))
 	var mana=game.mana[side]
 	var reserve=flights.visible_reserve(side,game.reserve[side])
 	if mulligan.visible: mana=0
@@ -1543,6 +1553,7 @@ func resources(side):
 		box(Rect2(1101+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
 	for i in 3: ring(reserve_center(side,i),6,(WHITE if i>=reserve-saved else GOLD) if i<reserve else INK,GOLD,1)
 	txt("ЭНЕРГИЯ",1150,y+dir*50,12,WHITE)
+	draw_set_transform(Vector2.ZERO)
 
 func stat_height(wide):
 	return 26.0-2*wide
@@ -1813,7 +1824,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+entrance.offset(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+entrance.offset(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null

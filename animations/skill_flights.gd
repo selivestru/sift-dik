@@ -1,6 +1,7 @@
 extends Node2D
 
 # Время на посадку бойца, полёт и вспышку в точке попадания.
+const Crystal=preload("res://animations/attune_crystal.gd")
 const LAUNCH=.13
 const HIT=.55
 const END=.82
@@ -8,11 +9,12 @@ const HEAL_END=1.21
 const MINT=Color("59ffb4")
 const Fonts=preload("res://ui/fonts.gd")
 enum Kind { ENERGY, MARK, HEAL, BOOST, DAMAGE, DELAY }
+# Самый яркий звон записи приходится на 0,375 с и совпадает с заполнением ячейки.
+const ATTUNE_SOUND=Crystal.HIT-.375
 const SPLIT=HIT-.14
 const BOOST_END=HIT+.60
 const STAT_COLORS=[Color("ffcc58"),Color("ff8caa")]
 const GOLD=Color("ffc452")
-const CYAN=Color("69f6ff")
 const PURPLE=Color("af54ff")
 const LIME=Color("b6e35a")
 const Skills=preload("res://ui/cards/skills.gd")
@@ -27,6 +29,7 @@ const BLAST=.62
 # Слой взрывов ударов лежит поверх поля, числа остаются выше него.
 var fire=Node2D.new()
 var styles=preload("res://animations/hit_styles.gd").new()
+var crystal=Crystal.new()
 var impacts=[]
 var active=[]
 # Розыгрыш показываем по шагам: посадка бойца, затем его эффекты по одному.
@@ -155,7 +158,7 @@ func launch(kind,source,details):
 	var spell=source.has("speed")
 	var start=field.spells.flight_origin(source) if spell else source.pos
 	var from_queue=spell and source.speed!="Взрывное"
-	active.append({"kind":kind,"source":source,"wait":take_turn(source,STEP),"age":LAUNCH if from_queue else 0.0,
+	active.append({"kind":kind,"source":source,"wait":take_turn(source,Crystal.HIT+.15 if kind==Kind.ENERGY else STEP),"age":LAUNCH if from_queue else 0.0,
 		"duration_scale":field.PRESENTATION_DURATION_SCALE if from_queue else 1.0,
 		"start":start}.merged(details))
 
@@ -222,6 +225,7 @@ func visible_stats(unit,stats):
 
 func attune(source,previous):
 	launch(Kind.ENERGY,source,{"slot":mini(previous,2),"full":previous==3})
+	crystal.start(active.back())
 
 func mark(source,target,already_present):
 	launch(Kind.MARK,source,{"target":target,"hide_mark":!already_present})
@@ -256,12 +260,13 @@ func clear():
 	impacts.clear()
 	styles.clear()
 	active.clear()
+	crystal.clear()
 	queue_redraw()
 	refresh_lights()
 
 func visible_reserve(side,amount):
 	for f in active:
-		if f.kind==Kind.ENERGY and f.source.side==side and f.age<HIT and !f.full:
+		if f.kind==Kind.ENERGY and f.source.side==side and f.age<Crystal.HIT and !f.full:
 			amount=mini(amount,f.slot)
 	return amount
 
@@ -310,7 +315,11 @@ func advance(delta):
 		if f.get("style")==styles.SHOCKWAVE and !f.has("sounded") and (f.age-LAUNCH)*f.duration_scale>=styles.SHOCK_SOUND_DELAY:
 			f.sounded=true
 			field.sounds.play("shockwave")
+		if f.kind==Kind.ENERGY and !f.has("sounded") and f.age>=ATTUNE_SOUND:
+			f.sounded=true
+			field.sounds.play("attune")
 		var lifetime=HIT if f.kind==Kind.DAMAGE else END
+		if f.kind==Kind.ENERGY: lifetime=Crystal.TAIL
 		if f.kind==Kind.HEAL: lifetime=HEAL_END
 		if f.kind==Kind.BOOST: lifetime=BOOST_END
 		if f.age>=lifetime:
@@ -332,17 +341,13 @@ func endpoint(f):
 	if f.kind==Kind.HEAL: return field.reputation_pos(f.source.side)
 	if f.kind==Kind.MARK: return field.mark_point(f.target)
 	if f.kind==Kind.DELAY: return field.countdown_point(f.target)
-	if f.has("target"): return field.unit_center(f.target)
-	return field.reserve_center(f.source.side,f.slot)
+	return field.unit_center(f.target)
 
 func path_point(f,t):
 	if f.get("style","")!="": return styles.point(f,t)
 	var a=f.start
 	var b=endpoint(f)
 	var diff=b-a
-	if f.kind==Kind.ENERGY:
-		var sign_y=1 if f.source.side==0 else -1
-		return a.bezier_interpolate(a+Vector2(diff.x*.45,30*sign_y),b+Vector2(-128,66*sign_y),b,t)
 	if f.kind==Kind.HEAL:
 		var direction=1 if f.source.side==0 else -1
 		var lift=95 if f.source.has("speed") else -125
@@ -373,8 +378,8 @@ func draw_lights():
 	for h in impacts:
 		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
 	for f in ([] if field.intro else active):
-		# Снаряды урона рисует hit_styles.gd.
-		if f.wait>0 or f.kind==Kind.DAMAGE: continue
+		# Снаряды урона рисует hit_styles.gd, Эзотерику — attune_crystal.gd.
+		if f.wait>0 or f.kind in [Kind.DAMAGE,Kind.ENERGY]: continue
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
@@ -386,7 +391,6 @@ func draw_lights():
 				glow(p,32,STAT_COLORS[i],.62*(1.0-smoothstep(HIT,BOOST_END,f.age)))
 			continue
 		var tint=GOLD
-		if f.kind==Kind.ENERGY: tint=CYAN.lerp(GOLD,t)
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.DELAY: tint=LIME
@@ -409,10 +413,9 @@ func _draw():
 	var labels=[0,0]
 	for i_flight in range(active.size()-1,-1,-1):
 		var f=active[i_flight]
-		if f.wait>0 or f.kind==Kind.DAMAGE: continue
+		if f.wait>0 or f.kind in [Kind.DAMAGE,Kind.ENERGY]: continue
 		var t=progress(f)
 		var p=path_point(f,t)
-		var energy=f.kind==Kind.ENERGY
 		var tint=GOLD
 		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.MARK: tint=PURPLE
@@ -423,7 +426,7 @@ func _draw():
 			continue
 		if f.age<LAUNCH:
 			var charge=f.age/LAUNCH
-			draw_arc(p,24-17*charge,0,TAU,40,Color(CYAN if energy else tint,charge),2,true)
+			draw_arc(p,24-17*charge,0,TAU,40,Color(tint,charge),2,true)
 			if f.kind==Kind.MARK: draw_emblem(p,EMBLEM*charge)
 			continue
 		# После попадания хвост втягивается в цель.
@@ -457,11 +460,6 @@ func _draw():
 					draw_line(p-axis*7,p+axis*7,Color("c2ffe0"),4,true)
 			elif f.kind==Kind.DELAY:
 				Skills.draw_countdown(self,p,11.0,f.effect.turns,false)
-			elif energy:
-				draw_circle(p,7,CYAN.lerp(GOLD,t),true,-1,true)
-				draw_circle(p,4,Color.WHITE,true,-1,true)
-				for i in 4:
-					draw_line(p,p+Vector2.from_angle(i*PI*.5+t*PI)*12,Color.WHITE,1.6,true)
 			else:
 				draw_emblem(p,lerpf(EMBLEM,19,smoothstep(.72,1,t)))
 			continue
@@ -475,12 +473,10 @@ func _draw():
 			draw_emblem(p,19+26*(1-fade*fade),fade*.6)
 			draw_arc(p,12+impact*20,0,TAU,48,Color(tint,fade),2*fade,true)
 			continue
-		var radius=6 if energy else 13
-		draw_arc(p,radius+impact*(13 if energy else 44),0,TAU,64,Color(tint,fade),2*fade,true)
-		if energy and f.full: continue
-		for i in (8 if energy else 4):
-			var ray=Vector2.from_angle(i*TAU/8+.2) if energy else Vector2.from_angle(i*PI*.5+PI*.25)
-			var tip=p+ray*(radius+(1-fade*fade)*(16 if energy else 63))
+		draw_arc(p,13+impact*44,0,TAU,64,Color(tint,fade),2*fade,true)
+		for i in 4:
+			var ray=Vector2.from_angle(i*PI*.5+PI*.25)
+			var tip=p+ray*(13+(1-fade*fade)*63)
 			draw_line(tip-ray*fade*12,tip,Color(tint,fade),3*fade,true)
 			draw_circle(tip,2*fade,Color(Color.WHITE,fade))
 

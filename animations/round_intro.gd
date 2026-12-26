@@ -15,6 +15,8 @@ var hands
 var decks
 const Shatter=preload("res://animations/countdown_break.gd")
 const COUNTDOWN_END=LAND+.48
+# Щелчок начинается раньше смены числа: главный удар в записи на 0,13 с.
+const TICK=LAND+.09
 const BREAK_END=LAND+Shatter.DURATION
 var has_countdown=false
 var expiring=[]
@@ -27,6 +29,7 @@ var watched=[]
 var states=[]
 var hits=[]
 var landed=false
+var ticked=false
 
 func _init(game,first=false):
 	if !first:
@@ -53,6 +56,13 @@ func settle(game,struck):
 	for item in watched:
 		if game.units.any(func(u): return is_same(u,item.unit)): continue
 		if !expiring.any(func(u): return is_same(u,item.before)): expiring.append(item.before)
+
+# Щёлкает, только если на экране осталось число больше нуля. На нуле звучат гибель или урон.
+func ticking():
+	return watched.any(func(item):
+		var turns=item.before.delayed.map(func(e): return e.turns)
+		if item.before.has("countdown"): turns.append(item.before.countdown)
+		return turns.min()>1)
 
 func before(unit):
 	for item in watched:

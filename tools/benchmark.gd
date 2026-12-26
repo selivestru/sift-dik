@@ -137,6 +137,14 @@ func run():
 		if !field.busy: field.confirm()
 		await frame()
 	report("combat")
+	# Кристаллы Эзотерики у обеих сторон сразу.
+	field.clear_board()
+	game.clear_match(0)
+	begin()
+	for side in 2:
+		for i in 2: game.spawn(side,C.JOSY)
+	while field.flights.active: await frame()
+	report("attune")
 	# Массовый урон по заполненному полю, гибель эфемерных и добор.
 	field.clear_board()
 	game.clear_match(0)

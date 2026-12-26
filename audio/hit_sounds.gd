@@ -1,6 +1,6 @@
 extends Node
 
-# Звуки поля. Карты: добор из колоды у игрока и соперника, захват бойца. Удары: в бою по бойцу, по Репутации и сразу по обоим при Пробивании, попадание снежка, удар в пах, волна по полю, усиление от «Being A DIK», гибель эфемерного бойца и бойца с истёкшим Отсчётом. Узел принадлежит полю и встаёт на паузу вместе с ним.
+# Звуки поля. Карты: добор из колоды у игрока и соперника, захват бойца, пополнение резерва Эзотерикой, щелчок уменьшающегося Отсчёта. Удары: в бою по бойцу, по Репутации и сразу по обоим при Пробивании, попадание снежка, удар в пах, волна по полю, усиление от «Being A DIK», гибель эфемерного бойца и бойца с истёкшим Отсчётом. Узел принадлежит полю и встаёт на паузу вместе с ним.
 signal played(kind)
 
 const UNIT=preload("res://audio/sfx/unit.wav")
@@ -14,10 +14,12 @@ const EPHEMERAL_DEATH=preload("res://audio/sfx/ephemeral_death.wav")
 const DRAW_PLAYER=preload("res://audio/sfx/draw_player.wav")
 const DRAW_OPPONENT=preload("res://audio/sfx/draw_opponent.wav")
 const CARD_GRAB=preload("res://audio/sfx/card_grab.wav")
+const ATTUNE=preload("res://audio/sfx/attune.wav")
+const COUNTDOWN=preload("res://audio/sfx/countdown.wav")
 const STREAMS={"unit":UNIT,"nexus":NEXUS,"overwhelm":OVERWHELM,"snow":SNOW,"low_blow":LOW_BLOW,"shockwave":SHOCKWAVE,"being_a_dik":BEING_A_DIK,"ephemeral_death":EPHEMERAL_DEATH,
-	"draw_player":DRAW_PLAYER,"draw_opponent":DRAW_OPPONENT,"card_grab":CARD_GRAB}
-# Эти записи тише остальных. Пики файлов 0,45 и 0,38, у being_a_dik 0,41, у добора 0,17 и 0,06, у захвата 0,43, поэтому усиление не даёт искажений.
-const GAIN={"shockwave":1.8,"being_a_dik":1.8,"ephemeral_death":2.2,"draw_player":3.0,"draw_opponent":8.0,"card_grab":1.5}
+	"draw_player":DRAW_PLAYER,"draw_opponent":DRAW_OPPONENT,"card_grab":CARD_GRAB,"attune":ATTUNE,"countdown":COUNTDOWN}
+# Эти записи тише остальных. Пики файлов 0,45 и 0,38, у being_a_dik 0,41, у добора 0,17 и 0,06, у захвата 0,43, у Эзотерики 0,24, поэтому усиление не даёт искажений. Щелчок Отсчёта слышен каждый раунд, поэтому приглушён.
+const GAIN={"shockwave":1.8,"being_a_dik":1.8,"ephemeral_death":2.2,"draw_player":3.0,"draw_opponent":8.0,"card_grab":1.5,"attune":2.6,"countdown":.6}
 # Удары идут чаще, чем затухает звук, поэтому новый не обрывает предыдущий.
 const VOICES=4
 

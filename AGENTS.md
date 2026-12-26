@@ -21,6 +21,8 @@
 | Экраны, настройки, плеер | MENUS.md | `ui/menus/`, `ui/board/music_player.gd`, `audio/playlist.gd` | menu, pause, music_player, playlist |
 | Анимации, звук, шейдеры | ANIMATIONS.md | `animations/`, `shaders/`, `ui/board/skill_effects.gd`, `audio/hit_sounds.gd` | card_draw, *_flight, hit_sounds |
 
+Перед новым или переделанным эффектом прочитай «Какими должны быть эффекты» в `docs/ANIMATIONS.md`.
+
 ## Что сохранить
 
 ### Матч
