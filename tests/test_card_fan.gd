@@ -79,7 +79,9 @@ func run():
 	check(table.viewing==13 and fan.cards.size()==1)
 	table.close_viewer()
 	table.open_viewer(8)
-	check(table.viewing==8 and fan.cards.size()==3 and field.paused and !table.full_art)
+	check(table.viewing==8 and fan.cards.size()==4 and field.paused and !table.full_art)
+	# Жесты проверяем на веере из трёх карт, чтобы новые связи Дерека их не сдвигали.
+	fan.open(Catalog.related_ids(8,[[8,9,10]]))
 	check(fan.selected.scale.is_equal_approx(Vector2.ONE*.928))
 	check(fan.cards[1].scale.is_equal_approx(Vector2.ONE*.728))
 	key(KEY_R)

@@ -177,6 +177,8 @@ func run():
 	table.set_process_input(false)
 	seed(1)
 	for goal in ["Победа","Поражение","Ничья"]:
+		# Сценарий ничьей рассчитан на первый ход соперника. Жеребьёвка не должна зависеть от прошлых партий.
+		if goal=="Ничья": seed(1)
 		table.start_match(null,false)
 		field=table.field
 		game=field.game

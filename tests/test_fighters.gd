@@ -89,7 +89,7 @@ func run():
 	await process_frame
 	await process_frame
 	var browser=table.menu.browser
-	check(browser.cards.size()==17 and browser.grid.columns==4)
+	check(browser.cards.size()==18 and browser.grid.columns==4)
 	check(browser.grid.get_parent().get_v_scroll_bar().max_value>browser.grid.get_parent().size.y)
 	var event=InputEventMouseButton.new()
 	event.button_index=MOUSE_BUTTON_RIGHT

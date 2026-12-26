@@ -1,5 +1,5 @@
 extends Node2D
-signal inspect(index)
+signal inspect(index,stats,grants)
 # Просмотр бойца с поля: вместе с картой видны его эффекты.
 signal inspect_unit(unit)
 signal leave_requested
@@ -30,6 +30,7 @@ const MatchState=preload("res://core/match/match_state.gd")
 const Strike=preload("res://animations/strike.gd")
 const RoundIntro=preload("res://animations/round_intro.gd")
 var card_draw=preload("res://animations/card_draw.gd").new()
+var deck_boost=preload("res://animations/deck_boost.gd").new()
 const PRESENTATION_DURATION_SCALE=1.2
 const FORMATION_MOVE=.20*PRESENTATION_DURATION_SCALE
 const SPELL_HIGHLIGHT=.48*PRESENTATION_DURATION_SCALE
@@ -264,6 +265,9 @@ func _ready():
 	mulligan.confirmed.connect(swap_cards)
 	mulligan.finished.connect(start_first_round)
 	game.card_swapped.connect(on_swap)
+	add_child(deck_boost)
+	game.deck_strengthened.connect(deck_boost.start)
+	game.strengthened.connect(on_strengthened)
 	game.hand_full.connect(tell.bind("Рука заполнена"))
 
 func reset():
@@ -314,6 +318,7 @@ func clear_board():
 	parts.blocks.clear()
 	parts.impact_layer.queue_redraw()
 	flights.clear()
+	deck_boost.clear()
 	entrance.clear()
 	deployment.clear()
 	if choice.visible: choice.finish(-1)
@@ -554,11 +559,24 @@ func on_draw(kind):
 	dirty=true
 	var c=Card.new()
 	c.setup(kind)
+	c.show_grants(game,hand.size())
 	c.z_index=hand_layer(hand.size())
 	c.position=Vector2(183,655)
 	c.scale=Vector2.ONE*.22
 	add_child(c)
 	hand.append(c)
+
+# Усиленные карты вспыхивают, новые числа на них становятся зелёными.
+# Удар в записи стоит на 0,5 с и совпадает со вспышками, поэтому звук начинается вместе с искрами.
+func on_strengthened(side):
+	sounds.play("being_a_dik")
+	if side: return
+	for i in hand.size():
+		var before=hand[i].current
+		hand[i].show_grants(game,i)
+		if hand[i].current==before: continue
+		hand[i].self_modulate=Color(2.2,1.9,1.3)
+		hand[i].create_tween().tween_property(hand[i],"self_modulate",Color.WHITE,.7)
 
 func on_remove(index):
 	hand.pop_at(index).queue_free()
@@ -709,7 +727,7 @@ func inspect_at(p):
 	if spells.preview.visible and Rect2(-173,-250,346,504).has_point(spells.preview.to_local(to_global(p))): shown.push_front(spells.preview)
 	for c in shown:
 		if c!=null and !c.face_down:
-			inspect.emit(c.card_id)
+			inspect.emit(c.card_id,c.current,c.grants)
 			return
 	var unit=at(p)
 	if unit!=null:
@@ -771,6 +789,7 @@ func _process(delta):
 		end_screen.advance(delta)
 		return
 	flights.advance(delta)
+	deck_boost.advance(delta)
 	entrance.advance(delta)
 	crumble.advance(delta)
 	update_turn(delta)
@@ -894,6 +913,7 @@ func surrender():
 	cancel()
 	spells.clear()
 	flights.clear()
+	deck_boost.clear()
 	entrance.clear()
 	swap.clear()
 	deployment.clear()
@@ -1266,7 +1286,7 @@ func handle(e):
 		if e is InputEventKey and e.keycode==KEY_TAB and !e.pressed: tab_held=false
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
 			var shown=choice.card_at(e.position)
-			if shown!=null and !shown.face_down: inspect.emit(shown.card_id)
+			if shown!=null and !shown.face_down: inspect.emit(shown.card_id,shown.current,shown.grants)
 			return
 		choice.handle(e)
 		return
@@ -1286,7 +1306,7 @@ func handle(e):
 		pointer=next_point
 		update_focus()
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
-			if hover>=0: inspect.emit(hand[hover].card_id)
+			if hover>=0: inspect.emit(hand[hover].card_id,hand[hover].current,hand[hover].grants)
 			else: inspect_at(to_local(e.position))
 		return
 	if picker.active():
@@ -1333,7 +1353,7 @@ func handle(e):
 	if !(e is InputEventMouseButton): return
 	if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed:
 		if drag!=null: cancel()
-		elif hover>=0: inspect.emit(hand[hover].card_id)
+		elif hover>=0: inspect.emit(hand[hover].card_id,hand[hover].current,hand[hover].grants)
 		elif focus!=null: inspect_unit.emit(focus)
 		return
 	if e.button_index!=MOUSE_BUTTON_LEFT: return

@@ -62,6 +62,7 @@ func open(slot):
 	origin_zoom=field.hand[slot].scale.x
 	card=Card.new()
 	card.setup(field.game.hand[slot])
+	card.show_grants(field.game,slot)
 	card.material=ShaderMaterial.new()
 	card.material.shader=preload("res://shaders/shine.gdshader")
 	card.position=origin

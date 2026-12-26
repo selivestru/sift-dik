@@ -102,7 +102,7 @@ func health_limit():
 
 func _initialize():
 	for id in [C.DEREK,C.MAYA,C.TOGETHER]:
-		check(C.related_ids(id).size()==(4 if id==C.MAYA else 3) and C.related_ids(id)[0]==id)
+		check(C.related_ids(id).size()==(3 if id==C.TOGETHER else 4) and C.related_ids(id)[0]==id)
 	draw_and_heal()
 	support()
 	deaths()

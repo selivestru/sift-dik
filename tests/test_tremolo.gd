@@ -20,7 +20,7 @@ func fresh():
 	return g
 
 func paths():
-	check(C.related_ids(4)==[4,5,6,7,C.TRIAD] and C.collection_ids().has(4))
+	check(C.related_ids(4)==[4,5,6,7,C.TRIAD,C.BEING_A_DIK] and C.collection_ids().has(4))
 	check(C.deck_matches_factions([4],["diks"]))
 	for id in C.PATHS:
 		check(!C.collection_ids().has(id) and !C.deck_matches_factions([id],["diks"]))

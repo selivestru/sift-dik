@@ -20,6 +20,8 @@ var tooltip=preload("res://ui/cards/hover_tip.gd").new()
 var effects=preload("res://ui/menus/effects_panel.gd").new()
 # Боец с поля, открытый в просмотре. Для карт из руки и коллекции пусто.
 var inspected_unit=null
+# Постоянные прибавки открытой карты из руки.
+var inspected_grants=[]
 var background=GradientTexture2D.new()
 var playlist=preload("res://audio/playlist.gd").new()
 var pause=preload("res://ui/menus/pause_menu.gd").new()
@@ -194,6 +196,10 @@ func open_unit(unit):
 
 # Пока просмотр открыт, ответ соперника может изменить бойца или убрать его с поля.
 func update_effects():
+	if inspected_grants and viewing>=0:
+		if full_art or fan.index!=0: effects.clear()
+		else: effects.display(effects.Rows.from_grants(inspected_grants),screen,fan.BAR_HEIGHT)
+		return
 	if inspected_unit==null or !field or viewing<0:
 		effects.clear()
 		return
@@ -211,11 +217,15 @@ func update_effects():
 	if !present or stats.y<=0 or full_art or fan.index!=0: effects.clear()
 	else: effects.display(effects.Rows.build(source),screen,fan.BAR_HEIGHT)
 
-func open_viewer(card_id):
+# stats и grants — характеристики и прибавки карты из руки, если её усилили.
+func open_viewer(card_id,stats=null,grants=[]):
 	inspected_unit=null
+	inspected_grants=grants
 	effects.clear()
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))
+	fan.cards[0].current=stats
+	update_effects()
 	tooltip.hide()
 	# Останавливаем и таймеры, и удары, чтобы за просмотром ничего не пропустить.
 	if field:
@@ -241,6 +251,7 @@ func close_viewer():
 	else:
 		fan.clear()
 		inspected_unit=null
+		inspected_grants=[]
 		effects.clear()
 		if field:
 			field.paused=false
@@ -327,7 +338,7 @@ func draw_full_art():
 		viewer.draw_multiline_string(font,origin,quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
 
 func _process(_delta):
-	if inspected_unit!=null: update_effects()
+	if inspected_unit!=null or inspected_grants: update_effects()
 	update_tips(get_global_mouse_position())
 
 func _draw():

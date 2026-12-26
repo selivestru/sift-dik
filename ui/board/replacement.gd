@@ -55,6 +55,7 @@ func open(slot,owner=0,victim=null):
 	z_index=70
 	card=Card.new()
 	card.setup((field.game.enemy_hand if side else field.game.hand)[slot])
+	card.show_grants(field.game,slot,side)
 	if side:
 		origin=Vector2(CENTER.x,field.area.position.y+35)
 		origin_zoom=.30

@@ -1,7 +1,7 @@
 extends RefCounted
 
-# Строки блока действующих эффектов для просмотра бойца с поля.
-# Только читает бойца: правила матча сюда не заглядывают.
+# Строки блока действующих эффектов для просмотра бойца с поля и усиленной карты в руке.
+# Только читает данные: правила матча сюда не заглядывают.
 const Catalog=preload("res://cards/catalog.gd")
 
 static func rounds(n):
@@ -17,6 +17,12 @@ static func add(rows,source,text,skills=[],turns=0):
 			row.count+=1
 			return
 	rows.append({"source":title,"text":text,"skills":skills,"count":1,"turns":turns})
+
+# Прибавки карты в руке. На поле те же строки собирает build.
+static func from_grants(grants):
+	var rows=[]
+	for grant in grants: add(rows,grant.kind,"+%d|+%d" % [grant.power,grant.health])
+	return rows
 
 # Сначала всё, что ждёт Отсчёта, от ближайшего срока, затем прочие эффекты.
 static func build(unit):

@@ -62,6 +62,13 @@ var current=null:
 		if current==value: return
 		current=value
 		queue_redraw()
+# Постоянные прибавки карты в руке: их показывает панель эффектов при просмотре.
+var grants=[]
+
+func show_grants(game,slot,side=0):
+	current=game.hand_stats(slot,side,card_id)
+	grants=game.grants_at(slot,side)
+
 const RAISED=Color("8dffaa")
 const LOWERED=Color("ff9a94")
 

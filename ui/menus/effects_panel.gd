@@ -1,6 +1,6 @@
 extends Node2D
 
-# Действующие эффекты бойца слева от увеличенной карты.
+# Действующие эффекты бойца или карты из руки слева от увеличенной карты.
 const Card=preload("res://ui/cards/card.gd")
 const Rows=preload("res://ui/cards/effect_rows.gd")
 const Skills=Card.Skills

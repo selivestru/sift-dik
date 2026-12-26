@@ -22,6 +22,10 @@ signal card_fetched(source)
 # Карту создал эффект бойца: в колоде её не было.
 signal card_created(source)
 signal hand_full
+# Сторона постоянно усилила своих бойцов на поле, в руке и в колоде.
+signal strengthened(side)
+# Постоянные прибавки получили карты в колоде: там есть подходящие бойцы.
+signal deck_strengthened(source,grant)
 signal card_removed(index)
 signal card_swapped(index,kind)
 signal delayed_applied(source,target,effect)
@@ -34,6 +38,10 @@ var decks=[[],[]]
 # Выбор фракций не зависит от оставшихся после добора карт.
 var deck_factions=[["diks","hots"],["diks","purple_rose"]]
 var enemy_hand=[]
+# Постоянные прибавки карт вне поля. В руке у каждой карты свой список по её индексу.
+# В колоду карты по ходу матча не попадают, поэтому прибавки общие для всех её подходящих карт.
+var hand_grants=[[],[]]
+var deck_grants=[[],[]]
 var units=[]
 var stack=[]
 # Десятое место отведено для мгновенно срабатывающего взрывного.
@@ -115,6 +123,8 @@ func clear_match(owner):
 	history=[]
 	combat_width=0
 	hand=[]
+	hand_grants=[[],[]]
+	deck_grants=[[],[]]
 	units=[]
 	stack=[]
 	pending=[]
@@ -135,13 +145,14 @@ func clear_match(owner):
 	mana=[1,1]
 	reserve=[0,0]
 
-func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1):
+func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1,grants=[]):
 	var data=card_data(card_id)
 	if data.has("speed"): return null
 	var u={"side":side,"card_id":card_id,"lane":lane,"power":data.attack,
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"blocked":false,"stunned":false,"silenced":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
+	Abilities.carry(u,grants)
 	if slot<0: units.append(u)
 	else: units[slot]=u
 	spawned.emit(u)
@@ -175,13 +186,14 @@ func deal(side):
 	if decks[side].is_empty():
 		finish("Победа" if side else "Поражение")
 		return
-	add_to_hand(side,decks[side].pop_front(),"draw")
+	var kind=decks[side].pop_front()
+	add_to_hand(side,kind,"draw",matching_grants(side,kind))
 
 func draw_card(side,kind,source=null):
 	var i=decks[side].find(kind)
 	if i<0: return
 	decks[side].remove_at(i)
-	if add_to_hand(side,kind,"draw") and source!=null: card_fetched.emit(source)
+	if add_to_hand(side,kind,"draw",matching_grants(side,kind)) and source!=null: card_fetched.emit(source)
 
 # Созданная карта не берётся из колоды. При полной руке она пропадает.
 func create_card(side,kind,source=null):
@@ -195,13 +207,50 @@ func heal_reputation(side,amount,source=null):
 	if source!=null and hp[side]>previous:
 		reputation_restored.emit(source,hp[side]-previous,previous_display)
 
-func add_to_hand(side,kind,event):
+func suits(grant,kind):
+	var data=card_data(kind)
+	return !data.has("speed") and grant.faction in data.factions
+
+func matching_grants(side,kind):
+	return deck_grants[side].filter(func(grant): return suits(grant,kind))
+
+func grants_at(index,side=0):
+	var list=hand_grants[side]
+	return list[index] if index<list.size() and list[index]!=null else []
+
+# Атака и здоровье бойца в руке с учётом прибавок. null, если карта не изменена.
+# У карты с выбором формы kind — ID показанной формы.
+func hand_stats(index,side=0,kind=-1):
+	var grants=grants_at(index,side)
+	if !grants: return null
+	var data=card_data((enemy_hand if side else hand)[index] if kind<0 else kind)
+	var stats=Vector2i(data.attack,data.health)
+	for grant in grants: stats+=Vector2i(grant.power,grant.health)
+	return stats
+
+# Усиливает бойцов фракции на поле, в руке и в колоде. Созданные позже карты прибавку не получают.
+func grant_everywhere(entry,rule):
+	var side=entry.side
+	var grant={"kind":entry.kind}.merged(rule)
+	for u in units:
+		if u.side==side and u.life>0 and suits(grant,u.card_id): Abilities.boost(self,entry,u,rule.power,rule.health,true)
+	var cards=enemy_hand if side else hand
+	var list=[]
+	for i in cards.size(): list.append(grants_at(i,side)+([grant] if suits(grant,cards[i]) else []))
+	hand_grants[side]=list
+	deck_grants[side].append(grant)
+	strengthened.emit(side)
+	if decks[side].any(func(kind): return suits(grant,kind)): deck_strengthened.emit(entry,grant)
+
+func add_to_hand(side,kind,event,grants=[]):
 	kind=Catalog.base_id(kind)
 	var cards=enemy_hand if side else hand
 	if cards.size()>=MAX_HAND:
 		record("overflow",side)
 		if !side: hand_full.emit()
 		return false
+	hand_grants[side].resize(cards.size())
+	hand_grants[side].append(grants)
 	cards.append(kind)
 	record(event,side)
 	if !side: drawn.emit(kind)
@@ -337,6 +386,7 @@ func reserved(index,side=0):
 func remove_card(index,side):
 	var cards=enemy_hand if side else hand
 	cards.remove_at(index)
+	if index<hand_grants[side].size(): hand_grants[side].remove_at(index)
 	for entry in pending:
 		if entry.side==side and entry.index>index: entry.index-=1
 	if side==0: card_removed.emit(index)
@@ -402,7 +452,7 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 			if slot<0: return false
 		elif target!=null:
 			return false
-		var unit=spawn(side,choice if options else kind,slot,chosen)
+		var unit=spawn(side,choice if options else kind,slot,chosen,-1,grants_at(index,side))
 		# Разыгранный боец освобождает место в руке до добора.
 		mana[side]-=cost
 		remove_card(index,side)
@@ -528,6 +578,9 @@ func apply_spell(entry):
 	if data.has("damage"):
 		damage_reputation(1-entry.side,data.damage)
 	if data.has("heal"): heal_reputation(entry.side,data.heal,entry)
+	# Усиление идёт до добора, чтобы вытянутые карты пришли уже усиленными.
+	if data.has("everywhere"): grant_everywhere(entry,data.everywhere)
+	for kind in data.get("fetch",[]): draw_card(entry.side,kind,entry)
 	for i in data.get("draw",0):
 		deal(entry.side)
 		if ending: return
@@ -558,6 +611,8 @@ func forecast():
 	sim.hand=hand.duplicate()
 	sim.enemy_hand=enemy_hand.duplicate()
 	sim.decks=decks.duplicate(true)
+	sim.hand_grants=hand_grants.duplicate(true)
+	sim.deck_grants=deck_grants.duplicate(true)
 	sim.deck_factions=deck_factions.duplicate(true)
 	sim.turn=turn
 	sim.mana=mana.duplicate()

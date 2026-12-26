@@ -35,6 +35,7 @@ var active=[]
 const LANDING=.34
 const STEP=HIT+.15
 const FETCH=.60
+const SPELL_FETCH=.75
 # Созданная карта появляется на месте погибшего бойца, задерживается и уходит в руку.
 const CREATE_WAIT=.25
 const CREATE=1.15
@@ -70,8 +71,14 @@ func take_turn(source,duration):
 
 func fetch(source):
 	fetches.append({"side":source.side,"card":null if source.side else field.hand.back(),
-		"wait":take_turn(source,FETCH),"age":0.0})
+		"source":source,"wait":fetch_wait(source),"age":0.0})
 	field.dirty=true
+
+# Заклинание сначала усиливает бойцов, затем карты выходят из колоды по одной.
+func fetch_wait(source):
+	if !source.has("speed"): return take_turn(source,FETCH)
+	var earlier=fetches.filter(func(f): return is_same(f.get("source"),source)).size()
+	return maxf(SPELL_FETCH,field.deck_boost.hold(source))+earlier*FETCH
 
 func create(source):
 	var card=null if source.side else field.hand.back()
@@ -236,7 +243,7 @@ func charging_spell():
 	return null
 
 func has_effects_from(source):
-	return active.any(func(f): return is_same(f.source,source))
+	return (active+fetches).any(func(f): return is_same(f.get("source"),source)) or field.deck_boost.running(source)
 
 func clear():
 	z_index=12

@@ -23,12 +23,14 @@ const GUESTS = 19
 const GUESTS_ALT = 20
 const JAW_PUNCH = 21
 const WALK = 22
+const BEING_A_DIK = 23
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
-	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH]]
+	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
+	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -116,7 +118,11 @@ static var _cards = {
 	WALK: {"name":"Прогулка позора","art":"walk_of_shame","energy":2,"factions":["diks"],"rarity":"Эпическая",
 	"quote":"Она трахалась с ДИКом! Он кончил очень быстро! А теперь она совершает прогууулку! Какую прогулку? Прогулку позооора! Прогулку позооора!",
 	"speed":"Взрывное","targets":1,"target_side":"fighter","silence":true,"hit_style":"silence",
-	"description":"Наложите Безмолвие\nна выбранного бойца."}
+	"description":"Наложите Безмолвие\nна выбранного бойца."},
+	BEING_A_DIK: {"name":"Being A DIK","art":"being_a_dik","energy":8,"factions":["diks"],"rarity":"Легендарная",
+	"quote":"Выживите вместе, как личинки, и вы оба станете ДИКами.",
+	"speed":"Медленное","targets":0,"everywhere":{"faction":"diks","power":2,"health":2},"fetch":[TREMOLO,DEREK],
+	"description":"Даруйте +2|+2 всем вашим ДИКам\nна поле, в руке и в колоде.\nВытяните Тремоло и Дерека."}
 }
 
 # Два варианта отличаются только иллюстрацией.

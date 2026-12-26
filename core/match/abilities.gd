@@ -93,6 +93,15 @@ static func boost(game,source,unit,power,health,permanent=false,barrier=false):
 		var bonus=Vector2i(maxi(power,0),maxi(health,0))
 		game.unit_boosted.emit(source,unit,bonus,barrier,had_barrier)
 
+# Прибавки, полученные картой в руке или колоде, действуют на бойца с момента выхода.
+static func carry(unit,grants):
+	for grant in grants:
+		unit.power+=grant.power
+		unit.life+=grant.health
+		unit.granted_power+=grant.power
+		unit.granted_health+=grant.health
+		record(unit,grant,{"power":grant.power,"health":grant.health})
+
 static func round_stats(game,source,unit,effect):
 	boost(game,source,unit,effect.get("power_bonus",0),effect.get("health_bonus",0),false,effect.get("barrier",false))
 

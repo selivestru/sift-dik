@@ -91,11 +91,11 @@ func filters():
 	check(b.cards.keys()==[C.LILY])
 	b.search.text="треМо"
 	b.refresh()
-	check(b.cards.keys()==[C.TREMOLO])
+	check(b.cards.keys()==[C.TREMOLO,C.BEING_A_DIK])
 	b.clear_filters()
 	b.kind.select(2)
 	b.refresh()
-	check(b.cards.keys()==[C.SNOW,C.LICE,C.WALK,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS])
+	check(b.cards.keys()==[C.SNOW,C.LICE,C.WALK,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS,C.BEING_A_DIK])
 	b.toggle_cost(4)
 	check(b.cards.keys()==[C.TOGETHER,C.SECRETS])
 	b.kind.select(0)

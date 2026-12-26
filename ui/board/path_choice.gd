@@ -108,6 +108,7 @@ func open(slot,old,owner,ids,decision=-1):
 	for i in options.size():
 		# Рубашки соперника не выдают порядок форм: в центре всегда выбранная.
 		var card=make_card(selected if side and i==middle() else options[i],side==1)
+		card.show_grants(field.game,slot,side)
 		card.hide()
 		card.material=ShaderMaterial.new()
 		card.material.shader=preload("res://shaders/shine.gdshader")
@@ -115,6 +116,7 @@ func open(slot,old,owner,ids,decision=-1):
 		focus.append(0.0)
 	var source=field.game.enemy_hand if side else field.game.hand
 	played=make_card(source[slot],side==1)
+	played.show_grants(field.game,slot,side)
 	show()
 	advance(0.0)
 

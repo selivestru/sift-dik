@@ -12,8 +12,8 @@ func check(ok):
 
 func _initialize():
 	var collection=C.collection_ids()
-	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое",C.WALK:"Взрывное"}
-	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.WALK]
+	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое",C.WALK:"Взрывное",C.BEING_A_DIK:"Медленное"}
+	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.WALK,C.BEING_A_DIK]
 	check(collection.size()==expected.size() and expected.all(func(id): return id in collection))
 	check(collection.filter(func(id): return C.lookup(id).has("speed")).size()==spells.size())
 	var snow_ids=[]

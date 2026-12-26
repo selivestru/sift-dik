@@ -18,7 +18,7 @@ static func player_starter():
 		C.DEREK,C.TRIAD,C.ARIET,C.MAYA,C.LILY,C.SNOW,C.MAYA,C.LOW_BLOW,
 		C.TREMOLO,C.TOGETHER,C.NICK,C.SNOW,C.TOMMY,C.JAW_PUNCH,C.JOSY,C.LICE,
 		C.LILY,C.ARIET,C.MAYA,C.SECRETS,C.TREMOLO,C.NICK,C.TOMMY,C.JAW_PUNCH,
-		C.ARIET,C.JOSY,C.NICK,C.SECRETS,C.WALK,C.WALK,C.LICE,C.TRIAD]
+		C.BEING_A_DIK,C.JOSY,C.BEING_A_DIK,C.SECRETS,C.WALK,C.WALK,C.LICE,C.TRIAD]
 
 # У соперника все бойцы по три копии. Из заклинаний он применяет только «Кинуть снежком» и «Удар в пах»,
 # остальные семь добирают колоду до 40 карт. Порядок первых карт используют тесты.

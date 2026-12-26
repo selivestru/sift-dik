@@ -37,6 +37,7 @@ func open(slot,victim,count):
 	limit=mini(count,enemies().size())
 	card=Card.new()
 	card.setup(field.game.hand[slot])
+	card.show_grants(field.game,slot)
 	card.position=field.hand[slot].position
 	card.scale=field.hand[slot].scale
 	add_child(card)
