@@ -94,7 +94,9 @@ func advance(delta):
 			for order in moving.size():
 				var i=moving[order]
 				var time=elapsed-order*STAGGER
-				cards()[i].visible=time>=0
+				if time>=0 and !cards()[i].visible:
+					cards()[i].show()
+					get_parent().sounds.draw_card(0)
 				place(i,smoothstep(0.0,FLIGHT,time))
 			if elapsed>=arrival(moving.size()):
 				enter(Stage.CHOOSE if stage==Stage.DEAL else Stage.HOLD)

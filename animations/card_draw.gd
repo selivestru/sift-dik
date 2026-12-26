@@ -53,7 +53,10 @@ func place(card,side,t,start,dest,angle,zoom,burning=null):
 	# Чем крупнее карта, тем она «выше» над столом и тем дальше её тень.
 	var height=clampf((size-zoom)/(SHOW_ZOOM[side]-zoom),0,1)
 	var shadow={"pos":card.position+Vector2(34,50)*height,"angle":card.rotation,"scale":card.scale,"skew":card.skew,"alpha":.34*height}
-	if burning==null: shadows[side]=shadow
+	if burning==null:
+		# Тени ещё нет только в первом кадре полёта.
+		if !shadows.has(side): get_parent().sounds.draw_card(side)
+		shadows[side]=shadow
 	else: burning.shadow=shadow
 	queue_redraw()
 

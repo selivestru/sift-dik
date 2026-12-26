@@ -133,7 +133,10 @@ func advance_queue(delta):
 	queue_time=maxf(0,queue_time-delta)
 	for f in fetches:
 		if f.wait>0: f.wait-=delta
-		else: f.age+=delta
+		else:
+			# Созданная карта появляется на поле, а не из колоды.
+			if f.age==0 and !f.has("from"): field.sounds.draw_card(f.side)
+			f.age+=delta
 	if fetches:
 		fetches=fetches.filter(func(f): return f.age<fetch_time(f))
 		field.dirty=true

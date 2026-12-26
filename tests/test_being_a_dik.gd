@@ -161,8 +161,8 @@ func interface():
 		if fx.fetches: check(field.busy)
 		elif waiting: break
 	check(waiting==2)
-	# Один звук в момент запуска искр.
-	check(heard==["being_a_dik"])
+	# Один звук в момент запуска искр, затем свой у каждой вытянутой карты.
+	check(heard==["being_a_dik","draw_player","draw_player"])
 	check(absf(field.sounds.BEING_A_DIK.get_length()-field.deck_boost.LIFE)<.05)
 	for i in 60:
 		if !field.busy: break

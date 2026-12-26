@@ -72,6 +72,7 @@ func armored(unit):
 	return Abilities.has_skill(unit,"Стойкость") and armor_progress(unit)>=LOCK
 
 func capture(target):
+	field.sounds.play("card_grab")
 	for effect in catches:
 		if is_same(effect.target,target):
 			effect.age=0.0

@@ -119,7 +119,9 @@ func advance(delta):
 			f.wait-=delta
 			if f.wait>0: continue
 			field.dirty=true
-		else: f.age+=delta
+		else:
+			if f.age==0 and !f.has("from"): field.sounds.draw_card(f.side)
+			f.age+=delta
 		if f.age<f.ignite:
 			if f.has("from"): appear(f)
 			else: rise(f)
