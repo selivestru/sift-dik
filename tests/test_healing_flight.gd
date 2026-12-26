@@ -32,9 +32,6 @@ func run():
 			g.add_to_hand(side,C.MAYA,"draw")
 			check(g.play((g.enemy_hand if side else g.hand).size()-1,null,side))
 			check(g.hp[side]==20 and fx.visible_reputation(side,20)==before)
-			if before==20:
-				check(!fx.active)
-				continue
 			var flight=fx.active[0]
 			check(flight.amount==20-before and is_same(flight.source,g.units.back()))
 			# Лечение ждёт посадку Майи и карту Дерека.

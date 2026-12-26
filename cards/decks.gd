@@ -15,20 +15,20 @@ var load_failed=false
 static func player_starter():
 	return [
 		C.LILY,C.SNOW,C.DEREK,C.LOW_BLOW,C.TREMOLO,C.TOGETHER,C.DEREK,C.JOSY,
-		C.DEREK,C.TRIAD,C.ARIET,C.MAYA,C.LILY,C.SNOW,C.MAYA,C.LOW_BLOW,
-		C.TREMOLO,C.TOGETHER,C.NICK,C.SNOW,C.TOMMY,C.JAW_PUNCH,C.JOSY,C.LICE,
-		C.LILY,C.ARIET,C.MAYA,C.SECRETS,C.TREMOLO,C.NICK,C.TOMMY,C.JAW_PUNCH,
-		C.BEING_A_DIK,C.JOSY,C.BEING_A_DIK,C.SECRETS,C.WALK,C.WALK,C.LICE,C.TRIAD]
+		C.JAMIE,C.TRIAD,C.ARIET,C.MAYA,C.LILY,C.SNOW,C.MAYA,C.LOW_BLOW,
+		C.TREMOLO,C.TOGETHER,C.NICK,C.WATERING,C.TOMMY,C.JAW_PUNCH,C.JOSY,C.LICE,
+		C.LEMON,C.ARIET,C.JAMIE,C.SECRETS,C.WATERING,C.NICK,C.TOMMY,C.JAW_PUNCH,
+		C.BEING_A_DIK,C.LEMON,C.BEING_A_DIK,C.SECRETS,C.WALK,C.WALK,C.LICE,C.TRIAD]
 
 # У соперника все бойцы по три копии. Из заклинаний он применяет только «Кинуть снежком» и «Удар в пах»,
-# остальные семь добирают колоду до 40 карт. Порядок первых карт используют тесты.
+# остальные четыре добирают колоду до 40 карт. Порядок первых карт используют тесты.
 static func opponent_starter():
 	return [
 		C.LILY,C.SNOW,C.DEREK,C.LOW_BLOW,C.TREMOLO,C.TOGETHER,C.DEREK,C.SNOW,
 		C.DEREK,C.LOW_BLOW,C.NICK,C.JOSY,C.LILY,C.MAYA,C.TOMMY,C.ARIET,
 		C.TREMOLO,C.JAW_PUNCH,C.NICK,C.SNOW,C.TRIAD,C.LOW_BLOW,C.JOSY,C.TOGETHER,
-		C.LILY,C.MAYA,C.TOMMY,C.ARIET,C.TREMOLO,C.JAW_PUNCH,C.NICK,C.TRIAD,
-		C.JOSY,C.TOGETHER,C.MAYA,C.TOMMY,C.ARIET,C.JAW_PUNCH,C.TRIAD,C.SECRETS]
+		C.LILY,C.MAYA,C.TOMMY,C.ARIET,C.TREMOLO,C.JAMIE,C.NICK,C.TRIAD,
+		C.JOSY,C.JAMIE,C.MAYA,C.TOMMY,C.ARIET,C.JAMIE,C.TRIAD,C.SECRETS]
 
 static func starter(side=0):
 	return {"name":"Тестовая колода","cards":opponent_starter() if side else player_starter(),

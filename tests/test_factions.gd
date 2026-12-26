@@ -90,10 +90,13 @@ func run():
 	await process_frame
 	var lily=table.menu.browser.cards[0]
 	var snow=table.menu.browser.cards[1]
-	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
-	tip(lily.to_global(lily.badge_center(1)),"СЕКСи")
 	tip(snow.to_global(snow.badge_center(0)),"Качки")
 	tip(snow.to_global(snow.badge_center(0)+Vector2(24,0)),"Качки")
+	# Лили стоит 4 Энергии и лежит ниже первого экрана коллекции.
+	table.menu.browser.grid.get_parent().ensure_control_visible(lily.get_parent())
+	await process_frame
+	tip(lily.to_global(lily.badge_center(0)),"Пурпурная роза")
+	tip(lily.to_global(lily.badge_center(1)),"СЕКСи")
 	tip(lily.to_global(lily.badge_center(0)+Vector2(0,24)),"Пурпурная роза")
 	tip(lily.to_global(lily.badge_center(0).lerp(lily.badge_center(1),.5)),"")
 	tip(lily.to_global(lily.badge_center(1)-Vector2(0,24)),"СЕКСи")

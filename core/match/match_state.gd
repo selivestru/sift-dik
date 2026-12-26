@@ -217,7 +217,8 @@ func heal_reputation(side,amount,source=null):
 	var previous_display=displayed_hp(side)
 	hp[side]=mini(20,hp[side]+amount)
 	if hp[side]>0: excess_damage[side]=0
-	if source!=null and hp[side]>previous:
+	# Эффект показывается и при полной Репутации, когда прибавлять нечего.
+	if source!=null:
 		reputation_restored.emit(source,hp[side]-previous,previous_display)
 
 func suits(grant,kind):

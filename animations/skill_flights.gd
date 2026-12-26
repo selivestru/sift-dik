@@ -204,8 +204,8 @@ func begin_round():
 	if made: queue_time=CREATE_WAIT+CREATE
 	impacts.clear()
 	styles.clear()
-	# Джози уже сработала в модели. Покажем её усиление после раздачи.
-	active=active.filter(func(f): return f.kind==Kind.BOOST and f.turn==field.game.turn)
+	# Джози и Джейми уже сработали в модели. Покажем усиление и лечение после раздачи.
+	active=active.filter(func(f): return f.kind in [Kind.BOOST,Kind.HEAL] and f.turn==field.game.turn)
 	for f in active: f.wait=0.0
 	queue_redraw()
 	refresh_lights()
@@ -238,7 +238,7 @@ func pending_delay(effect):
 	return active.any(func(f): return f.kind==Kind.DELAY and f.age<HIT and is_same(f.effect,effect))
 
 func heal(source,amount,previous_display):
-	launch(Kind.HEAL,source,{"amount":amount,"previous":previous_display})
+	launch(Kind.HEAL,source,{"amount":amount,"previous":previous_display,"turn":field.game.turn})
 
 func visible_reputation(side,current):
 	for f in active:
@@ -465,7 +465,7 @@ func _draw():
 			continue
 		if f.kind==Kind.HEAL:
 			heal_impact(p,f.amount,(f.age-HIT)/(HEAL_END-HIT),labels[f.source.side])
-			labels[f.source.side]+=1
+			if f.amount>0: labels[f.source.side]+=1
 			continue
 		var fade=1-impact
 		if f.kind==Kind.MARK:
@@ -569,7 +569,8 @@ func heal_impact(p,amount,t,row):
 		var dir=Vector2.from_angle((i+.5)*TAU/12)
 		var tip=p+dir*(49+wave*(13+7*(i%2)))
 		draw_line(tip-dir*6*fade,tip,Color(GOLD,fade),2,true)
-	if field.prediction!=null: return
+	# При полной Репутации вспышка есть, а числа нет.
+	if field.prediction!=null or amount<=0: return
 	var pos=p+Vector2(64,5-wave*26-row*28)
 	var label="+"+str(amount)
 	draw_string_outline(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_LEFT,-1,26,6,Color(Color("071529"),fade))

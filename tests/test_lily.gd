@@ -25,7 +25,8 @@ func decks():
 		for side in 2:
 			var cards=g.decks[side]+(g.enemy_hand if side else g.hand)
 			for u in g.group(side): cards.append(u.card_id)
-			check(cards.size()==40 and cards.count(C.LILY)==3)
+			# Без расстановки Fixture у игрока две Лили из стартовой колоды.
+			check(cards.size()==40 and cards.count(C.LILY)==(2 if side==0 and !late else 3))
 			check(C.deck_matches_factions(cards,g.deck_factions[side]))
 
 func strongest():

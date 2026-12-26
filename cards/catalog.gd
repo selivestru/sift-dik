@@ -24,13 +24,16 @@ const GUESTS_ALT = 20
 const JAW_PUNCH = 21
 const WALK = 22
 const BEING_A_DIK = 23
+const JAMIE = 24
+const WATERING = 25
+const LEMON = 26
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
-	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK]]
+	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -122,7 +125,20 @@ static var _cards = {
 	BEING_A_DIK: {"name":"Being A DIK","art":"being_a_dik","energy":8,"factions":["diks"],"rarity":"Легендарная",
 	"quote":"Выживите вместе, как личинки, и вы оба станете ДИКами.",
 	"speed":"Медленное","targets":0,"everywhere":{"faction":"diks","power":2,"health":2},"fetch":[TREMOLO,DEREK],
-	"description":"Даруйте +2|+2 всем вашим ДИКам\nна поле, в руке и в колоде.\nВытяните Тремоло и Дерека."}
+	"description":"Даруйте +2|+2 всем вашим ДИКам\nна поле, в руке и в колоде.\nВытяните Тремоло и Дерека."},
+	JAMIE: {"name":"Джейми","portrait_x":0.36,"art":"jamie","energy":1,"factions":["diks"],"rarity":"Обычная",
+	"quote":"Видишь ли, моя мама — ботаник, и в детстве я много дней проводил с ней в её саду.",
+	"attack":1,"health":2,"keywords":[],
+	"description":"Начало раунда: восстановите\n1 ед. вашей Репутации.",
+	"triggers":{"round_start":[{"target":"self","effect":"heal","amount":1}]}},
+	WATERING: {"name":"Полив","art":"watering","energy":1,"factions":["diks"],"rarity":"Обычная",
+	"quote":"Если почва сухая, полей её, но не переусердствуй.",
+	"speed":"Взрывное","targets":1,"health_bonus":3,
+	"description":"Дайте союзнику +0|+3\nдо конца раунда."},
+	LEMON: {"name":"Лимон с дерева","art":"lemon","energy":2,"factions":["diks"],"rarity":"Редкая",
+	"quote":"Мне всё ещё это очень нравится, и это довольно успокаивает.",
+	"speed":"Быстрое","targets":1,"power_bonus":2,"health_bonus":2,
+	"description":"Дайте союзнику +2|+2\nдо конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.
