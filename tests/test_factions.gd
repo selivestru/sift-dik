@@ -77,7 +77,7 @@ func run():
 			f.pointer=f.to_local(point)
 			f.update_focus()
 			check(f.hover==i)
-			tip(point,Factions.NAMES[card.data.factions[j]])
+			tip(point,"")
 		f.cancel()
 	var foe=game.group(1)[0]
 	var badge=f.to_global(f.icon_rect(foe,foe.pos,0,1).get_center())

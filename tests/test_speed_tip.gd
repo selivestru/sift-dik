@@ -43,7 +43,9 @@ func run():
 		field.pointer=field.to_local(card.to_global(card.speed_rect.get_center()))
 		field.update_focus()
 		check(field.hover==slot)
-		check_tip(card,speeds[i])
+		# На картах в руке подсказок нет.
+		table.update_tips(card.to_global(card.speed_rect.get_center()))
+		check(!table.tooltip.visible)
 		field.cancel()
 	table.return_home()
 	table.menu.go(table.menu.Page.CARDS)

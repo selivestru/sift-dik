@@ -167,11 +167,10 @@ func update_tips(point):
 	var skills=[]
 	var cursor=to_local(point)
 	if card:
-		# При перелистывании предыдущая карта ещё может быть выше новой.
+		# На картах в руке подсказок нет. Они есть в просмотре по ПКМ.
 		if card.get_parent()==field and !field.mulligan.visible:
-			if field.hover<0 or field.prediction!=null or field.hand[field.hover]!=card:
-				tooltip.hide()
-				return
+			tooltip.hide()
+			return
 		var local=card.to_local(point)
 		if card.spell and card.speed_rect.has_point(local):
 			tooltip.display([card.data.speed],cursor,screen)

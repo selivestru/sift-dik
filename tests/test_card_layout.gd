@@ -61,11 +61,11 @@ func run():
 	var raised=field.hand[6]
 	var emblem=raised.to_global(raised.badge_center(0))
 	table.update_tips(emblem)
-	check(table.tooltip.visible and table.tooltip.keys==["hots"])
+	check(!table.tooltip.visible)
 	var skill=raised.to_global(raised.skill_rect.get_center())
 	if DisplayServer.get_name()!="headless":
 		table.update_tips(skill)
-		check(table.tooltip.visible and table.tooltip.keys==["Эзотерика"])
+		check(!table.tooltip.visible)
 	# Выбор уже перешёл к Майе, а Джози ещё видна на прежнем месте.
 	field.pointer=Vector2(field.hand_x(7,true),field.area.end.y-20)
 	field.update_focus()
