@@ -9,7 +9,6 @@ const SKY=Color("65ddf1")
 const ROSE=Color("ff818b")
 const WHITE=Color("f8eed9")
 const INK=Color("0b1322")
-const ARMOR_RAISED=Color("0d5a24")
 const ARMOR_LOWERED=Color("b80000")
 const EDGE=Color("40546b")
 const EYE=Vector2(111,400)
@@ -1610,8 +1609,8 @@ func draw_stat_rail(inner,side,wide,power,life,base,armored):
 		else:
 			draw_rect(stat,fill)
 		var value=life if i else power
-		# На золоте Стойкости бледные оттенки сливаются с фоном, поэтому цвета гуще.
-		var tint=Card.stat_color(value,base.y,Card.WHITE,ARMOR_RAISED,ARMOR_LOWERED) if i and armored else Card.stat_color(value,base.y if i else base.x)
+		# На золоте Стойкости бледный красный сливается с фоном, поэтому он гуще.
+		var tint=Card.stat_color(value,base.y,Card.WHITE,Card.RAISED,ARMOR_LOWERED) if i and armored else Card.stat_color(value,base.y if i else base.x)
 		txt(value,x,center.y,21,tint)
 	draw_rect(Rect2(center.x-UNIT_BORDER*.5,top,UNIT_BORDER,height),GOLD)
 	var seam=rail.position.y if side else rail.end.y
