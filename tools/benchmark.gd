@@ -145,6 +145,17 @@ func run():
 		for i in 2: game.spawn(side,C.JOSY)
 	while field.flights.active: await frame()
 	report("attune")
+	# Жетоны Репутации у обеих сторон, по два подряд.
+	field.clear_board()
+	game.clear_match(0)
+	game.hp=[10,10]
+	for side in 2:
+		for i in 2: game.spawn(side,C.JAMIE)
+	begin()
+	for unit in game.units: game.heal_reputation(unit.side,1,unit)
+	field.flights.begin_round()
+	while field.flights.active: await frame()
+	report("reputation")
 	# Массовый урон по заполненному полю, гибель эфемерных и добор.
 	field.clear_board()
 	game.clear_match(0)

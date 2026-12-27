@@ -226,6 +226,11 @@ func _ready():
 	add_child(crystal)
 	add_child(crystal.ground)
 	move_child(crystal.ground,0)
+	var coin=flights.coin
+	coin.field=self
+	add_child(coin)
+	add_child(coin.ground)
+	move_child(coin.ground,0)
 	add_child(wave.ground)
 	move_child(wave.ground,0)
 	unit_cut.field=self
@@ -692,10 +697,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-12,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*entrance.scale_of(u).x*crowd.scale_of(u).x
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*crowd.scale_of(u).x
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*entrance.scale_of(u).y*crowd.scale_of(u).y
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*crowd.scale_of(u).y
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -841,6 +846,7 @@ func _process(delta):
 		return
 	flights.advance(delta)
 	flights.crystal.advance()
+	flights.coin.advance()
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	entrance.advance(delta)
@@ -1564,18 +1570,24 @@ func deck(side):
 func reserve_center(side,index):
 	return Vector2(1132+index*19,400+(-127 if side else 127))
 
+func reputation_look(side):
+	var value=prediction.displayed_hp[side] if prediction!=null else flights.visible_reputation(side,game.displayed_hp(side))
+	return {"value":value,"size":30 if value<=-100 else 36,"tint":ROSE if side or value<=0 else SKY}
+
 func resources(side):
 	var dir=-1 if side else 1
 	var y=400+dir*100
 	var color=ROSE if side else SKY
-	var p=reputation_pos(side)+flights.shake(side)
+	var p=reputation_pos(side)+flights.shake(side)+flights.coin.jolt(side)
 	if striker!=null and (victim==null or overflow_hit>0) and side!=striker.side and impact_age<IMPACT_TIME:
 		ring(p,52+impact_age*60,Color(ROSE,.4*(1-impact_age/IMPACT_TIME)),Color(ROSE,1-impact_age/IMPACT_TIME))
 	ring(p,49,Color("122235"),color if active_side==side else EDGE,2)
 	ring(p,43,INK,EDGE,1)
 	var current=game.displayed_hp(side)
-	var health=prediction.displayed_hp[side] if prediction!=null else flights.visible_reputation(side,current)
-	txt(health,p.x,p.y,30 if health<=-100 else 36,color if health>0 else ROSE)
+	var look=reputation_look(side)
+	var health=look.value
+	# Над тающим жетоном число рисует reputation_coin.gd.
+	if flights.coin.landed(side)==null: txt(health,p.x,p.y,look.size,look.tint)
 	var change=health-current if prediction!=null else 0
 	if change:
 		var tint=SKY if change>0 else ROSE
@@ -1877,7 +1889,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+entrance.offset(u)+crowd.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+crowd.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -2041,7 +2053,7 @@ func draw_round_intro():
 
 func draw_initiative_light():
 	if active_side>=0:
-		draw_light(reputation_pos(active_side)+flights.shake(active_side),50,ROSE if active_side else SKY)
+		draw_light(reputation_pos(active_side)+flights.shake(active_side)+flights.coin.jolt(active_side),50,ROSE if active_side else SKY)
 	if action_enabled(): draw_light(BUTTON,69,SKY)
 
 func draw_light(p,r,tint):

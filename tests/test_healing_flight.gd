@@ -21,6 +21,8 @@ func run():
 	var field=table.field
 	var g=field.game
 	var fx=field.flights
+	var heard=[]
+	field.sounds.played.connect(func(kind): if kind=="reputation": heard.append(kind))
 	var data=Fixture.spell_fixture("Восстановление Репутации",0)
 	C._cards[TEST_ID]=data
 	data.heal=3
@@ -36,14 +38,26 @@ func run():
 			check(flight.amount==20-before and is_same(flight.source,g.units.back()))
 			# Лечение ждёт посадку Майи и карту Дерека.
 			check(flight.wait>=fx.LANDING)
+			heard.clear()
 			fx.advance(flight.wait)
+			check(!heard)
 			fx.advance(.15)
+			# Звук начинается вместе с жетоном и только один раз.
+			check(heard.size()==1)
 			check(flight.start==g.units.back().pos)
-			check(fx.path_point(flight,1)==field.reputation_pos(side))
-			fx.advance(.41)
-			check(fx.visible_reputation(side,20)==20)
+			check(fx.endpoint(flight)==field.reputation_pos(side))
+			fx.coin.advance()
+			var coin=fx.coin.active[0]
+			check(coin.view.visible and fx.coin.landed(side)==null)
+			fx.advance(.52)
+			fx.coin.advance()
+			check(fx.visible_reputation(side,20)==20 and heard.size()==1)
+			# Жетон лежит в круге, число поверх него уже новое.
+			check(is_same(fx.coin.landed(side),coin) and coin.chips.size()==fx.coin.CHIPS)
+			check(field.reputation_look(side).value==20 and fx.coin.landed(1-side)==null)
 			fx.advance(.7)
-			check(!fx.active)
+			fx.coin.advance()
+			check(!fx.active and !fx.coin.active and fx.coin.jolt(side)==Vector2.ZERO)
 		for speed in ["Быстрое","Медленное","Взрывное"]:
 			Fixture.board(field)
 			data.speed=speed
@@ -64,12 +78,23 @@ func run():
 			fx.advance(.31)
 			if speed=="Взрывное":
 				check(g.play(cards.size()-1,null,side))
-				fx.advance(.26)
+				fx.advance(.37)
 				check(g.hp[side]==19 and fx.visible_reputation(side,19)==16)
 			fx.advance(.4)
 			check(fx.visible_reputation(side,g.hp[side])==g.hp[side])
+	# В начале раунда жетоны нескольких бойцов бьют в круг по очереди.
 	Fixture.board(field)
-	check(!fx.active)
+	g.hp[0]=10
+	for i in 2: g.heal_reputation(0,1,g.units[0])
+	fx.begin_round()
+	check(fx.active[0].wait==0 and fx.active[1].wait==fx.Coin.NEXT and fx.visible_reputation(0,12)==10)
+	fx.advance(.01)
+	fx.advance(fx.Coin.HIT)
+	check(fx.visible_reputation(0,12)==11)
+	fx.advance(fx.Coin.HIT)
+	check(fx.visible_reputation(0,12)==12)
+	Fixture.board(field)
+	check(!fx.active and !fx.coin.active)
 	C._cards.erase(TEST_ID)
 	if !failed: print("PASS healing_flight")
 	quit(int(failed))

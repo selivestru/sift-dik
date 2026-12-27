@@ -208,7 +208,7 @@ func draw_light():
 		spot(e.slot,Vector2.ONE*17,CYAN,.75*exp(-late*3.2)*power)
 
 # Осколок — вытянутый октаэдр. Каждая грань освещена отдельно.
-func draw_shard(p,size,basis,tint,opacity):
+static func draw_shard(layer,p,size,basis,tint,opacity):
 	var points=CORNERS.map(func(c): return basis*c)
 	for cap in 2:
 		for i in 4:
@@ -221,7 +221,7 @@ func draw_shard(p,size,basis,tint,opacity):
 			var lit=maxf(0,normal.dot(Vector3(-.5,-.7,.52)))
 			var color=tint.darkened(.62).lerp(tint,minf(1,lit*1.25)).lerp(Color.WHITE,pow(lit,7)*.95)
 			color.a=opacity
-			draw_primitive(PackedVector2Array([p+Vector2(a.x,a.y)*size,p+Vector2(b.x,b.y)*size,p+Vector2(c.x,c.y)*size]),
+			layer.draw_primitive(PackedVector2Array([p+Vector2(a.x,a.y)*size,p+Vector2(b.x,b.y)*size,p+Vector2(c.x,c.y)*size]),
 				PackedColorArray([color,color,color]),PackedVector2Array())
 
 func _draw():
@@ -238,8 +238,8 @@ func _draw():
 				if k<=0 or k>=1: continue
 				var a=i*2.39996+e.spin
 				var p=portrait(e)+Vector2.from_angle(a+k*1.6)*Vector2(86,70)*(1-k*k)-Vector2(0,9*k)
-				draw_shard(p,(4+i%4*1.6)*smoothstep(0,.25,k),Basis(Vector3(cos(a),sin(a),.6).normalized(),t*15+i),CYAN if i%3 else GOLD,smoothstep(0,.2,k))
+				draw_shard(self,p,(4+i%4*1.6)*smoothstep(0,.25,k),Basis(Vector3(cos(a),sin(a),.6).normalized(),t*15+i),CYAN if i%3 else GOLD,smoothstep(0,.2,k))
 		for s in e.shards:
 			if s.age>=s.life: continue
 			var left=1-smoothstep(s.life*.6,s.life,s.age)
-			draw_shard(s.pos-Vector2(0,s.height*LIFT),s.size*(.45+.55*left),Basis(s.axis,s.angle),s.tint,left)
+			draw_shard(self,s.pos-Vector2(0,s.height*LIFT),s.size*(.45+.55*left),Basis(s.axis,s.angle),s.tint,left)

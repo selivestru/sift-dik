@@ -2,13 +2,14 @@ extends Node2D
 
 # Время на посадку бойца, полёт и вспышку в точке попадания.
 const Crystal=preload("res://animations/attune_crystal.gd")
+const Coin=preload("res://animations/reputation_coin.gd")
 const LAUNCH=.13
 const HIT=.55
 const END=.82
-const HEAL_END=1.21
-const MINT=Color("59ffb4")
 const Fonts=preload("res://ui/fonts.gd")
 enum Kind { ENERGY, MARK, HEAL, BOOST, DAMAGE, DELAY }
+# Снаряды урона рисует hit_styles.gd, Эзотерику — attune_crystal.gd, Репутацию — reputation_coin.gd.
+const DRAWN_APART=[Kind.DAMAGE,Kind.ENERGY,Kind.HEAL]
 # Самый яркий звон записи приходится на 0,375 с и совпадает с заполнением ячейки.
 const ATTUNE_SOUND=Crystal.HIT-.375
 const SPLIT=HIT-.14
@@ -30,12 +31,14 @@ const BLAST=.62
 var fire=Node2D.new()
 var styles=preload("res://animations/hit_styles.gd").new()
 var crystal=Crystal.new()
+var coin=Coin.new()
 var impacts=[]
 var active=[]
 # Розыгрыш показываем по шагам: посадка бойца, затем его эффекты по одному.
 # Модель уже всё посчитала, поэтому задержка есть только на экране.
 const LANDING=.34
 const STEP=HIT+.15
+const PACE={Kind.ENERGY:Crystal.HIT+.15,Kind.HEAL:Coin.HIT+.15}
 const FETCH=.60
 const SPELL_FETCH=.75
 # Созданная карта появляется на месте погибшего бойца, задерживается и уходит в руку.
@@ -158,7 +161,7 @@ func launch(kind,source,details):
 	var spell=source.has("speed")
 	var start=field.spells.flight_origin(source) if spell else source.pos
 	var from_queue=spell and source.speed!="Взрывное"
-	active.append({"kind":kind,"source":source,"wait":take_turn(source,Crystal.HIT+.15 if kind==Kind.ENERGY else STEP),"age":LAUNCH if from_queue else 0.0,
+	active.append({"kind":kind,"source":source,"wait":take_turn(source,PACE.get(kind,STEP)),"age":LAUNCH if from_queue else 0.0,
 		"duration_scale":field.PRESENTATION_DURATION_SCALE if from_queue else 1.0,
 		"start":start}.merged(details))
 
@@ -206,7 +209,13 @@ func begin_round():
 	styles.clear()
 	# Джози и Джейми уже сработали в модели. Покажем усиление и лечение после раздачи.
 	active=active.filter(func(f): return f.kind in [Kind.BOOST,Kind.HEAL] and f.turn==field.game.turn)
-	for f in active: f.wait=0.0
+	# Жетоны нескольких бойцов бьют в один круг по очереди.
+	var coins=[0,0]
+	for f in active:
+		f.wait=0.0
+		if f.kind==Kind.HEAL:
+			f.wait=coins[f.source.side]*Coin.NEXT
+			coins[f.source.side]+=1
 	queue_redraw()
 	refresh_lights()
 
@@ -239,10 +248,11 @@ func pending_delay(effect):
 
 func heal(source,amount,previous_display):
 	launch(Kind.HEAL,source,{"amount":amount,"previous":previous_display,"turn":field.game.turn})
+	coin.start(active.back())
 
 func visible_reputation(side,current):
 	for f in active:
-		if f.kind==Kind.HEAL and f.source.side==side and f.age<HIT:
+		if f.kind==Kind.HEAL and f.source.side==side and f.age<Coin.HIT:
 			return f.previous
 	return current
 
@@ -261,6 +271,7 @@ func clear():
 	styles.clear()
 	active.clear()
 	crystal.clear()
+	coin.clear()
 	queue_redraw()
 	refresh_lights()
 
@@ -315,12 +326,16 @@ func advance(delta):
 		if f.get("style")==styles.SHOCKWAVE and !f.has("sounded") and (f.age-LAUNCH)*f.duration_scale>=styles.SHOCK_SOUND_DELAY:
 			f.sounded=true
 			field.sounds.play("shockwave")
+		# Удар в записи на 0,66 с, как и у жетона, поэтому звук начинается вместе с ним.
+		if f.kind==Kind.HEAL and !f.has("sounded"):
+			f.sounded=true
+			field.sounds.play("reputation")
 		if f.kind==Kind.ENERGY and !f.has("sounded") and f.age>=ATTUNE_SOUND:
 			f.sounded=true
 			field.sounds.play("attune")
 		var lifetime=HIT if f.kind==Kind.DAMAGE else END
 		if f.kind==Kind.ENERGY: lifetime=Crystal.TAIL
-		if f.kind==Kind.HEAL: lifetime=HEAL_END
+		if f.kind==Kind.HEAL: lifetime=Coin.TAIL
 		if f.kind==Kind.BOOST: lifetime=BOOST_END
 		if f.age>=lifetime:
 			if f.kind==Kind.DAMAGE:
@@ -348,11 +363,6 @@ func path_point(f,t):
 	var a=f.start
 	var b=endpoint(f)
 	var diff=b-a
-	if f.kind==Kind.HEAL:
-		var direction=1 if f.source.side==0 else -1
-		var lift=95 if f.source.has("speed") else -125
-		var control=a+Vector2(diff.x*.35,direction*lift)
-		return a.bezier_interpolate(control,b+Vector2(138,direction*36),b,t)
 	if f.kind==Kind.BOOST:
 		var rise=Vector2(0,1 if f.target.side else -1)*minf(diff.length()*.45,96)
 		return a.bezier_interpolate(a+diff*.28+rise,b-diff*.28+rise,b,t)
@@ -378,8 +388,7 @@ func draw_lights():
 	for h in impacts:
 		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
 	for f in ([] if field.intro else active):
-		# Снаряды урона рисует hit_styles.gd, Эзотерику — attune_crystal.gd.
-		if f.wait>0 or f.kind in [Kind.DAMAGE,Kind.ENERGY]: continue
+		if f.wait>0 or f.kind in DRAWN_APART: continue
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
@@ -392,16 +401,12 @@ func draw_lights():
 			continue
 		var tint=GOLD
 		if f.kind==Kind.MARK: tint=PURPLE
-		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.DELAY: tint=LIME
 		if f.age<HIT:
 			glow(path_point(f,t),42,tint,smoothstep(0,LAUNCH,f.age))
 			for i in range(1,9):
 				if t<i*.021: break
 				glow(path_point(f,t-i*.021),24,tint,.35*(1-i/9.0))
-		elif f.kind==Kind.HEAL:
-			var fade=1.0-(f.age-HIT)/(HEAL_END-HIT)
-			glow(endpoint(f),105,MINT,fade*.52)
 		else:
 			var fade=1.0-(f.age-HIT)/(END-HIT)
 			glow(endpoint(f),46 if f.kind==Kind.MARK else 32,tint,fade)
@@ -410,14 +415,12 @@ func _draw():
 	if field.intro:
 		for h in impacts: draw_damage(h)
 		return
-	var labels=[0,0]
 	for i_flight in range(active.size()-1,-1,-1):
 		var f=active[i_flight]
-		if f.wait>0 or f.kind in [Kind.DAMAGE,Kind.ENERGY]: continue
+		if f.wait>0 or f.kind in DRAWN_APART: continue
 		var t=progress(f)
 		var p=path_point(f,t)
 		var tint=GOLD
-		if f.kind==Kind.HEAL: tint=MINT
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.DELAY: tint=LIME
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
@@ -453,19 +456,10 @@ func _draw():
 				for offset in [-3,3]:
 					var tip=p+Vector2(0,offset-3)
 					draw_polyline([tip+Vector2(-7,5),tip,tip+Vector2(7,5)],Color("fff4ac"),3,true)
-			elif f.kind==Kind.HEAL:
-				draw_circle(p,11,Color("0a4c44"),true,-1,true)
-				draw_arc(p,11,0,TAU,40,GOLD,1.6,true)
-				for axis in [Vector2.RIGHT,Vector2.DOWN]:
-					draw_line(p-axis*7,p+axis*7,Color("c2ffe0"),4,true)
 			elif f.kind==Kind.DELAY:
 				Skills.draw_countdown(self,p,11.0,f.effect.turns,false)
 			else:
 				draw_emblem(p,lerpf(EMBLEM,19,smoothstep(.72,1,t)))
-			continue
-		if f.kind==Kind.HEAL:
-			heal_impact(p,f.amount,(f.age-HIT)/(HEAL_END-HIT),labels[f.source.side])
-			if f.amount>0: labels[f.source.side]+=1
 			continue
 		var fade=1-impact
 		if f.kind==Kind.MARK:
@@ -559,22 +553,6 @@ func draw_shards(h,p):
 		var tint=Color("ffe2bd").lerp(RED,minf(1,t*1.8+.25*kick))
 		draw_primitive(PackedVector2Array([pos+spin*1.5,pos+side,pos-spin,pos-side]),
 			PackedColorArray([tint,tint,Color(tint.darkened(.4)),tint]),PackedVector2Array())
-
-func heal_impact(p,amount,t,row):
-	var fade=1.0-smoothstep(.42,1.0,t)
-	var wave=1.0-(1.0-t)*(1.0-t)
-	draw_arc(p,49,0,TAU,96,Color(MINT,fade),3,true)
-	draw_arc(p,49+wave*17,0,TAU,96,Color(MINT,fade*.7),1.8,true)
-	for i in 12:
-		var dir=Vector2.from_angle((i+.5)*TAU/12)
-		var tip=p+dir*(49+wave*(13+7*(i%2)))
-		draw_line(tip-dir*6*fade,tip,Color(GOLD,fade),2,true)
-	# При полной Репутации вспышка есть, а числа нет.
-	if field.prediction!=null or amount<=0: return
-	var pos=p+Vector2(64,5-wave*26-row*28)
-	var label="+"+str(amount)
-	draw_string_outline(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_LEFT,-1,26,6,Color(Color("071529"),fade))
-	draw_string(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_LEFT,-1,26,Color(MINT,fade))
 
 func draw_barrier(f,center):
 	if f.age>=HIT+.25: return

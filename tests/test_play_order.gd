@@ -48,7 +48,7 @@ func run():
 		fx.advance(fx.FETCH-.2)
 		fx.advance(.01)
 		check(fx.fetches.is_empty() and fx.visible_reputation(side,17)==15)
-		fx.advance(fx.HIT)
+		fx.advance(fx.Coin.HIT)
 		check(fx.visible_reputation(side,17)==17)
 		fx.advance(.2)
 		field.update_turn(.01)
