@@ -57,7 +57,7 @@ func _initialize():
 	g.hand=[C.JAMIE]
 	check(g.play(0) and g.hp[0]==18 and g.mana[0]==5)
 	var jamie=g.units.back()
-	check(jamie.power==1 and jamie.life==2)
+	check(jamie.power==1 and jamie.life==1)
 	g.spawn(0,C.JAMIE)
 	g.priority=0
 	advance(g)

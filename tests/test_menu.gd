@@ -74,7 +74,7 @@ func filters():
 	b.toggle_cost(1)
 	check(b.cards.keys()==[C.JAMIE,C.WATERING])
 	click(b.all_factions.get_global_rect().get_center())
-	check(!b.factions and b.cards.keys()==[C.JAMIE,C.SNOW,C.LICE,C.WATERING] and !lily.is_visible_in_tree())
+	check(!b.factions and b.cards.keys()==[C.ARIET,C.JAMIE,C.SNOW,C.LICE,C.WATERING] and !lily.is_visible_in_tree())
 	b.clear_filters()
 	check(b.cards[C.LILY]==lily and lily.is_visible_in_tree())
 	check(b.rarity.selected==0 and b.rarity.text=="Любая")
@@ -240,7 +240,7 @@ func run():
 	await process_frame
 	await process_frame
 	check(menu.title_field.text=="Первые шаги" and menu.browser.costs==[2])
-	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.ARIET,C.JOSY,C.MAYA])
+	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.JOSY,C.MAYA])
 	menu.browser.clear_filters()
 	check(!menu.browser.factions and menu.draft.is_empty())
 	table.request_close()

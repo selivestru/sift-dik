@@ -32,13 +32,13 @@ func _initialize(): call_deferred("run")
 
 func rules():
 	var data=C.lookup(C.ARIET)
-	check(data.energy==2 and data.attack==1 and data.health==1 and data.factions==["hots"])
+	check(data.energy==1 and data.attack==1 and data.health==1 and data.factions==["hots"])
 	check(C.lookup(C.LICE).speed=="Медленное" and C.lookup(C.LICE).energy==1)
 	check(C.related_ids(C.ARIET)==[C.ARIET,C.LICE] and C.related_ids(C.LICE)==[C.LICE,C.ARIET])
 	for count in 3:
 		var game=fresh()
 		var foes=game.group(1)
-		check(game.play(0,null,0,-1,foes.slice(0,count)) and game.mana[0]==4 and game.priority==1)
+		check(game.play(0,null,0,-1,foes.slice(0,count)) and game.mana[0]==5 and game.priority==1)
 		check(game.stack.is_empty() and game.pending.is_empty())
 		for i in 2: check(turns(foes[i])==([2] if i<count else []))
 
@@ -224,7 +224,7 @@ func interface():
 	field.commit_card(field.hand[0],null)
 	click(foes[1].pos)
 	click(field.BUTTON)
-	check(!picker.active() and g.units.back().card_id==C.ARIET and g.mana[0]==4)
+	check(!picker.active() and g.units.back().card_id==C.ARIET and g.mana[0]==5)
 	check(turns(foes[1])==[2] and foes[0].delayed.is_empty() and g.priority==1)
 	check(field.flights.pending_delay(foes[1].delayed[0]))
 
