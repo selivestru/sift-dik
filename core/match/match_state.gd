@@ -561,11 +561,16 @@ func affected(entry):
 	var team=target_side(data,entry.side)
 	return entry.targets.filter(func(u): return valid_target(u,team))
 
-func apply_spell(entry):
+# Цели исчезли, заклинание сработает впустую.
+func fizzles(entry):
 	var data=card_data(entry.kind)
 	var live=affected(entry)
-	if data.targets>0 and !live: return
-	if data.get("require_all",false) and live.size()!=data.targets: return
+	return (data.targets>0 and !live) or (data.get("require_all",false) and live.size()!=data.targets)
+
+func apply_spell(entry):
+	if fizzles(entry): return
+	var data=card_data(entry.kind)
+	var live=affected(entry)
 	# Урон получают все сразу. Гибели обрабатываем, когда ранения уже нанесены.
 	if data.has("target_damage"):
 		for u in live:

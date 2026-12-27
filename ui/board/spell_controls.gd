@@ -146,6 +146,10 @@ func target_at(point):
 func target_pos(target):
 	return field.reputation_pos(target) if target is int else target.pos
 
+# Выбранные цели, которые ещё на поле: к погибшим луч не ведём.
+func live_targets(entry):
+	return entry.targets.filter(func(u): return game.valid_target(u,game.ANY_TARGET))
+
 func accepts(unit):
 	return game.valid_target(unit,selected_side())
 
@@ -451,15 +455,17 @@ func draw_beams():
 	var tint=Color(ROSE if entry.side else SKY)
 	if selected<0:
 		if !field.flights.has_effects_from(entry):
-			for target in entry.targets: beam(start,beam_end(start,target),tint)
+			for target in live_targets(entry): beam(start,beam_end(start,target),tint)
 		return
 	for target in targets: beam(start,beam_end(start,target),tint,.75)
 	var aimed=target_at(field.pointer)
 	beam(start,beam_end(start,aimed) if aimed!=null and accepts(aimed) else field.pointer,tint)
 
+func icon_texture(kind):
+	if !icons.has(kind): icons[kind]=load("res://art/"+Card.Catalog.lookup(kind).art+"_short.webp")
+	return icons[kind]
+
 func draw_icon(p,entry,waiting,active,radius=ICON_RADIUS,alpha=1.0):
-	if !icons.has(entry.kind):
-		icons[entry.kind]=load("res://art/"+Card.Catalog.lookup(entry.kind).art+"_short.webp")
 	var color=SKY if entry.side==0 else ROSE
 	var points=PackedVector2Array()
 	var uv=PackedVector2Array()
@@ -471,7 +477,7 @@ func draw_icon(p,entry,waiting,active,radius=ICON_RADIUS,alpha=1.0):
 		for i in 9: draw_circle(p,radius+1.5+i*1.4,Color(color,.20*(1-i/9.0)*alpha),false,2.2,true)
 	draw_circle(p+Vector2(0,3),radius+1,Color(0,0,0,.4*alpha),true,-1,true)
 	draw_circle(p,radius,Color(INK,alpha),true,-1,true)
-	draw_polygon(points,[Color(1,1,1,alpha*(.72 if waiting else 1.0))],uv,icons[entry.kind])
+	draw_polygon(points,[Color(1,1,1,alpha*(.72 if waiting else 1.0))],uv,icon_texture(entry.kind))
 	draw_circle(p,radius-4,Color(GOLD,alpha),false,1.6,true)
 	draw_circle(p,radius-1,Color(color,alpha*(.65 if waiting and !active else 1.0)),false,3,true)
 	if alpha<=.6: return
@@ -519,6 +525,7 @@ func draw_caption(entry,edge):
 		elif selected_side()==game.ANY_FIGHTER: note="Выберите любого бойца"
 		if data.targets>1: note+=" %d из %d"%[targets.size()+1,data.targets]
 	elif entry.side: note="Соперник: "+data.name
+	if field.fizzle.holds(entry): note+=" — цели больше нет"
 	if width<150: return
 	var body=Card.Fonts.display
 	var text=data.description.replace("\n"," ")
@@ -548,12 +555,12 @@ func _draw():
 	var left=Vector2((183+640-extent)*.5,400)
 	var right=Vector2((1097+640+extent)*.5,400)
 	if hovered>=0 and hovered<entries.size():
-		for u in entries[hovered].targets: draw_line(icon_pos(hovered),target_pos(u),GOLD,3,true)
+		for u in live_targets(entries[hovered]): draw_line(icon_pos(hovered),target_pos(u),GOLD,3,true)
 	if pressed>=0: draw_line(icon_pos(game.stack.size()+pressed),field.pointer,SKY,3,true)
 	var focus=spotlight()
 	for i in entries.size():
 		var entry=entries[i]
-		if field.flights.styles.moves_icon(entry): continue
+		if field.flights.styles.moves_icon(entry) or field.fizzle.holds(entry): continue
 		draw_icon(shown_pos(entry),entry,i>=game.stack.size() and !is_same(entry,casting),is_same(entry,focus) or i==hovered,radius)
 	if dragging():
 		draw_landing()
@@ -563,7 +570,8 @@ func _draw():
 		return
 	if field.prediction!=null: return
 	if focus!=null:
-		var marked=game.affected(focus) if game.card_data(focus.kind).get("everyone",false) else focus.targets.duplicate()
+		# У выбираемого заклинания цели ещё не записаны, погибших не обводим.
+		var marked=targets.duplicate() if selected>=0 else game.affected(focus)
 		var aimed=target_at(field.pointer) if selected>=0 else null
 		if aimed!=null and accepts(aimed): marked.append(aimed)
 		for target in marked: outline(target,ROSE if focus.side else SKY)

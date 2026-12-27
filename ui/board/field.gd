@@ -90,6 +90,7 @@ var shield=Node2D.new()
 # Гибель эфемерных бойцов: трещины, затем мелкие осколки.
 var crumble=preload("res://animations/ephemeral_break.gd").new()
 var unit_cut=preload("res://animations/unit_cut.gd").new()
+var fizzle=preload("res://animations/spell_fizzle.gd").new()
 var shatter=preload("res://animations/barrier_break.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
@@ -273,6 +274,10 @@ func _ready():
 	add_child(hand_burn)
 	game.card_burned.connect(hand_burn.start)
 	add_child(spells)
+	fizzle.field=self
+	# Осколки летят под соседними значками и подписью. Слой очереди известен только после её добавления.
+	fizzle.z_index=spells.z_index-1
+	add_child(fizzle)
 	add_child(swap)
 	add_child(picker)
 	add_child(deployment)
@@ -331,6 +336,7 @@ func clear_board():
 	shatter.clear()
 	crumble.clear()
 	unit_cut.clear()
+	fizzle.clear()
 	stun_fx.clear()
 	chains.clear()
 	parts.armor_effects.clear()
@@ -842,6 +848,7 @@ func _process(delta):
 	chains.advance(delta)
 	crumble.advance(delta)
 	unit_cut.advance(delta)
+	fizzle.advance(delta)
 	update_turn(delta)
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
 	if busy: update_focus()
@@ -966,6 +973,7 @@ func surrender():
 	deck_boost.clear()
 	hand_burn.clear()
 	unit_cut.clear()
+	fizzle.clear()
 	entrance.clear()
 	crowd.clear()
 	swap.clear()
@@ -1276,6 +1284,15 @@ func continue_exchange():
 		var entry=game.stack.back()
 		spells.resolving_spell=entry
 		dirty=true
+		if game.fizzles(entry):
+			fizzle.start(entry,spells.damage_origin(entry))
+			while fizzle.blocking():
+				await get_tree().process_frame
+				if !is_same(spells.resolving_spell,entry): return
+			game.resolve_next()
+			spells.resolving_spell=null
+			dirty=true
+			continue
 		await get_tree().create_timer(SPELL_HIGHLIGHT,false).timeout
 		if !is_same(spells.resolving_spell,entry): return
 		spells.launch_damage(entry)
