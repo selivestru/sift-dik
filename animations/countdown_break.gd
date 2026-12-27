@@ -1,8 +1,9 @@
 extends RefCounted
 
+# Подогнано под ephemeral_death.wav: на SPLIT удар, на CRUMBLE второй всплеск. После 1,2 с запись почти не слышна.
 const SPLIT=.55
-const CRUMBLE=.94
-const DURATION=1.40
+const CRUMBLE=.70
+const DURATION=1.20
 const EMBER=Color("ff5425")
 const HOT=Color("ffdc91")
 

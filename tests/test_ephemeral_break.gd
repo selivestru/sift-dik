@@ -89,9 +89,10 @@ func run():
 	await finished()
 	check(death_sounds()==1)
 
-	# Отсчёт Триады звучит в момент раскола, гибель от вшей — только ударом.
+	# Раскол звучит и у Триады, и при гибели от вшей. У вшей перед ним слышен удар.
 	var shatter=f.RoundIntro.Shatter
-	check(is_equal_approx(shatter.SPLIT,crumble.SPLIT) and is_equal_approx(shatter.DURATION,crumble.DURATION))
+	check(is_equal_approx(shatter.SPLIT,crumble.SPLIT) and is_equal_approx(shatter.CRUMBLE,crumble.CRUMBLE))
+	check(shatter.DURATION<=f.sounds.players.ephemeral_death.stream.get_length())
 	for own in [true,false]:
 		Fixture.board(f)
 		var doomed=f.game.spawn(0,C.TRIAD if own else C.MAYA)
@@ -108,7 +109,7 @@ func run():
 		while !f.intro.landed:
 			check(heard.is_empty())
 			await process_frame
-		check(heard==(["ephemeral_death"] if own else ["unit"]))
+		check(heard==(["ephemeral_death"] if own else ["unit","ephemeral_death"]))
 
 	# Новая партия не наследует осколки.
 	crumble.start(f.game.units[0])

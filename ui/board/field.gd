@@ -453,8 +453,8 @@ func land_round():
 		flights.impacts.back().row=rows.filter(func(u): return is_same(u,hit.unit)).size()
 		rows.append(hit.unit)
 	if rows: sounds.play("unit")
-	# Раскол по собственному Отсчёту длится столько же, сколько распад эфемерного.
-	if intro.expiring.any(func(u): return u.get("countdown",0)==1): sounds.play("ephemeral_death")
+	# Карта раскалывается позже удара, поэтому у раскола свой звук при любой причине гибели.
+	if intro.expiring: sounds.play("ephemeral_death")
 
 # Временный сценарий до этапа решений соперника. Каждый ход проходит через модель.
 func schedule_turn():
