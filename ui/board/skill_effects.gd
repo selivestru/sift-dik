@@ -2,7 +2,7 @@ extends Node2D
 
 const Abilities=preload("res://core/match/abilities.gd")
 # Номера совпадают с ветвями шейдера. Один прямоугольник на деталь.
-enum Part { BOLT, ARMOR, WARNING }
+enum Part { BOLT, ARMOR }
 @onready var field=get_parent()
 const ARMOR_TIME=1.12
 const LOCK=.76
@@ -122,8 +122,6 @@ func _draw():
 		var strength=attack_strength(u,game.round_owner)
 		var phase=i*.317
 		var quick=Abilities.has_skill(result,"Быстрая атака")
-		if result.get("countdown",0)==1:
-			part(Part.WARNING,field.countdown_point(u),Vector2(48,48),1.0,0)
 		var progress_armor=armor_progress(result)
 		if progress_armor>=0 and progress_armor<1.0:
 			var health=field.unit_stat_cell(u,1)

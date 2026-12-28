@@ -103,8 +103,4 @@ void fragment() {
 	vec4 data=COLOR;
 	if(kind==0) { COLOR=bolt(UV,data.a*512.0,data.g,data.b); }
 	else if(kind==1) { COLOR=armor(UV,data.g); }
-	else if(kind==2) {
-		float glow=1.0-smoothstep(0.26,0.5,length(UV-0.5));
-		COLOR=vec4(1.0,0.08,0.02,glow*(0.6+0.35*sin(TIME*5.0)));
-	}
 }
