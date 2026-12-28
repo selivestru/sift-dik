@@ -10,8 +10,7 @@ var items=[]
 var inventory={}
 var load_failed=false
 
-# У игрока все карты коллекции примерно поровну: по две или три копии. Новую карту добавляйте
-# вместо лишней копии. Первые карты без перемешивания используют тесты, их порядок не меняйте.
+# Составы колод меняет автор, новые карты сюда добавлять не нужно. Первые карты без перемешивания используют тесты, их порядок не меняйте.
 static func player_starter():
 	return [
 		C.LILY,C.SNOW,C.DEREK,C.LOW_BLOW,C.TREMOLO,C.TOGETHER,C.DEREK,C.JOSY,
@@ -20,8 +19,8 @@ static func player_starter():
 		C.LEMON,C.ARIET,C.JAMIE,C.SECRETS,C.WATERING,C.NICK,C.TOMMY,C.JAW_PUNCH,
 		C.BEING_A_DIK,C.LEMON,C.BEING_A_DIK,C.SECRETS,C.WALK,C.WALK,C.LICE,C.TRIAD]
 
-# У соперника все бойцы по три копии. Из заклинаний он применяет только «Кинуть снежком» и «Удар в пах»,
-# остальные четыре добирают колоду до 40 карт. Порядок первых карт используют тесты.
+# Из заклинаний соперник применяет только «Кинуть снежком» и «Удар в пах»,
+# остальные добирают колоду до 40 карт. Порядок первых карт используют тесты.
 static func opponent_starter():
 	return [
 		C.LILY,C.SNOW,C.DEREK,C.LOW_BLOW,C.TREMOLO,C.TOGETHER,C.DEREK,C.SNOW,

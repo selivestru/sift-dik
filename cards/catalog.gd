@@ -27,13 +27,15 @@ const BEING_A_DIK = 23
 const JAMIE = 24
 const WATERING = 25
 const LEMON = 26
+const JACOB = 27
+const DEFEND = 28
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
-	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON]]
+	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -138,7 +140,16 @@ static var _cards = {
 	LEMON: {"name":"Лимон с дерева","art":"lemon","energy":2,"factions":["diks"],"rarity":"Редкая",
 	"quote":"Мне всё ещё это очень нравится, и это довольно успокаивает.",
 	"speed":"Быстрое","targets":1,"power_bonus":2,"health_bonus":2,
-	"description":"Дайте союзнику +2|+2\nдо конца раунда."}
+	"description":"Дайте союзнику +2|+2\nдо конца раунда."},
+	JACOB: {"name":"Джейкоб","portrait_x":0.52,"art":"jacob","energy":4,"factions":["diks"],"rarity":"Редкая",
+	"quote":"Ты теперь один из нас, брат, если нужна помощь — просто скажи",
+	"attack":3,"health":4,"keywords":["Щит"],
+	"description":"Поддержка: до конца раунда\nдайте Щит союзнику,\nкоторого я поддерживаю.",
+	"triggers":{"attack":[{"target":"right","effect":"barrier"}]}},
+	DEFEND: {"name":"Встать на защиту","art":"jacob_defend","energy":5,"factions":["diks"],"rarity":"Обычная",
+	"quote":"Доверяй своим братьям так же, как они доверяют тебе",
+	"speed":"Взрывное","targets":2,"barrier":true,"swap":true,
+	"description":"Поменяйте местами 2 союзников\nи дайте обоим Щит\nдо конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.

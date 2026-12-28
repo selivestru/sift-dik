@@ -113,6 +113,7 @@ var timeout=0.0
 var busy=false
 const PartyEntrance=preload("res://animations/party_entrance.gd")
 var entrance=PartyEntrance.new()
+var places=preload("res://animations/place_swap.gd").new()
 var crowd=preload("res://animations/crowded_row.gd").new()
 var striker=null
 var victim=null
@@ -236,6 +237,8 @@ func _ready():
 	unit_cut.field=self
 	unit_cut.z_index=flights.z_index
 	add_child(unit_cut)
+	places.field=self
+	game.places_swapped.connect(places.add)
 	entrance.field=self
 	entrance.z_index=flights.z_index
 	add_child(entrance)
@@ -351,6 +354,7 @@ func clear_board():
 	deck_boost.clear()
 	hand_burn.clear()
 	entrance.clear()
+	places.clear()
 	crowd.clear()
 	deployment.clear()
 	if choice.visible: choice.finish(-1)
@@ -697,10 +701,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-12,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*crowd.scale_of(u).x
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*crowd.scale_of(u).y
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -850,6 +854,7 @@ func _process(delta):
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	entrance.advance(delta)
+	places.advance(delta)
 	crowd.advance(delta)
 	chains.advance(delta)
 	crumble.advance(delta)
@@ -939,6 +944,7 @@ func _process(delta):
 		if formation_motion!=null and formation_units.any(func(unit): return is_same(unit,u)): continue
 		if intro and intro.expiring and intro.elapsed<RoundIntro.BREAK_END: continue
 		if (crumble.blocking() or unit_cut.blocking()) and !is_same(drag,u): continue
+		if places.move(u): continue
 		var dest=pointer if is_same(drag,u) else destination(u)
 		var wide=1.0 if u.lane>=0 or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
 		if u.pos.distance_squared_to(dest)>.001 or absf(u.wide-wide)>.0001: dirty=true
@@ -981,6 +987,7 @@ func surrender():
 	unit_cut.clear()
 	fizzle.clear()
 	entrance.clear()
+	places.clear()
 	crowd.clear()
 	swap.clear()
 	deployment.clear()
@@ -1754,6 +1761,8 @@ func draw_unit_portrait(art,source,side,portrait):
 
 func skill_icons(u,landed=false):
 	var keys=game.Abilities.innate(u).duplicate()
+	# Щит показываем, только пока он не потрачен.
+	keys.erase("Щит")
 	keys.append_array(u.granted)
 	if !landed and flights.pending_mark(u): keys.erase("Уязвимость")
 	if flights.visible_barrier(u): keys.append("Щит")
@@ -1889,7 +1898,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+crowd.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -1910,6 +1919,13 @@ func draw_status_effects(layer):
 		var width=badge_rect(u,center,slots).size.x
 		var data=Color(size.x/255,size.y/255,width/255,1.0 if u.side else .5)
 		layer.draw_texture_rect(white_pixel,Rect2(center-size*.5,size).grow(12),false,data)
+
+# Проходит перед соседом, поэтому рисуется поверх него и отбрасывает тень.
+func draw_stepping(u):
+	var lift=places.rise(u)
+	var size=Vector2(card_width(u),unit_height(u))
+	box(Rect2(unit_center(u)-size*.5+Vector2(9,14)*lift,size).grow(RIM),Color(0,0,0,.45*lift),Color.TRANSPARENT,10)
+	draw_unit(u)
 
 func draw_unit(u):
 	if entrance.hidden(u): return
@@ -2159,7 +2175,8 @@ func _draw():
 			if highlighted(u): draw_unit(u)
 	else:
 		for u in game.units:
-			if !is_same(u,drag) and !is_same(u,striker): draw_unit(u)
+			if !is_same(u,drag) and !is_same(u,striker) and !places.leading(u): draw_unit(u)
+		for step in places.steps: draw_stepping(step.source)
 	for item in swap.debris: swap.Shatter.draw(self,item.unit,swap.Shatter.SPLIT+item.age)
 	# Убитые заклинанием или концом раунда уже ушли из модели.
 	for entry in crumble.entries:

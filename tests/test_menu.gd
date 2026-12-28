@@ -95,7 +95,7 @@ func filters():
 	b.clear_filters()
 	b.kind.select(2)
 	b.refresh()
-	check(b.cards.keys()==[C.SNOW,C.LICE,C.WATERING,C.LEMON,C.WALK,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS,C.BEING_A_DIK])
+	check(b.cards.keys()==[C.SNOW,C.LICE,C.WATERING,C.LEMON,C.WALK,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS,C.DEFEND,C.BEING_A_DIK])
 	b.toggle_cost(4)
 	check(b.cards.keys()==[C.TOGETHER,C.SECRETS])
 	b.kind.select(0)

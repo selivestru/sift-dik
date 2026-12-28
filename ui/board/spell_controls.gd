@@ -229,7 +229,7 @@ func cast_burst(index,victims,side,entry=null):
 	game.play(index,victims,side)
 	casting=null
 	field.dirty=true
-	while field.flights.active or field.impact_pending():
+	while field.flights.active or field.places.blocking() or field.impact_pending():
 		await get_tree().process_frame
 		if !is_same(resolving_spell,entry): return
 	resolving_spell=null

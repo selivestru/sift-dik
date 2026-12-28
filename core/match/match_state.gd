@@ -6,6 +6,8 @@ const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
 # Бойца призвали сразу в атаку. Сигнал приходит после spawned.
 signal reinforced(source,unit)
+# Заклинание поменяло местами двух союзников.
+signal places_swapped(first,second)
 # Боевой ряд полон: этот боец на поле не вышел, его только показывают.
 signal crowded_out(source,unit)
 signal toughness_gained(unit)
@@ -154,6 +156,8 @@ func make_unit(side,card_id,lane=-1):
 		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"blocked":false,"stunned":false,"silenced":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
+	# Собственный Щит есть только с момента выхода и до конца раунда, дальше он не возвращается.
+	u.barrier=Abilities.has_skill(u,"Щит")
 	return u
 
 func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1,grants=[]):
@@ -174,7 +178,24 @@ func summon_attackers(source,cards):
 			crowded_out.emit(source,make_unit(source.side,id))
 			continue
 		combat_width=row+1
-		reinforced.emit(source,spawn(source.side,id,-1,[],row))
+		var unit=spawn(source.side,id,-1,[],row)
+		unit.reinforcement=true
+		reinforced.emit(source,unit)
+
+# Меняются места в бою и на скамейке. Враг напротив остаётся на своей позиции.
+# Принудительный и пробитый блок относятся к позиции, поэтому переходят к новому бойцу.
+func swap_places(first,second):
+	# Оглушённый не может войти в бой.
+	if (first.lane<0 and first.stunned and second.lane>=0) or (second.lane<0 and second.stunned and first.lane>=0): return
+	for key in ["lane","forced","blocked"]:
+		var value=first[key]
+		first[key]=second[key]
+		second[key]=value
+	var i=units.find_custom(func(u): return is_same(u,first))
+	var j=units.find_custom(func(u): return is_same(u,second))
+	units[i]=second
+	units[j]=first
+	places_swapped.emit(first,second)
 
 func finish(result):
 	ending=result
@@ -594,6 +615,7 @@ func apply_spell(entry):
 		if data.get("stun",false): Abilities.stun(self,entry,u)
 		Abilities.round_stats(self,entry,u,data)
 		if data.has("grant_skill"): Abilities.grant_skill(self,entry,u,data.grant_skill)
+	if data.get("swap",false) and live.size()==2: swap_places(live[0],live[1])
 	if data.has("damage"):
 		damage_reputation(1-entry.side,data.damage)
 	if data.has("heal"): heal_reputation(entry.side,data.heal,entry)
@@ -781,13 +803,16 @@ func keep_combat_order(side):
 	for i in units.size():
 		if units[i].side==side and units[i].lane>=0: units[i]=fighters.pop_front()
 
-# После боя на стороне снова не больше шести. Призванные в атаку стоят в конце units,
-# поэтому лишними оказываются только они. Удаление не считается гибелью.
+# После боя на стороне снова не больше шести. Лишними оказываются только призванные в эту атаку,
+# начиная с последнего. Удаление не считается гибелью.
 # Поле вызывает функцию до finish_combat, чтобы показать исчезновение, пока ряд стоит на месте.
 func remove_overflow():
 	var excess=[]
 	if ending or phase!=Phase.STRIKES: return excess
-	for side in 2: excess.append_array(units.filter(func(u): return u.side==side and u.life>0).slice(MAX_UNITS))
+	for side in 2:
+		var alive=units.filter(func(u): return u.side==side and u.life>0)
+		var extra=alive.size()-MAX_UNITS
+		if extra>0: excess.append_array(alive.filter(func(u): return u.has("reinforcement")).slice(-extra))
 	units=units.filter(func(u): return !excess.any(func(v): return is_same(u,v)))
 	return excess
 
@@ -800,6 +825,7 @@ func finish_combat():
 		u.lane=-1
 		u.forced=false
 		u.blocked=false
+		u.erase("reinforcement")
 	combat_width=0
 	phase=Phase.ACTION
 	priority=1-round_owner
