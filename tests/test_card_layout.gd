@@ -14,7 +14,7 @@ func _initialize():
 	call_deferred("run")
 
 func check_hand_layers(field):
-	var layers=[field.halos,field.mist,field.shield,field.shatter,field.parts,
+	var layers=[field.halos,field.mist,field.shield,field.shield.debris,field.parts,
 		field.parts.impact_layer,field.flights,field.flights.lights,field.badges]
 	for layer in layers:
 		var z=layer.z_index

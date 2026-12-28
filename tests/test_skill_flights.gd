@@ -47,7 +47,7 @@ func run():
 			# Соседа толкает, карты другой стороны стоят на месте.
 			check(crystal.push(neighbor).x<0 and crystal.push(game.group(1-side)[0])==Vector2.ZERO)
 			step(fx,.08)
-			check(crystal.place(effect,effect.time).pos.is_equal_approx(Vector2(1132+19*mini(before,2),273 if side else 527)))
+			check(crystal.place(effect,effect.time).pos.is_equal_approx(Vector2(1148+19*mini(before,2),273 if side else 527)))
 			check(!effect.view.visible and crystal.jolt(side)!=Vector2.ZERO and crystal.jolt(1-side)==Vector2.ZERO)
 			check(effect.shards.size()==(15 if before==3 else 30))
 			check(fx.visible_reserve(side,game.reserve[side])==game.reserve[side])

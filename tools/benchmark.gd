@@ -156,6 +156,19 @@ func run():
 	field.flights.begin_round()
 	while field.flights.active: await frame()
 	report("reputation")
+	# Скобы Щита на всех бойцах: посадка, разрушение половины и снятие остальных.
+	field.clear_board()
+	game.clear_match(0)
+	for side in 2:
+		for id in [C.LILY,C.CHICK,C.DEREK,C.MAYA,C.DIK,C.NICK]: game.spawn(side,id)
+	await create_timer(.8).timeout
+	begin()
+	for unit in game.units: game.Abilities.boost(game,unit,unit,0,0,false,true)
+	for i in 90: await frame()
+	for unit in game.group(0): game.Abilities.damage(unit,1,game)
+	for unit in game.group(1): unit.barrier=false
+	while field.shield.effects: await frame()
+	report("shield")
 	# Массовый урон по заполненному полю, гибель эфемерных и добор.
 	field.clear_board()
 	game.clear_match(0)

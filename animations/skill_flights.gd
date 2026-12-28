@@ -322,6 +322,7 @@ func advance(delta):
 			elif f.age+age_step>=LAUNCH: field.dirty=true
 		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
 		f.age+=age_step
+		if f.kind==Kind.BOOST and f.barrier: field.badges.queue_redraw()
 		# В записи волны есть и сбор энергии, и удар, поэтому она стартует до попадания.
 		if f.get("style")==styles.SHOCKWAVE and !f.has("sounded") and (f.age-LAUNCH)*f.duration_scale>=styles.SHOCK_SOUND_DELAY:
 			f.sounded=true
@@ -392,7 +393,7 @@ func draw_lights():
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
-				glow(endpoint(f),77,GOLD,.6*(1.0-smoothstep(SPLIT,HIT+.2,f.age)))
+				glow(endpoint(f),77,GOLD,.3*(1.0-smoothstep(SPLIT,HIT+.2,f.age)))
 			for i in 2:
 				if f.bonus[i]<=0: continue
 				var cell=field.unit_stat_cell(f.target,i)
@@ -424,7 +425,6 @@ func _draw():
 		if f.kind==Kind.MARK: tint=PURPLE
 		if f.kind==Kind.DELAY: tint=LIME
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
-			if f.barrier and f.target.barrier: draw_barrier(f,p)
 			draw_boost(f,p,i_flight)
 			continue
 		if f.age<LAUNCH:
@@ -447,9 +447,7 @@ func _draw():
 			prev=q
 		if f.age<HIT:
 			if f.kind==Kind.BOOST and f.barrier:
-				draw_circle(p,16,Color("38250e"),true,-1,true)
-				draw_arc(p,16,0,TAU,40,GOLD,1.6,true)
-				draw_texture_rect(SHIELD,Rect2(p-Vector2.ONE*13,Vector2.ONE*26),false)
+				draw_shield(self,p,16,26)
 			elif f.kind==Kind.BOOST:
 				draw_circle(p,13,Color("522e0d"),true,-1,true)
 				draw_arc(p,13,0,TAU,40,GOLD,1.5,true)
@@ -554,30 +552,25 @@ func draw_shards(h,p):
 		draw_primitive(PackedVector2Array([pos+spin*1.5,pos+side,pos-spin,pos-side]),
 			PackedColorArray([tint,tint,Color(tint.darkened(.4)),tint]),PackedVector2Array())
 
-func draw_barrier(f,center):
-	if f.age>=HIT+.25: return
-	var open=smoothstep(SPLIT,HIT,f.age)
-	var fade=1.0-smoothstep(HIT,HIT+.25,f.age)
-	var size=Vector2(field.card_width(f.target),field.unit_height(f.target))
-	var half=size*.5+Vector2.ONE*field.RIM
-	var scale_xy=Vector2.ONE*15+(half-Vector2.ONE*15)*open
-	# Силуэт герба расправляется по углам рамки, оставляя портрет видимым.
-	var width=scale_xy.x
-	var height=scale_xy.y
-	var bevel=lerpf(width*.33,6,open)
-	var points=PackedVector2Array()
-	for side in [-1,1]:
-		points.clear()
-		for offset in [Vector2(0,-height),Vector2(width-bevel,-height+4*(1-open)),
-				Vector2(width,-height+bevel),Vector2(width,height-bevel),
-				Vector2(width-bevel,height-5*(1-open)),Vector2(0,height)]:
-			points.append(center+Vector2(side*offset.x,offset.y))
-		draw_polyline(points,Color(GOLD,.42*fade),6,true)
-		draw_polyline(points,Color(Color("fff3ba"),fade),2,true)
-		for edge in [-1,1]:
-			var tip=center+Vector2(side*(width-bevel*.5),edge*(height-bevel*.5))
-			for axis in [Vector2.RIGHT,Vector2.UP]:
-				draw_line(tip-axis*7*fade,tip+axis*7*fade,Color(Color.WHITE,fade),1.7,true)
+func draw_shield(layer,p,radius,size):
+	layer.draw_circle(p,radius,Color("38250e"),true,-1,true)
+	layer.draw_arc(p,radius,0,TAU,40,GOLD,1.6,true)
+	layer.draw_texture_rect(SHIELD,Rect2(p-Vector2.ONE*size*.5,Vector2.ONE*size),false)
+
+# С портрета эмблема Щита уходит на своё место в плашке и там становится значком.
+func docking(f):
+	return f.kind==Kind.BOOST and f.barrier and f.wait<=0 and f.age>=SPLIT and f.age<HIT and f.target.barrier
+
+func dock_point(f):
+	return endpoint(f).lerp(field.shield_point(f.target),smoothstep(SPLIT,HIT,f.age))
+
+# Рисуется слоем плашек, иначе уже открытая плашка закрыла бы эмблему.
+func draw_docking(layer):
+	if field.intro: return
+	for f in active:
+		if !docking(f): continue
+		var t=smoothstep(SPLIT,HIT,f.age)
+		draw_shield(layer,dock_point(f),lerpf(16,field.BADGE_HEIGHT*.5,t),lerpf(26,field.FIELD_ICON_SIZE["Щит"],t))
 
 func draw_boost(f,center,index):
 	var split=smoothstep(SPLIT,HIT,f.age)

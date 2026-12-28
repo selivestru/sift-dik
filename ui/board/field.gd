@@ -18,10 +18,12 @@ var active_side=-1
 var pulse=0.0
 var initiative_light=Node2D.new()
 const BUTTON=Vector2(1150,400)
+# Промежуток между соседними картами: кованые скобы двух Щитов не должны налезать друг на друга.
+const LANE_GAP=24
 const HAND_HOVER_HEIGHT=236
-const BENCH=Rect2(260,598,760,140)
-const FIGHT=Rect2(220,429,840,160)
-const FOE_BENCH=Rect2(260,62,760,140)
+const BENCH=Rect2(240,598,800,140)
+const FIGHT=Rect2(198,429,884,160)
+const FOE_BENCH=Rect2(240,62,800,140)
 # Both fighter gestures use the space between benches, including the centre line.
 const DROP_ZONE=Rect2(FIGHT.position.x-24,FOE_BENCH.end.y,
 	FIGHT.size.x+42,BENCH.position.y-FOE_BENCH.end.y)
@@ -74,7 +76,7 @@ var pointer=Vector2(-500,-500)
 var hover=-1
 var drag=null
 var portraits={}
-const FOE_FIGHT=Rect2(220,211,840,160)
+const FOE_FIGHT=Rect2(198,211,884,160)
 const ZONE_RADIUS=16
 const GLOW_MARGIN=18
 const ZONE_PAD=10.0
@@ -86,12 +88,12 @@ const BENCH_HEIGHT=BENCH.size.y-2*(ZONE_PAD+RIM)
 const BATTLE_HEIGHT=FIGHT.size.y-2*(ZONE_PAD+RIM)
 var halos=Node2D.new()
 var mist=Node2D.new()
-var shield=Node2D.new()
+# Кованые скобы Щита: посадка, разрушение ударом, снятие.
+var shield=preload("res://animations/shield_brackets.gd").new()
 # Гибель эфемерных бойцов: трещины, затем мелкие осколки.
 var crumble=preload("res://animations/ephemeral_break.gd").new()
 var unit_cut=preload("res://animations/unit_cut.gd").new()
 var fizzle=preload("res://animations/spell_fizzle.gd").new()
-var shatter=preload("res://animations/barrier_break.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
 var flights=preload("res://animations/skill_flights.gd").new()
@@ -201,14 +203,11 @@ func _ready():
 	add_child(halos)
 	mist.material=ShaderMaterial.new()
 	mist.material.shader=preload("res://shaders/elusive.gdshader")
-	mist.draw.connect(draw_status_effects.bind(mist))
+	mist.draw.connect(draw_mist)
 	add_child(mist)
-	shield.material=ShaderMaterial.new()
-	shield.material.shader=preload("res://shaders/barrier.gdshader")
-	shield.draw.connect(draw_status_effects.bind(shield))
+	shield.field=self
 	add_child(shield)
-	add_child(shatter)
-	game.barrier_broken.connect(shatter.start)
+	game.barrier_broken.connect(shield.shatter)
 	crumble.field=self
 	game.perished.connect(on_perished)
 	add_child(parts)
@@ -341,7 +340,7 @@ func clear_board():
 	spells.clear()
 	swap.clear()
 	round_hits.clear()
-	shatter.clear()
+	shield.clear()
 	crumble.clear()
 	unit_cut.clear()
 	fizzle.clear()
@@ -647,7 +646,7 @@ func lane_count():
 	return count
 
 func spacing(n):
-	return minf(158,828.0/maxi(1,n))
+	return minf(170,(FIGHT.size.x-12)/maxi(1,n))
 
 func lane_x(i):
 	var n=lane_count()
@@ -655,7 +654,7 @@ func lane_x(i):
 
 # Оглушённые гости могут временно оказаться на скамейке седьмыми, тогда ряд сжимается.
 func bench_x(i,n):
-	return 640+(i-(n-1)*.5)*minf(117,702.0/maxi(1,n))
+	return 640+(i-(n-1)*.5)*minf(95+LANE_GAP,714.0/maxi(1,n))
 
 func update_slots():
 	bench_slot=-1
@@ -700,11 +699,11 @@ func destination(u):
 	return Vector2(bench_x(index,count),132 if u.side else BENCH.get_center().y)
 
 func card_width(u):
-	var width=lerpf(95,spacing(lane_count())-12,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x
+	var width=lerpf(95,spacing(lane_count())-LANE_GAP,u.wide) if u.wide>0.0 else 95.0
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -849,6 +848,7 @@ func _process(delta):
 		end_screen.advance(delta)
 		return
 	flights.advance(delta)
+	shield.advance(delta)
 	flights.crystal.advance()
 	flights.coin.advance()
 	deck_boost.advance(delta)
@@ -954,7 +954,7 @@ func _process(delta):
 		queue_redraw()
 		initiative_light.queue_redraw()
 		mist.queue_redraw()
-		shield.queue_redraw()
+		shield.refresh()
 		parts.queue_redraw()
 		badges.queue_redraw()
 		spells.queue_redraw()
@@ -1239,7 +1239,7 @@ func draw_burst(point,direct):
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or !shatter.effects.is_empty() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or flights.styles.silencing()
+	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or flights.styles.silencing()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1575,7 +1575,7 @@ func deck(side):
 	if pointer.distance_to(p)<50: txt("В колоде",p.x,p.y-71,14,GOLD)
 
 func reserve_center(side,index):
-	return Vector2(1132+index*19,400+(-127 if side else 127))
+	return Vector2(1148+index*19,400+(-127 if side else 127))
 
 func reputation_look(side):
 	var value=prediction.displayed_hp[side] if prediction!=null else flights.visible_reputation(side,game.displayed_hp(side))
@@ -1598,8 +1598,8 @@ func resources(side):
 	var change=health-current if prediction!=null else 0
 	if change:
 		var tint=SKY if change>0 else ROSE
-		box(Rect2(166,y-16,49,32),INK,tint,10)
-		txt("%+d"%change,190,y,18,tint)
+		box(Rect2(161,y-15,35,30),INK,tint,10)
+		txt("%+d"%change,178.5,y,17,tint)
 	txt("РЕПУТАЦИЯ",111,y+dir*70,13,WHITE)
 	txt("СОПЕРНИК" if side else "ВЫ",111,y+dir*91,12,color)
 	var spend=0
@@ -1618,12 +1618,12 @@ func resources(side):
 		mana=intro.energy(side,mana)
 		reserve=intro.saved(side,reserve)
 		var glow=sin(PI*smoothstep(.46,1.24,intro.elapsed))
-		box(Rect2(1057,y-18+mini(0,dir*27),192,63),Color(SKY,.12*glow),Color(SKY,.6*glow),12,1,true)
-	txt(mana,1081,y,23,ROSE if spend>mana else SKY)
+		box(Rect2(1073,y-18+mini(0,dir*27),192,63),Color(SKY,.12*glow),Color(SKY,.6*glow),12,1,true)
+	txt(mana,1097,y,23,ROSE if spend>mana else SKY)
 	for i in 10:
-		box(Rect2(1101+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
+		box(Rect2(1117+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
 	for i in 3: ring(reserve_center(side,i),6,(WHITE if i>=reserve-saved else GOLD) if i<reserve else INK,GOLD,1)
-	txt("ЭНЕРГИЯ",1150,y+dir*50,12,WHITE)
+	txt("ЭНЕРГИЯ",1166,y+dir*50,12,WHITE)
 	draw_set_transform(Vector2.ZERO)
 
 func stat_height(wide):
@@ -1798,6 +1798,13 @@ func mark_point(u):
 	var i=clampi(keys.find("Уязвимость"),0,slots-1)
 	return icon_rect(u,unit_center(u),i,slots).get_center()
 
+# Место Щита в плашке с учётом того, что сам значок ещё в пути.
+func shield_point(u):
+	var keys=skill_icons(u)
+	if !keys.has("Щит"): keys.append("Щит")
+	var slots=mini(keys.size(),skill_slots(u))
+	return icon_rect(u,unit_center(u),mini(keys.find("Щит"),slots-1),slots).get_center()
+
 func badge_points(rect):
 	var c=rect.get_center()
 	var r=rect.size*.5
@@ -1819,6 +1826,7 @@ func draw_badges():
 		for unit in intro.expiring:
 			if intro.elapsed<RoundIntro.LAND+.25:
 				draw_skill_badge(unit,unit.pos,skill_icons(unit),countdown_mark(unit))
+	flights.draw_docking(badges)
 
 # Одно кольцо на бойца: ближайший из собственного отсчёта и наложенных эффектов.
 # При смене раунда показываем прежнее число и меняем его в момент LAND.
@@ -1898,7 +1906,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -1907,18 +1915,18 @@ func status_layer(unit):
 	return null
 
 # Геометрия обновляется вместе с полем. Движением управляет TIME в шейдерах.
-func draw_status_effects(layer):
+func draw_mist():
 	if game.ending or intro: return
 	for i in game.units.size():
 		var u=game.units[i]
 		var result=prediction.units[i] if prediction!=null else u
-		if status_layer(result)!=layer: continue
+		if status_layer(result)!=mist: continue
 		var size=Vector2(card_width(u),unit_height(u))+Vector2.ONE*2*RIM
 		var center=unit_center(u)
 		var slots=mini(skill_icons(result).size(),skill_slots(u))
 		var width=badge_rect(u,center,slots).size.x
 		var data=Color(size.x/255,size.y/255,width/255,1.0 if u.side else .5)
-		layer.draw_texture_rect(white_pixel,Rect2(center-size*.5,size).grow(12),false,data)
+		mist.draw_texture_rect(white_pixel,Rect2(center-size*.5,size).grow(12),false,data)
 
 # Проходит перед соседом, поэтому рисуется поверх него и отбрасывает тень.
 func draw_stepping(u):
@@ -1974,7 +1982,7 @@ func draw_unit(u):
 	if intro and !intro.landed: stats.y+=intro.lost(u)
 	draw_stat_rail(frame.grow(-UNIT_BORDER),u.side,u.wide,stats.x,stats.y,Vector2i(data.attack,data.health),parts.armored(result))
 	if u.forced: box(frame.grow(2),Color.TRANSPARENT,ROSE,7,2)
-	if (active or hit) and impact_age<.24 and !shatter.flashing(u):
+	if (active or hit) and impact_age<.24 and !shield.flashing(u):
 		draw_unit_effect(frame,rect,Color(ROSE if hit else WHITE,.55*pow(1-impact_age/.24,2)))
 	crumble.draw_cracks(u)
 
@@ -1989,7 +1997,7 @@ func placeholder(p,w,h):
 
 func draw_combat_slots():
 	var n=lane_count()
-	var width=spacing(n)-12
+	var width=spacing(n)-LANE_GAP
 	if game.phase==MatchState.Phase.BLOCK and !busy:
 		for i in n:
 			if drag is Dictionary and !game.valid_block_slot(drag,i): continue
@@ -2164,7 +2172,7 @@ func _draw():
 		if attacker.blocked and !stun_fx.holds_lane(attacker.lane) and game.unit_at_lane(1-attacker.side,attacker.lane)==null:
 			var row=FIGHT if attacker.side else FOE_FIGHT
 			var center=Vector2(lane_x(attacker.lane),row.get_center().y)
-			var extent=Vector2(spacing(lane_count())-12,BATTLE_HEIGHT)
+			var extent=Vector2(spacing(lane_count())-LANE_GAP,BATTLE_HEIGHT)
 			box(Rect2(center-extent*.5,extent),Color(INK,.5),Color(GOLD,.5),7)
 			txt("Блок",center.x,center.y,15,GOLD)
 	if spells.selected>=0 or picker.active():
