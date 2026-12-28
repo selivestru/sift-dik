@@ -64,43 +64,8 @@ vec4 bolt(vec2 uv, float width, float power, float seed) {
 	return vec4(color,clamp(light,0.0,1.0)*edge*power);
 }
 
-// Две половины сходятся над здоровьем, затем герб сжимается до размера ячейки.
-vec4 armor(vec2 uv, float t) {
-	vec2 p=(uv-.5)*vec2(160.,118.);
-	float join= smoothstep(.13,.34,t);
-	float shrink=smoothstep(.62,.81,t);
-	float gap=36.*(1.-join);
-	vec2 q=vec2(abs(p.x)-gap,p.y)/mix(1.,.4,shrink);
-	float edge=min(1.,q.x);
-	float bottom=35.-q.x*.60;
-	float outer=23.+8.*(1.-smoothstep(-22.,-13.,q.y));
-	float notch=step(5.,q.x)*step(q.x,14.);
-	float top=-34.+notch*10.;
-	float d=min(min(outer-q.x,edge),min(q.y-top,bottom-q.y));
-	float mask=smoothstep(-.65,.65,d)*smoothstep(.08,.17,t)*(1.-smoothstep(.73,.82,t));
-	float shade=clamp(.58-q.y*.016+.12*sign(p.x),0.,1.);
-	vec3 col=mix(vec3(.39,.17,.015),vec3(1.,.81,.16),shade);
-	col+=.17*(1.-smoothstep(0.,2.,outer-q.x));
-	float sweep=q.y-.33*p.x-mix(55.,-58.,smoothstep(.36,.65,t));
-	col+=vec3(.95,.79,.34)*(1.-smoothstep(4.,8.,abs(sweep)));
-	float pulse=1.-smoothstep(.0,.095,abs(t-.34));
-	float seam=exp(-.14*abs(q.x))*pulse*(1.-smoothstep(29.,53.,abs(p.y)));
-	float halo=exp(-dot(p,p)*.00085)*smoothstep(.1,.3,t)*(1.-smoothstep(.64,.85,t));
-	float flare=exp(-dot(p,p)*.002)*max(0.,1.-abs(t-.78)*14.);
-	float sparks=0.;
-	for(int i=0;i<12;i++){
-		float angle=float(i)*.523599;
-		vec2 dir=vec2(cos(angle),sin(angle));
-		vec2 spark=p-dir*vec2(21.,11.)*(1.+max(0.,t-.75)*(5.+hash(float(i))*5.));
-		sparks+=exp(-dot(spark,spark)*.42)*smoothstep(.74,.8,t)*(1.-smoothstep(.81,1.,t));
-	}
-	vec3 light=mix(vec3(1.,.72,.17),vec3(1.,1.,.86),clamp(seam+sparks+flare,0.,1.));
-	return vec4(mix(light,col,mask)+seam+flare,clamp(mask+seam+halo*.47+flare+sparks,0.,1.));
-}
-
 void fragment() {
 	int kind=int(round(COLOR.r*10.0));
 	vec4 data=COLOR;
 	if(kind==0) { COLOR=bolt(UV,data.a*512.0,data.g,data.b); }
-	else if(kind==1) { COLOR=armor(UV,data.g); }
 }

@@ -9,7 +9,9 @@ const SKY=Color("65ddf1")
 const ROSE=Color("ff818b")
 const WHITE=Color("f8eed9")
 const INK=Color("0b1322")
-const ARMOR_LOWERED=Color("b80000")
+# Число на золоте Стойкости обведено тёмным, поэтому сниженное здоровье светлее обычного красного.
+const ARMOR_LOWERED=Color("ff7f6b")
+const ARMOR_PLATE=preload("res://art/frames/armor_plate.png")
 const EDGE=Color("40546b")
 const EYE=Vector2(111,400)
 var tab_held=false
@@ -219,6 +221,9 @@ func _ready():
 	badges.draw.connect(draw_badges)
 	add_child(badges)
 	add_child(flights)
+	parts.plate.field=self
+	parts.plate.z_index=flights.z_index
+	add_child(parts.plate)
 	var wave=flights.styles.wave
 	add_child(wave)
 	var crystal=flights.crystal
@@ -346,9 +351,7 @@ func clear_board():
 	fizzle.clear()
 	stun_fx.clear()
 	chains.clear()
-	parts.armor_effects.clear()
-	parts.blocks.clear()
-	parts.impact_layer.queue_redraw()
+	parts.plate.clear()
 	flights.clear()
 	deck_boost.clear()
 	hand_burn.clear()
@@ -700,10 +703,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-LANE_GAP,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -955,6 +958,7 @@ func _process(delta):
 		initiative_light.queue_redraw()
 		mist.queue_redraw()
 		shield.refresh()
+		parts.plate.refresh()
 		parts.queue_redraw()
 		badges.queue_redraw()
 		spells.queue_redraw()
@@ -1648,17 +1652,13 @@ func draw_armor_cell(rect,side,radius):
 	var a=rect.position
 	var b=rect.end
 	var points=unit_panel_points(rect,1-side,radius,1) if radius>0 else PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
-	var light=Color("ffcf56")
-	var dark=Color("95500c")
-	var colors=PackedColorArray()
-	for point in points:
-		colors.append(light.lerp(dark,(point.y-a.y)/rect.size.y))
-	draw_polygon(points,colors)
-	for x in [a.x+5,b.x-5]:
-		for y in [a.y+5,b.y-5]:
-			var p=Vector2(x,y)
-			draw_circle(p,2.05,Color("71400c"),true,-1,true)
-			draw_circle(p-Vector2(.3,.4),1.55,Color("fff1af"),true,-1,true)
+	var uv=PackedVector2Array()
+	for point in points: uv.append((point-a)/rect.size)
+	draw_colored_polygon(points,GOLD)
+	draw_polygon(points,[Color.WHITE],uv,ARMOR_PLATE)
+
+func armor_tint(life,base):
+	return Card.stat_color(life,base,Card.WHITE,Card.RAISED,ARMOR_LOWERED)
 
 func draw_stat_rail(inner,side,wide,power,life,base,armored):
 	var rail=stat_rail(inner,side,wide)
@@ -1681,8 +1681,10 @@ func draw_stat_rail(inner,side,wide,power,life,base,armored):
 		else:
 			draw_rect(stat,fill)
 		var value=life if i else power
-		# На золоте Стойкости бледный красный сливается с фоном, поэтому он гуще.
-		var tint=Card.stat_color(value,base.y,Card.WHITE,Card.RAISED,ARMOR_LOWERED) if i and armored else Card.stat_color(value,base.y if i else base.x)
+		if i and armored:
+			parts.plate.write(self,str(value),Vector2(x,center.y),21,armor_tint(value,base.y))
+			continue
+		var tint=Card.stat_color(value,base.y if i else base.x)
 		txt(value,x,center.y,21,tint)
 	draw_rect(Rect2(center.x-UNIT_BORDER*.5,top,UNIT_BORDER,height),GOLD)
 	var seam=rail.position.y if side else rail.end.y
@@ -1906,7 +1908,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null

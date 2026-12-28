@@ -33,8 +33,21 @@ func run():
 		field.paused=false
 		parts._process(.9)
 		check(parts.armored(tough) and !parts.armored(derek))
+		# Герб сел в ячейку: искры летят от неё, карта прижата, блик на готовой пластине ещё не идёт.
+		var plate=parts.plate
+		check(plate.shown().size()==1 and !plate.gains[0].sparks.is_empty() and plate.squash(tough)<1)
+		check(plate.resting().is_empty())
+		plate.refresh()
+		check(plate.views[0].visible and plate.views[0].material.get_shader_parameter("shine")==0.0)
 		parts._process(.3)
 		check(parts.armor_effects.is_empty() and parts.armored(tough))
+		check(plate.resting().size()==1 and is_same(plate.resting()[0],tough) and plate.shown().is_empty())
+		# Блик не просвечивает через затемнение и через карту в руке игрока.
+		field.drag=tough
+		check(plate.resting().is_empty())
+		field.drag=null
+		plate.refresh()
+		check(plate.views[0].material.get_shader_parameter("shine")==1.0)
 		for wide in [0.0,.5,1.0]:
 			tough.wide=wide
 			var attack=field.unit_stat_cell(tough,0)
@@ -61,6 +74,7 @@ func run():
 	check(game.Combat.impact(game,first,second,true)==[0,2])
 	check(parts.blocks.size()==2 and first.life==2 and second.life==4)
 	check(is_same(parts.blocks[0].unit,second) and is_same(parts.blocks[1].unit,first))
+	check(parts.plate.shown().size()==2 and !parts.blocks[0].sparks.is_empty())
 	parts._process(.7)
 	check(!parts.blocks)
 	second.barrier=true

@@ -15,7 +15,7 @@ func _initialize():
 
 func check_hand_layers(field):
 	var layers=[field.halos,field.mist,field.shield,field.shield.debris,field.parts,
-		field.parts.impact_layer,field.flights,field.flights.lights,field.badges]
+		field.parts.plate,field.parts.plate.top,field.flights,field.flights.lights,field.badges]
 	for layer in layers:
 		var z=layer.z_index
 		if layer.get_parent()!=field and layer.z_as_relative:

@@ -2,89 +2,37 @@ extends Node2D
 
 const Abilities=preload("res://core/match/abilities.gd")
 # Номера совпадают с ветвями шейдера. Один прямоугольник на деталь.
-enum Part { BOLT, ARMOR }
+enum Part { BOLT }
 @onready var field=get_parent()
-const ARMOR_TIME=1.12
-const LOCK=.76
 # Высота и отступ совпадают с HEIGHT и INSET в шейдере.
 const BOLT_HEIGHT=68.0
 const BOLT_INSET=20.0
 const BOLT_REACH=7.0
-var armor_effects=[]
-const BLOCK_TIME=.60
-const Fonts=preload("res://ui/fonts.gd")
-var impact_layer=Node2D.new()
-var blocks=[]
+# Герб, пластина Стойкости и её отклик на удар. Слой добавляет поле, он выше огня удара.
+var plate=preload("res://animations/armor_plate.gd").new()
+var armor_effects:
+	get: return plate.gains
+var blocks:
+	get: return plate.blocks
 
 func block_damage(unit):
-	# Стойкость может сработать ещё до конца анимации её получения.
-	armor_effects=armor_effects.filter(func(effect): return !is_same(effect.unit,unit))
-	blocks.append({"unit":unit,"age":0.0})
+	plate.block(unit)
 	field.dirty=true
-	impact_layer.queue_redraw()
-
-func advance_blocks(delta):
-	for i in range(blocks.size()-1,-1,-1):
-		var effect=blocks[i]
-		effect.age+=delta
-		if effect.age>=BLOCK_TIME or !field.game.units.any(func(u): return is_same(u,effect.unit)):
-			blocks.remove_at(i)
-	impact_layer.queue_redraw()
-
-func draw_blocks():
-	if field.prediction!=null or (field.intro and !field.intro.landed): return
-	for effect in blocks:
-		var u=effect.unit
-		var t=effect.age/BLOCK_TIME
-		var fade=1.0-smoothstep(.53,1.0,t)
-		var rect=field.unit_stat_cell(u,1).grow(-1.5)
-		var center=rect.get_center()
-		var direction=-1 if u.side else 1
-		var gold=Color("ffd465")
-		if u.life>0 or effect.age<.24:
-			var pulse=1.0-smoothstep(.05,.58,t)
-			impact_layer.draw_rect(rect,Color(gold,.3*pulse))
-			impact_layer.draw_rect(rect,Color(Color("fff5ba"),pulse),false,2,true)
-			var x=lerpf(rect.position.x+4,rect.end.x-4,smoothstep(0,.48,t))
-			impact_layer.draw_line(Vector2(x+3,rect.position.y),Vector2(x-3,rect.end.y),Color(Color.WHITE,.75*pulse),3,true)
-		for i in 10:
-			var ray=Vector2.from_angle(i*2.4)
-			var tip=center+ray*(9+(1.0-(1.0-t)*(1.0-t))*(17+5*(i%4)))
-			impact_layer.draw_line(tip-ray*7*fade,tip,Color(gold,fade),2*fade,true)
-		var pos=field.unit_center(u)+Vector2(-44,direction*(field.unit_height(u)*.5-32+5*t)-10)
-		var box=Rect2(pos,Vector2(88,21))
-		impact_layer.draw_rect(box,Color(Color("19140e"),.92*fade))
-		impact_layer.draw_rect(box,Color(gold,fade),false,1)
-		impact_layer.draw_string(Fonts.display,pos+Vector2(0,15),"−1 к урону",HORIZONTAL_ALIGNMENT_CENTER,88,15,Color(gold,fade))
 
 func armor(unit,delay=0.0):
-	armor_effects.append({"unit":unit,"age":-delay})
+	plate.gain(unit,delay)
 	field.dirty=true
 
 func armor_progress(unit):
-	for effect in armor_effects:
-		if is_same(effect.unit,unit): return effect.age/ARMOR_TIME
-	return 1.0
+	return plate.progress(unit)
 
 func armored(unit):
-	return Abilities.has_skill(unit,"Стойкость") and armor_progress(unit)>=LOCK
+	return Abilities.has_skill(unit,"Стойкость") and armor_progress(unit)>=plate.LOCK
 
 func _process(delta):
-	if field.paused: return
-	if blocks: advance_blocks(delta)
-	if !armor_effects: return
-	for i in range(armor_effects.size()-1,-1,-1):
-		var effect=armor_effects[i]
-		var before=effect.age
-		effect.age+=delta
-		if before<LOCK*ARMOR_TIME and effect.age>=LOCK*ARMOR_TIME: field.dirty=true
-		if effect.age>=ARMOR_TIME or effect.unit.life<=0: armor_effects.remove_at(i)
-	queue_redraw()
+	if !field.paused: plate.advance(delta)
 
 func _ready():
-	impact_layer.z_index=11
-	impact_layer.draw.connect(draw_blocks)
-	add_child(impact_layer)
 	material=ShaderMaterial.new()
 	material.shader=preload("res://shaders/skill_parts.gdshader")
 
@@ -122,10 +70,6 @@ func _draw():
 		var strength=attack_strength(u,game.round_owner)
 		var phase=i*.317
 		var quick=Abilities.has_skill(result,"Быстрая атака")
-		var progress_armor=armor_progress(result)
-		if progress_armor>=0 and progress_armor<1.0:
-			var health=field.unit_stat_cell(u,1)
-			part(Part.ARMOR,health.get_center(),Vector2(160,118),progress_armor,0)
 		var forward=1 if u.side else -1
 		if quick and strength==1.0: lightning(u,center,half,phase,forward)
 	draw_set_transform(Vector2.ZERO)
