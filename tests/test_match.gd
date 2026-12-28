@@ -86,21 +86,12 @@ func _initialize():
 	check(game.pass_turn(1) and game.pass_turn(0) and game.ending=="Ничья")
 	for side in 2:
 		game.reset(false,side)
-		check(!game.should_auto_pass(side) and !game.should_auto_pass(1-side))
-		game.mana[side]=0
-		check(game.should_auto_pass(side))
 		var unit=game.spawn(side)
-		check(!game.should_auto_pass(side))
 		game.attack_available=false
-		check(game.should_auto_pass(side))
-		game.reserve[side]=1
-		check(!game.should_auto_pass(side))
-		game.reserve[side]=0
 		game.mana[side]=4
 		for i in 5: game.spawn(side)
 		var cards=game.enemy_hand if side else game.hand
 		cards.assign([0])
-		check(!game.should_auto_pass(side))
 		check(!game.play(0,null,side))
 		check(!game.play(0,game.spawn(1-side),side))
 		check(!game.play(0,unit.duplicate(),side))
@@ -115,6 +106,6 @@ func _initialize():
 	Fixture.round_six(game)
 	game.attack_available=false
 	game.mana[0]=1
-	check(game.play(3,game.group(1)[0]) and !game.should_auto_pass(0))
+	check(game.play(3,game.group(1)[0]))
 	if !failed: print("PASS match")
 	quit(int(failed))

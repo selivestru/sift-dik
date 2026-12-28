@@ -23,7 +23,6 @@ func run():
 	Fixture.start(table)
 	table.set_process_input(false)
 	f=table.field
-	f.auto_pass=false
 	var fx=f.card_draw
 	var Intro=f.RoundIntro
 	await create_timer(.8).timeout

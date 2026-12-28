@@ -402,9 +402,6 @@ func _input(e):
 			return_home()
 			get_viewport().set_input_as_handled()
 			return
-		if !field.mulligan.visible and !ended.visible and field.AUTO_BUTTON.has_point(p):
-			field.toggle_auto_pass()
-			return
 	if field.mulligan.visible:
 		field.handle(e)
 		return

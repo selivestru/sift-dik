@@ -63,7 +63,6 @@ func run():
 	table.set_process_input(false)
 	var field=table.field
 	var game=field.game
-	field.auto_pass=false
 	game.decks[0].push_front(TEST_ID)
 	game.deal(0)
 	check(field.hand.back().card_id==TEST_ID)

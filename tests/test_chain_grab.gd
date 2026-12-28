@@ -90,7 +90,6 @@ func run():
 	table.set_process_input(false)
 	Fixture.start(table)
 	f=table.field
-	f.auto_pass=false
 	await player()
 	await opponent()
 	if !failed: print("PASS chain_grab")

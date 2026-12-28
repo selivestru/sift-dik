@@ -18,7 +18,6 @@ func run():
 	Fixture.start(table)
 	table.set_process_input(false)
 	var f=table.field
-	f.auto_pass=false
 	Engine.time_scale=2
 	# Лишний эфемерный гость раскалывается своей анимацией, гостя под Безмолвием рассекает на месте.
 	for side in 2:

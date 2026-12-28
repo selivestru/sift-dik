@@ -24,7 +24,6 @@ func run():
 	var g=field.game
 	var c=g.Catalog
 	var fx=field.fizzle
-	field.auto_pass=false
 	# Осколки под значками очереди, но над полем и плашками.
 	check(fx.z_index<field.spells.z_index and fx.z_index>field.badges.z_index)
 	field.sounds.played.connect(func(kind): heard.append(kind))

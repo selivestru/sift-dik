@@ -21,7 +21,6 @@ func run():
 	Fixture.start(table)
 	table.set_process_input(false)
 	f=table.field
-	f.auto_pass=false
 	g=f.game
 	fx=f.flights
 	await create_timer(.4).timeout

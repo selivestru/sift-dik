@@ -18,7 +18,6 @@ func run():
 	Fixture.start(table)
 	table.set_process_input(false)
 	var f=table.field
-	f.auto_pass=false
 	Engine.time_scale=4
 	# Второй набор — будущая карта, которая зовёт трёх бойцов: двух обычных и эфемерного.
 	for called in [[],[C.DEREK,C.GUESTS,C.MAYA]]:

@@ -125,7 +125,6 @@ func shown():
 	Fixture.start(table)
 	table.set_process_input(false)
 	var f=table.field
-	f.auto_pass=false
 	# Потраченный Щит не остаётся значком навыка.
 	var jacob=f.game.spawn(0,C.JACOB)
 	check(f.skill_icons(jacob)==["Щит"])

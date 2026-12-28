@@ -167,7 +167,6 @@ func interface():
 	table.set_process_input(false)
 	var field=table.field
 	var g=field.game
-	field.auto_pass=false
 	field.pointer=Vector2(-500,-500)
 	g.enemy_hand.clear()
 	var lily=g.group(1)[0]

@@ -116,7 +116,6 @@ func ui():
 	table.set_process_input(false)
 	var f=table.field
 	var g=f.game
-	f.auto_pass=false
 	mouse(Vector2(f.hand_x(4,false),f.area.end.y-20),true)
 	mouse(Vector2(620,350),false)
 	check(f.choice.visible and f.choice.cards.size()==3 and f.busy)

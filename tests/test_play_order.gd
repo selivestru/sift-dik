@@ -20,7 +20,6 @@ func run():
 	var g=field.game
 	var fx=field.flights
 	var c=g.Catalog
-	field.auto_pass=false
 	for side in 2:
 		Fixture.board(field)
 		g.priority=side

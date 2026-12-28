@@ -207,7 +207,7 @@ func interface():
 	field.commit_card(field.hand[0],null)
 	check(picker.active() and g.hand.size()==8 and g.mana[0]==6 and g.units.size()==count)
 	check(field.spells.holds(0) and field.can_cancel() and field.action()=="Без целей")
-	check(!field.can_play(field.hand[2]) and field.auto_wait==0)
+	check(!field.can_play(field.hand[2]))
 	click(g.group(0)[0].pos)
 	check(picker.targets.is_empty() and picker.active())
 	click(foes[0].pos)

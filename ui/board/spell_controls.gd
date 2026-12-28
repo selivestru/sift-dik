@@ -214,7 +214,6 @@ func cast_burst(index,victims,side,entry=null):
 	entry.targets=victims
 	casting=entry
 	field.busy=true
-	field.auto_wait=0
 	field.dirty=true
 	if side: show_preview(entry.kind,Vector2(930,390))
 	await get_tree().create_timer(OPPONENT_HOLD if side else PLAYER_HOLD,false).timeout

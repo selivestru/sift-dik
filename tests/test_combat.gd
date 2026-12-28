@@ -114,25 +114,16 @@ func run():
 	while f.busy: await process_frame
 	check(f.hand.size()==7 and f.game.hand.size()==7)
 	check(f.action()=="Завершить раунд")
-	f.auto_pass=false
 	seed(2)
 	f.reset()
 	Fixture.keep_hand(f)
 	await create_timer(3.8).timeout
-	check(f.game.turn==1 and !f.busy and !f.auto_wait)
-	# Убираем доступную цель для автопаса первых двух раундов:
-	# снежок можно применить даже на пустом столе.
-	for i in f.game.hand.size():
-		f.game.hand[i]=f.game.Catalog.DEREK
-		f.hand[i].setup(f.game.Catalog.DEREK)
-	f.game.decks[0][0]=f.game.Catalog.DEREK
-	f.auto_pass=true
+	check(f.game.turn==1 and !f.busy)
+	# Даже без доступных действий раунд ждёт паса игрока.
+	f.game.mana[0]=0
 	f.schedule_turn()
-	for i in 540:
-		if f.game.turn==3 and !f.busy: break
-		await process_frame
-	check(f.game.turn==3 and f.game.can_act(0) and !f.auto_wait)
-	check(f.hand.size()==7 and f.game.hand.size()==7)
+	await create_timer(1.5).timeout
+	check(f.game.turn==1 and !f.game.passed)
 	Fixture.board(f)
 	for i in 4: f.game.spawn(1)
 	var wounded=f.game.group(1)[2]

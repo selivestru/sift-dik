@@ -19,7 +19,8 @@ var prediction=null
 var active_side=-1
 var pulse=0.0
 var initiative_light=Node2D.new()
-const BUTTON=Vector2(1150,400)
+# Центр правого блока: от него считаются Энергия и жетон атаки.
+const BUTTON=Vector2(1168,400)
 # Промежуток между соседними картами: кованые скобы двух Щитов не должны налезать друг на друга.
 const LANE_GAP=24
 const HAND_HOVER_HEIGHT=236
@@ -45,10 +46,6 @@ var settling=false
 var formation_motion:Tween
 var strike_motion:Tween
 var formation_units=[]
-const AUTO_BUTTON=Rect2(1070,612,164,40)
-var controls_path="" if DisplayServer.get_name()=="headless" else "user://siftdik_controls.cfg"
-var auto_pass=true
-var auto_wait=0.0
 var replacement=null
 var swap=preload("res://ui/board/replacement.gd").new()
 # Карта над полем, но свободного места нет: отпускание начнёт замену.
@@ -188,9 +185,6 @@ func animate_zone(delta):
 var stun_fx=preload("res://ui/board/stun_effect.gd").new()
 
 func _ready():
-	var settings=ConfigFile.new()
-	if controls_path and settings.load(controls_path)==OK:
-		auto_pass=settings.get_value("controls","auto_pass",true)
 	setup_zone_light()
 	initiative_light.show_behind_parent=true
 	initiative_light.draw.connect(draw_initiative_light)
@@ -364,7 +358,6 @@ func clear_board():
 	prediction=null
 	active_side=-1
 	busy=false
-	auto_wait=0.0
 	intro=null
 	card_draw.clear()
 	opponent_wait=0.0
@@ -386,7 +379,6 @@ func dismiss(unit,rate=1.0):
 	dirty=true
 
 func start_intro(snapshot):
-	auto_wait=0.0
 	cancel()
 	intro=snapshot
 	intro.settle(game,round_hits.duplicate())
@@ -401,7 +393,6 @@ func start_intro(snapshot):
 	if hand.size()>intro.hands[0]: hand[intro.hands[0]].hide()
 
 func pass_side(side):
-	auto_wait=0.0
 	var snapshot=RoundIntro.new(game) if game.passed else null
 	round_hits.clear()
 	if !game.pass_turn(side): return
@@ -411,14 +402,6 @@ func pass_side(side):
 	elif !game.ending:
 		if side: tell("Соперник пасует")
 		schedule_turn()
-
-func toggle_auto_pass():
-	auto_pass=!auto_pass
-	var settings=ConfigFile.new()
-	settings.set_value("controls","auto_pass",auto_pass)
-	if controls_path and settings.save(controls_path)!=OK: reject("Не удалось сохранить настройку")
-	dirty=true
-	if !busy: schedule_turn()
 
 func update_turn(delta):
 	if choice.visible:
@@ -452,10 +435,6 @@ func update_turn(delta):
 			busy=false
 			dirty=true
 			opponent_action()
-	elif auto_wait>0 and drag==null and replacement==null and !picker.active():
-		auto_wait=maxf(0.0,auto_wait-delta)
-		if auto_wait==0 and auto_pass and game.should_auto_pass(0):
-			pass_side(0)
 
 # Отложенный урон становится виден вместе с убыванием счётчиков.
 func land_round():
@@ -476,7 +455,6 @@ func land_round():
 # Временный сценарий до этапа решений соперника. Каждый ход проходит через модель.
 func schedule_turn():
 	dirty=true
-	auto_wait=0.0
 	if flights.queue_time>0:
 		busy=true
 		settling=true
@@ -484,10 +462,8 @@ func schedule_turn():
 	if game.phase==MatchState.Phase.RESPONSE: return
 	if game.can_act(1):
 		busy=true
-		opponent_wait=.30 if game.should_auto_pass(1) else .65
+		opponent_wait=.65
 		tell("Ход соперника")
-	elif auto_pass and game.should_auto_pass(0):
-		auto_wait=.5
 
 func first_affordable_fighter():
 	for i in game.enemy_hand.size():
@@ -1004,7 +980,6 @@ func surrender():
 	prediction=null
 	active_side=-1
 	opponent_wait=0.0
-	auto_wait=0.0
 	warning.modulate.a=0
 	game.finish("Поражение")
 	end_screen.open(game.ending)
@@ -1088,7 +1063,6 @@ func commit_card(c,target):
 	if wanted and can_play(c) and picker.enemies():
 		var index=hand.find(c)
 		cancel()
-		auto_wait=0.0
 		picker.open(index,target,wanted)
 		return
 	if target!=null:
@@ -1100,7 +1074,6 @@ func commit_card(c,target):
 	var index=hand.find(c)
 	cancel()
 	busy=true
-	auto_wait=0.0
 	deployment.open(index)
 
 # Враги выбраны: боец выходит на поле, на полной скамейке — через замену.
@@ -1150,7 +1123,6 @@ func action():
 
 func status_text():
 	if spells.resolving_spell!=null: return "Применение заклинания"
-	if auto_wait>0: return "Нет доступных действий • Автопас"
 	if waiting_for_opponent(): return "Ход соперника"
 	if hover>=0 and hand[hover].spell and !game.enough_targets(hand[hover].data,0):
 		return "Нет подходящих целей"
@@ -1579,7 +1551,7 @@ func deck(side):
 	if pointer.distance_to(p)<50: txt("В колоде",p.x,p.y-71,14,GOLD)
 
 func reserve_center(side,index):
-	return Vector2(1148+index*19,400+(-127 if side else 127))
+	return Vector2(BUTTON.x-2+index*19,400+(-127 if side else 127))
 
 func reputation_look(side):
 	var value=prediction.displayed_hp[side] if prediction!=null else flights.visible_reputation(side,game.displayed_hp(side))
@@ -1622,12 +1594,12 @@ func resources(side):
 		mana=intro.energy(side,mana)
 		reserve=intro.saved(side,reserve)
 		var glow=sin(PI*smoothstep(.46,1.24,intro.elapsed))
-		box(Rect2(1073,y-18+mini(0,dir*27),192,63),Color(SKY,.12*glow),Color(SKY,.6*glow),12,1,true)
-	txt(mana,1097,y,23,ROSE if spend>mana else SKY)
+		box(Rect2(BUTTON.x-77,y-18+mini(0,dir*27),186,63),Color(SKY,.12*glow),Color(SKY,.6*glow),12,1,true)
+	txt(mana,BUTTON.x-53,y,23,ROSE if spend>mana else SKY)
 	for i in 10:
-		box(Rect2(1117+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
+		box(Rect2(BUTTON.x-33+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
 	for i in 3: ring(reserve_center(side,i),6,(WHITE if i>=reserve-saved else GOLD) if i<reserve else INK,GOLD,1)
-	txt("ЭНЕРГИЯ",1166,y+dir*50,12,WHITE)
+	txt("ЭНЕРГИЯ",BUTTON.x+16,y+dir*50,12,WHITE)
 	draw_set_transform(Vector2.ZERO)
 
 func stat_height(wide):
@@ -2102,7 +2074,7 @@ func draw_eye():
 func token_position():
 	var t=smoothstep(.18,1.04,intro.elapsed) if intro else 1.0
 	var owner=lerpf(intro.previous_owner,game.round_owner,t) if intro else float(game.round_owner)
-	return Vector2(1244,462-124*owner)
+	return Vector2(BUTTON.x+82,462-124*owner)
 
 func draw_token():
 	var p=token_position()
@@ -2196,10 +2168,6 @@ func _draw():
 	if drag is Dictionary: draw_unit(drag)
 	if striker!=null: draw_unit(striker)
 	draw_impact()
-	box(AUTO_BUTTON,INK,SKY if auto_pass else EDGE,12)
-	txt("Автопас",1125,632,16,WHITE)
-	box(Rect2(1175,622,46,20),Color("246989") if auto_pass else EDGE,INK,10)
-	draw_circle(Vector2(1210 if auto_pass else 1186,632),7,SKY if auto_pass else WHITE)
 	draw_action()
 	if intro:
 		draw_round_intro()

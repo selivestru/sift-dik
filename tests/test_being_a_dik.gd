@@ -138,7 +138,6 @@ func interface():
 	var field=table.field
 	var g=field.game
 	var fx=field.flights
-	field.auto_pass=false
 	field.pointer=Vector2(-500,-500)
 	g.mana[0]=10
 	g.hand[0]=C.BEING_A_DIK

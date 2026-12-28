@@ -77,7 +77,6 @@ func interface():
 	table.set_process_input(false)
 	field=table.field
 	g=field.game
-	field.auto_pass=false
 	await create_timer(.8).timeout
 
 	# Рамка и луч лежат под плашкой навыков.

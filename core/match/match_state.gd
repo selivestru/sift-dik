@@ -321,14 +321,6 @@ func can_pass(side):
 func needs_replacement(side):
 	return group(side).size()==MAX_UNITS
 
-func should_auto_pass(side):
-	if !can_pass(side): return false
-	if can_attack(side) and group(side).any(can_enter): return false
-	var cards=enemy_hand if side else hand
-	for kind in cards:
-		if can_play(card_data(kind),side): return false
-	return true
-
 func pass_turn(side):
 	if !can_pass(side): return false
 	record("pass",side)

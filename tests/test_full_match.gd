@@ -143,7 +143,7 @@ func play_to_end(goal):
 	var first=game.round_owner
 	for frame in 1200:
 		await process_frame
-		if field.busy or field.auto_wait>0: continue
+		if field.busy: continue
 		check_hand()
 		check(field.hand.all(func(c): return c.visible))
 		check(game.enemy_hand.size()<=10)
@@ -182,7 +182,6 @@ func run():
 		table.start_match(null,false)
 		field=table.field
 		game=field.game
-		field.auto_pass=true
 		if goal=="Ничья": calm_opponent()
 		await play_to_end(goal)
 		if failed: break

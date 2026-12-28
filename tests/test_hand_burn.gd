@@ -34,7 +34,6 @@ func run():
 	burn=f.hand_burn
 	var draw=f.card_draw
 	var Intro=f.RoundIntro
-	f.auto_pass=false
 	Engine.time_scale=2
 	await create_timer(.6).timeout
 

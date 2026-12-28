@@ -180,7 +180,6 @@ func run():
 	table.set_process_input(false)
 	Fixture.start(table)
 	f=table.field
-	f.auto_pass=false
 	f.sounds.played.connect(func(kind): heard.append(kind))
 	await opening()
 	await rounds()

@@ -29,7 +29,6 @@ func start():
 	table.start_match(null,false)
 	field=table.field
 	Fixture.board(field)
-	field.auto_pass=false
 	await frames(3)
 
 # Итог появляется сразу и не меняется, когда просыпаются прерванные анимации.

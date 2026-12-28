@@ -27,7 +27,6 @@ func shown_heal():
 	Fixture.start(table)
 	var field=table.field
 	var g=field.game
-	field.auto_pass=false
 	g.spawn(0,C.JAMIE)
 	g.hp=[10,20]
 	field.pass_side(g.priority)

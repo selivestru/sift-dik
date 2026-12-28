@@ -93,7 +93,6 @@ func run():
 	begin()
 	table.start_match(null,false)
 	var field=table.field
-	field.auto_pass=false
 	while field.mulligan.stage!=field.mulligan.Stage.CHOOSE: await frame()
 	report("mulligan")
 	if "--short" in OS.get_cmdline_user_args():

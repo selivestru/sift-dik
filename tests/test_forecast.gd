@@ -29,7 +29,6 @@ func run():
 	Fixture.start(table)
 	table.set_process_input(false)
 	field=table.field
-	field.auto_pass=false
 	var g=field.game
 	var a=g.group(0)
 	var foe=g.group(1)[0]

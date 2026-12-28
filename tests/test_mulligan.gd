@@ -9,7 +9,6 @@ var table
 var field
 var game
 var screen
-var controls_path="user://test_mulligan_controls_%s.cfg" % OS.get_process_id()
 var failed=false
 
 func check(ok):
@@ -152,7 +151,6 @@ func wait_stage(stage):
 func begin_match():
 	table.start_match(null,false)
 	field=table.field
-	field.controls_path=controls_path
 	game=field.game
 	screen=field.mulligan
 
@@ -171,14 +169,14 @@ func check_open():
 
 # Во время полётов ни клавиши, ни щелчки ничего не меняют.
 func ignored_input():
-	var before=[snapshot(game),screen.marked.duplicate(),screen.stage,table.viewing,field.auto_pass]
+	var before=[snapshot(game),screen.marked.duplicate(),screen.stage,table.viewing]
 	key(KEY_SPACE)
 	for i in 4:
 		click(screen.center(i))
 		click(screen.center(i),MOUSE_BUTTON_RIGHT)
 		click(screen.button_rect(i).get_center())
 	click(screen.CONFIRM.get_center())
-	check([snapshot(game),screen.marked,screen.stage,table.viewing,field.auto_pass]==before)
+	check([snapshot(game),screen.marked,screen.stage,table.viewing]==before)
 	check(!table.menu.modal and !paused)
 
 func frozen():
@@ -227,12 +225,8 @@ func interface():
 	click(screen.center(2))
 	check(screen.marked==[false,false,false,false])
 
-	# Переключатель автопаса не действует, Esc открывает и закрывает паузу.
-	var auto=field.auto_pass
+	# Esc открывает и закрывает паузу.
 	var before=snapshot(game)
-	click(field.AUTO_BUTTON.end-Vector2(3,3))
-	check(field.auto_pass==auto and screen.marked==[false,false,false,false])
-	check(!FileAccess.file_exists(controls_path))
 	key(KEY_ESCAPE)
 	check(paused and table.pause.opened)
 	key(KEY_ESCAPE)
@@ -333,10 +327,6 @@ func interface():
 	check(!screen.visible and !field.busy)
 	await frames(60)
 	check(!screen.visible and game.turn==6 and game.phase==game.Phase.ACTION)
-	# После раздачи переключатель работает и записывает настройку.
-	click(field.AUTO_BUTTON.get_center())
-	var saved=ConfigFile.new()
-	check(saved.load(controls_path)==OK and saved.get_value("controls","auto_pass")==field.auto_pass)
 	table.return_home()
 
 func run():
@@ -347,6 +337,5 @@ func run():
 	root.add_child(table)
 	table.set_process_input(false)
 	await interface()
-	if FileAccess.file_exists(controls_path): DirAccess.remove_absolute(controls_path)
 	if !failed: print("PASS mulligan")
 	quit(int(failed))

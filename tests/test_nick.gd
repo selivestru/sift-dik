@@ -160,7 +160,6 @@ func interface():
 	field=table.field
 	g=field.game
 	var fx=field.flights
-	field.auto_pass=false
 	field.pointer=Vector2(-500,-500)
 
 	# Заклинание без целей встаёт в очередь сразу. Волна одна, урон виден у всех.
