@@ -17,6 +17,9 @@ signal toughness_blocked(unit)
 signal barrier_broken(unit)
 signal perished(unit)
 signal unit_boosted(source,target,bonus,barrier,had_barrier)
+signal unit_restored(source,target,amount)
+# Союзник source откликается на выход бойца: его эффекты ждут посадки.
+signal responded(source)
 signal reputation_restored(source,amount,previous_display)
 signal attuned(source,previous)
 signal vulnerability_applied(source,target,already_present)
@@ -168,6 +171,8 @@ func spawn(side,card_id=Catalog.LILY,slot=-1,chosen=[],lane=-1,grants=[]):
 	else: units[slot]=u
 	spawned.emit(u)
 	Abilities.trigger(self,"summon",u,null,null,chosen)
+	for ally in units:
+		if ally.side==side and ally.life>0 and !is_same(ally,u): Abilities.trigger(self,"ally_summon",ally,null,u)
 	return u
 
 # Призванные встают справа от всех атакующих. Скамейка не мешает: важны только шесть мест в бою.
@@ -436,11 +441,19 @@ func valid_targets(targets,data,caster):
 			if is_same(targets[i],targets[j]): return false
 	return true
 
-# Выбранные враги: не больше числа на карте, без повторов, только живые.
-func valid_chosen(chosen,data,side):
-	if chosen.size()>Abilities.chosen_count(data): return false
+# Кого можно выбрать для способности разыгрываемого бойца. replaced уйдёт с поля раньше.
+func chosen_options(rule,side,replaced=null):
+	var team=side if rule.ally else 1-side
+	return units.filter(func(u): return u.side==team and u.life>0 and !is_same(u,replaced))
+
+# Выбранные бойцы: не больше числа на карте, без повторов, только живые.
+func valid_chosen(chosen,data,side,replaced=null):
+	var rule=Abilities.chosen_rule(data)
+	if rule==null: return chosen.is_empty()
+	var options=chosen_options(rule,side,replaced)
+	if chosen.size()>rule.count or (rule.ally and chosen.size()<mini(rule.count,options.size())): return false
 	for i in chosen.size():
-		if chosen[i] is int or !valid_target(chosen[i],1-side): return false
+		if chosen[i] is int or !options.any(func(u): return is_same(u,chosen[i])): return false
 		for j in i:
 			if is_same(chosen[i],chosen[j]): return false
 	return true
@@ -453,7 +466,7 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 	if !can_play(data,side): return false
 	var options=Abilities.choices(data)
 	if (options and choice not in options) or (!options and choice!=-1): return false
-	if !valid_chosen(chosen,card_data(choice) if options else data,side): return false
+	if !valid_chosen(chosen,card_data(choice) if options else data,side,target if needs_replacement(side) else null): return false
 	var cost=data.energy
 	if data.has("speed"):
 		var targets=target if target is Array else ([] if target==null else [target])
@@ -487,7 +500,7 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 		# Разыгранный боец освобождает место в руке до добора.
 		mana[side]-=cost
 		remove_card(index,side)
-		Abilities.trigger(self,"play",unit,data)
+		Abilities.trigger(self,"play",unit,data,null,chosen)
 		passed=false
 		priority=1-side
 		record("replace" if slot>=0 else "summon",side)
@@ -571,12 +584,12 @@ func damage_reputation(side,amount):
 	hp[side]=maxi(0,remaining)
 	if amount>0: damage_dealt.emit(side,amount)
 
-# На кого заклинание подействует прямо сейчас: выбранные цели, все живые бойцы или все союзники фракции.
+# На кого заклинание подействует прямо сейчас: выбранные цели, все живые бойцы, все союзники (all) или союзники фракции.
 func affected(entry):
 	var data=card_data(entry.kind)
 	if data.get("everyone",false): return units.filter(func(u): return u.life>0)
 	if data.has("allies"):
-		return units.filter(func(u): return u.side==entry.side and u.life>0 and data.allies in card_data(u.card_id).factions)
+		return units.filter(func(u): return u.side==entry.side and u.life>0 and (data.allies=="all" or data.allies in card_data(u.card_id).factions))
 	var team=target_side(data,entry.side)
 	return entry.targets.filter(func(u): return valid_target(u,team))
 
@@ -605,11 +618,14 @@ func apply_spell(entry):
 			Abilities.on_death(self,u)
 			if !preview_only and (!in_combat() or u.lane<0):
 				units=units.filter(func(v): return !is_same(v,u))
+		# Репутация не погибает, поэтому считаем только бойцов.
+		if data.has("kill_damage") and live.any(func(u): return !(u is int) and u.life<=0): damage_reputation(1-entry.side,data.kill_damage)
 	if data.has("self_damage"): damage_reputation(entry.side,data.self_damage)
 	for u in live:
 		if u is int or u.life<=0: continue
 		# Безмолвие идёт первым, чтобы не снять остальные эффекты того же заклинания.
 		if data.get("silence",false): Abilities.silence(self,entry,u)
+		if data.get("restore",false): Abilities.restore(self,entry,u)
 		if data.has("delayed_damage"): Abilities.delay(self,entry,u,entry.kind)
 		if data.get("stun",false): Abilities.stun(self,entry,u)
 		Abilities.round_stats(self,entry,u,data)
@@ -847,6 +863,7 @@ func _next_round():
 		if u.round_health: u.life=mini(u.life,data.health+u.granted_health)
 		u.round_health=0
 		u.effects=u.effects.filter(func(e): return !e.temporary)
+		Abilities.regenerate(self,u)
 	for side in 2:
 		reserve[side]=mini(3,reserve[side]+mana[side])
 	turn+=1

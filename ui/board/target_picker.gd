@@ -1,6 +1,6 @@
 extends Node2D
 
-# Выбор врагов для способности бойца при розыгрыше. Карта ждёт в центре поля,
+# Выбор врагов или союзника для способности бойца при розыгрыше. Карта ждёт в центре поля,
 # модель не меняется до подтверждения. Лучи и подписи рисует spell_controls.gd.
 const Card=preload("res://ui/cards/card.gd")
 const CENTER=Vector2(640,400)
@@ -10,6 +10,8 @@ var index=-1
 # Союзник, которого вытеснит боец на полной скамейке.
 var replaced=null
 var limit=0
+# Союзника выбирают обязательно, от врагов можно отказаться.
+var ally=false
 var targets=[]
 var halo=Node2D.new()
 @onready var field=get_parent()
@@ -27,14 +29,12 @@ func active():
 func holds(slot):
 	return active() and slot==index
 
-func enemies():
-	return field.game.units.filter(func(u): return u.side==1 and u.life>0)
-
-func open(slot,victim,count):
+func open(slot,victim,rule):
 	close()
 	index=slot
 	replaced=victim
-	limit=mini(count,enemies().size())
+	ally=rule.ally
+	limit=mini(rule.count,field.game.chosen_options(rule,0,victim).size())
 	card=Card.new()
 	card.setup(field.game.hand[slot])
 	card.show_grants(field.game,slot)
@@ -56,13 +56,13 @@ func close():
 	halo.queue_redraw()
 
 func accepts(unit):
-	return active() and unit.side==1 and unit.life>0
+	return active() and unit.side==(0 if ally else 1) and unit.life>0 and !is_same(unit,replaced)
 
 func chosen(unit):
 	return targets.any(func(t): return is_same(t,unit))
 
 func pick(point):
-	var unit=field.at(point,1)
+	var unit=field.at(point,0 if ally else 1)
 	return unit if unit!=null and accepts(unit) else null
 
 # Повторный щелчок снимает цель. Последняя доступная цель завершает розыгрыш.
@@ -72,6 +72,7 @@ func toggle(unit):
 	if targets.size()==limit: confirm()
 
 func confirm():
+	if ally and targets.size()<limit: return
 	field.finish_pick(index,replaced,targets.duplicate())
 
 func hit(point):

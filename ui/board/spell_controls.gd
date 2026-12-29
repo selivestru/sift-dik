@@ -414,7 +414,7 @@ func draw_swap():
 	write(font,message,rect,27,Card.WHITE)
 	if !swap.side: label_at("ПКМ — вернуть",Vector2(swap.CENTER.x+165*swap.ZOOM+110,400))
 
-# Лучи от карты бойца к выбранным врагам и к курсору.
+# Лучи от карты бойца к выбранным целям и к курсору.
 func draw_picker_beams():
 	var picker=field.picker
 	if field.prediction!=null: return
@@ -437,9 +437,9 @@ func draw_picker():
 	if aimed!=null: outline(aimed,SKY)
 	for i in picker.targets.size():
 		outline(picker.targets[i],SKY)
-	var count=game.Abilities.chosen_count(picker.card.data)
+	var count=game.Abilities.chosen_rule(picker.card.data).count
 	var edge=picker.CENTER.x-165*picker.ZOOM-26
-	write(Card.Fonts.display,"Выберите до %d врагов" % count,Rect2(edge-330,397,330,34),27,Card.WHITE)
+	write(Card.Fonts.display,"Выберите союзника" if picker.ally else "Выберите до %d врагов" % count,Rect2(edge-330,397,330,34),27,Card.WHITE)
 	write(Card.Fonts.body,"Выбрано %d из %d" % [picker.targets.size(),picker.limit],Rect2(edge-330,424,330,20),15,SKY)
 	label_at("ПКМ — вернуть",Vector2(picker.CENTER.x+165*picker.ZOOM+110,400))
 

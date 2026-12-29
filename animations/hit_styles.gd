@@ -7,9 +7,11 @@ const SNOWBALL="snowball"
 const KICK="kick"
 const SHOCKWAVE="shockwave"
 const SILENCE="silence"
+const WATER="water"
+const Water=preload("res://animations/water_shot.gd")
 # Множитель времени полёта: снежок летит мягко, удар длится вместе с замахом.
-const PACE={SNOWBALL:1.5,KICK:1.3,SILENCE:1.3,SHOCKWAVE:SHOCK_HIT*SHOCK_SLOW/.42}
-const LIFE={SNOWBALL:1.30,KICK:.55,SILENCE:.85,SHOCKWAVE:.60*SHOCK_SLOW}
+const PACE={SNOWBALL:1.5,KICK:1.3,SILENCE:1.3,WATER:Water.HIT/.42,SHOCKWAVE:SHOCK_HIT*SHOCK_SLOW/.42}
+const LIFE={SNOWBALL:1.30,KICK:.55,SILENCE:.85,WATER:.60,SHOCKWAVE:.60*SHOCK_SLOW}
 # Волна подогнана под shockwave.wav, секунды от его начала: гул, толчок, главный удар.
 # На экране всё идёт в SHOCK_SLOW раз дольше. Звук не растягиваем, а запускаем позже,
 # чтобы главный удар по-прежнему совпадал.
@@ -27,6 +29,7 @@ var marks=[]
 # Волна по всему полю рисуется отдельно.
 var wave=preload("res://animations/secret_wave.gd").new()
 # Безмолвие рисуется без шейдера ударов.
+var water=Water.new()
 var hush=preload("res://animations/silence_mark.gd").new()
 var freeze=0.0
 
@@ -41,12 +44,14 @@ func clear():
 	marks.clear()
 	freeze=0.0
 	wave.clear()
+	water.clear()
 	hush.queue_redraw()
 	queue_redraw()
 
 func land(f):
 	marks.append({"style":f.style,"target":f.victim,"source":f.source,"pos":flights.endpoint(f),
 		"direction":Vector2.ZERO if f.victim==null else (flights.endpoint(f)-f.start).normalized(),"age":0.0,"seed":randf()})
+	if f.style==WATER: water.land(f)
 	if f.style==SHOCKWAVE: wave.strike()
 	if f.style==SNOWBALL: field.sounds.play("snow")
 	if f.style==KICK:
@@ -63,6 +68,7 @@ func advance(delta):
 	for f in flights.active:
 		if f.get("style")==SHOCKWAVE and f.age<flights.HIT: wave.approach((1-flights.progress(f))*SHOCK_HIT*SHOCK_SLOW,f.start)
 	wave.advance(delta)
+	water.advance(delta)
 	if marks:
 		for m in marks: m.age+=delta
 		marks=marks.filter(func(m): return m.age<LIFE[m.style])
@@ -73,6 +79,10 @@ func advance(delta):
 func silencing():
 	return marks.any(func(m): return m.style==SILENCE)
 
+# Рикошет «Ничьей!» попадает в Репутацию отдельно от полёта.
+func splash(side):
+	marks.append({"style":WATER,"target":side,"source":null,"pos":field.reputation_pos(side),"direction":Vector2.ZERO,"age":0.0,"seed":randf()})
+
 func fresh_style(target):
 	for m in marks:
 		if m.age==0 and (m.style==SHOCKWAVE or is_same(m.target,target)): return m.style
@@ -82,10 +92,10 @@ func moves_icon(entry):
 	return flights.active.any(func(f): return is_same(f.source,entry) and f.get("style")==KICK)
 
 func progress(f,t):
-	return t if f.style in [KICK,SHOCKWAVE] else t*(.72+.28*t)
+	return t if f.style in [KICK,SHOCKWAVE,WATER] else t*(.72+.28*t)
 
 func point(f,t):
-	if f.style==SHOCKWAVE: return f.start
+	if f.style in [SHOCKWAVE,WATER]: return f.start
 	var a=f.start
 	var b=flights.endpoint(f)
 	if f.style==KICK:
@@ -101,6 +111,7 @@ func arc(f):
 # Карту подбрасывает по направлению удара и возвращает на место.
 func push(target):
 	var thrown=wave.push(target) if target is Dictionary else Vector2.ZERO
+	if thrown==Vector2.ZERO: thrown=water.push(target)
 	if thrown!=Vector2.ZERO: return thrown
 	for m in marks:
 		if m.style==KICK and is_same(m.target,target) and m.age<.42:
@@ -114,7 +125,7 @@ func squash(target):
 			var t=m.age/.42
 			var k=cos(t*9.5)*pow(1-t,2)
 			return Vector2(1+.10*k,1-.15*k)
-	return Vector2.ONE
+	return water.squash(target)
 
 func part(kind,center,size,t,seed_value,alpha=1.0,angle=0.0):
 	draw_set_transform(center,angle)

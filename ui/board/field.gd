@@ -94,6 +94,7 @@ var shield=preload("res://animations/shield_brackets.gd").new()
 var crumble=preload("res://animations/ephemeral_break.gd").new()
 var unit_cut=preload("res://animations/unit_cut.gd").new()
 var fizzle=preload("res://animations/spell_fizzle.gd").new()
+var heals=preload("res://animations/unit_heal.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
 var flights=preload("res://animations/skill_flights.gd").new()
@@ -231,6 +232,8 @@ func _ready():
 	add_child(coin)
 	add_child(coin.ground)
 	move_child(coin.ground,0)
+	heals.field=self
+	add_child(heals)
 	add_child(wave.ground)
 	move_child(wave.ground,0)
 	unit_cut.field=self
@@ -247,6 +250,8 @@ func _ready():
 	badges.z_index=flights.z_index+2
 	game.unit_boosted.connect(flights.boost)
 	game.reputation_restored.connect(flights.heal)
+	game.unit_restored.connect(heals.start)
+	game.responded.connect(flights.respond)
 	game.attuned.connect(flights.attune)
 	game.vulnerability_applied.connect(flights.mark)
 	warning.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -282,6 +287,8 @@ func _ready():
 	add_child(prices)
 	game.card_burned.connect(hand_burn.start)
 	add_child(spells)
+	flights.styles.water.field=self
+	add_child(flights.styles.water)
 	fizzle.field=self
 	# Осколки летят под соседними значками и подписью. Слой очереди известен только после её добавления.
 	fizzle.z_index=spells.z_index-1
@@ -349,6 +356,7 @@ func clear_board():
 	chains.clear()
 	parts.plate.clear()
 	flights.clear()
+	heals.clear()
 	deck_boost.clear()
 	hand_burn.clear()
 	prices.clear()
@@ -390,6 +398,7 @@ func start_intro(snapshot):
 	crumble.clear()
 	for unit in intro.fading: crumble.start(unit)
 	flights.begin_round()
+	heals.begin_round()
 	flights.queue_time=maxf(flights.queue_time,hand_burn.field_hold())
 	busy=true
 	timeout=0
@@ -511,8 +520,9 @@ func opponent_action():
 			if target!=null:
 				busy=true
 				swap.open(index,1,target)
+				swap.chosen=Opponent.choose_allies(game,game.card_data(game.enemy_hand[index]),target)
 				return
-		if game.play(index,target,1):
+		if game.play(index,target,1,-1,Opponent.choose_allies(game,game.card_data(game.enemy_hand[index]) if index>=0 else {})):
 			enemy_summon_round=game.turn
 			tell("Ваш ход")
 			schedule_turn()
@@ -685,10 +695,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-LANE_GAP,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)
 
 func can_enter(u):
 	return !paused and !busy and u.side==0 and game.can_enter(u)
@@ -836,6 +846,7 @@ func _process(delta):
 	shield.advance(delta)
 	flights.crystal.advance()
 	flights.coin.advance()
+	heals.advance(delta)
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	prices.advance(delta)
@@ -981,6 +992,7 @@ func surrender():
 	cancel()
 	spells.clear()
 	flights.clear()
+	heals.clear()
 	deck_boost.clear()
 	hand_burn.clear()
 	prices.clear()
@@ -1079,11 +1091,11 @@ func commit_card(c,target):
 		cancel()
 		choice.open(hand.find(c),target,0,options)
 		return
-	var wanted=game.Abilities.chosen_count(c.data)
-	if wanted and can_play(c) and picker.enemies():
+	var rule=game.Abilities.chosen_rule(c.data)
+	if rule!=null and can_play(c) and game.chosen_options(rule,0,target):
 		var index=hand.find(c)
 		cancel()
-		picker.open(index,target,wanted)
+		picker.open(index,target,rule)
 		return
 	if target!=null:
 		busy=true
@@ -1096,7 +1108,7 @@ func commit_card(c,target):
 	busy=true
 	deployment.open(index)
 
-# Враги выбраны: боец выходит на поле, на полной скамейке — через замену.
+# Цели выбраны: боец выходит на поле, на полной скамейке — через замену.
 func finish_pick(index,target,chosen):
 	cancel()
 	if target!=null:
@@ -1127,7 +1139,9 @@ func place(u):
 func action():
 	if busy: return "Ход соперника" if waiting_for_opponent() else "…"
 	if game.ending: return "В меню"
-	if picker.active(): return "Без целей" if picker.targets.is_empty() else "Подтвердить"
+	if picker.active():
+		if picker.targets: return "Подтвердить"
+		return "Выбрать цель" if picker.ally else "Без целей"
 	if replacement!=null or spells.selected>=0: return "Выбрать цель"
 	if spells.over_board(): return "Играть"
 	if game.phase==MatchState.Phase.RESPONSE:
@@ -1235,7 +1249,7 @@ func draw_burst(point,direct):
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or flights.styles.silencing()
+	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or flights.styles.silencing() or flights.styles.water.blocking()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1483,7 +1497,7 @@ func handle(e):
 	update_focus()
 
 
-# Пока выбирают врагов, остальные действия недоступны.
+# Пока выбирают цели, остальные действия недоступны.
 func handle_picker(e):
 	if e is InputEventKey:
 		if e.pressed and !e.echo:
@@ -1900,7 +1914,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null

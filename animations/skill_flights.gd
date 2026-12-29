@@ -46,6 +46,8 @@ const CREATE_WAIT=.25
 const CREATE=1.15
 const RISE=.55
 var landed_unit=null
+# Союзники, которые откликнулись на выход бойца. Все эффекты одного союзника идут одним шагом.
+var responders=[]
 var queue_time=0.0
 var fetches=[]
 var lights=Node2D.new()
@@ -67,9 +69,23 @@ func _ready():
 func landing(unit):
 	landed_unit=unit
 
-# Возвращает задержку до начала шага. Ждут только эффекты только что вышедшего бойца.
+func respond(unit):
+	if responder(unit)==null: responders.append({"unit":unit,"wait":null})
+
+func responder(unit):
+	for item in responders:
+		if is_same(item.unit,unit): return item
+	return null
+
+# Возвращает задержку до начала шага. Ждут только эффекты вышедшего бойца и тех, кто на него откликнулся.
 func take_turn(source,duration):
-	if !is_same(source,landed_unit): return 0.0
+	var item=responder(source)
+	if item!=null:
+		if item.wait==null: item.wait=reserve(duration)
+		return item.wait
+	return reserve(duration) if is_same(source,landed_unit) else 0.0
+
+func reserve(duration):
 	var wait=maxf(queue_time,LANDING)
 	queue_time=wait+duration
 	return wait
@@ -146,6 +162,7 @@ func fetch_zoom(f,zoom):
 
 func advance_queue(delta):
 	landed_unit=null
+	responders.clear()
 	queue_time=maxf(0,queue_time-delta)
 	for f in fetches:
 		if f.wait>0: f.wait-=delta
@@ -161,6 +178,7 @@ func advance_queue(delta):
 
 func clear_queue():
 	landed_unit=null
+	responders.clear()
 	queue_time=0.0
 	fetches.clear()
 	field.card_draw.queue_redraw()
@@ -190,9 +208,12 @@ func damage(source,victim,origin):
 	flight.duration_scale=styles.PACE[style]
 
 func impact(target,amount):
+	if target is int and styles.water.hold_reputation(target,amount): return
 	var p=field.reputation_pos(target) if target is int else field.unit_center(target)
 	impacts.append({"target":target,"amount":amount,"pos":p,"age":0.0,"seed":randf(),
 		"style":styles.fresh_style(target)})
+	# Погибшего от воды бойца смывает water_shot.gd.
+	if impacts.back().style==styles.WATER: impacts.back().ghost=false
 	field.dirty=true
 	queue_redraw()
 	refresh_lights()
@@ -210,7 +231,10 @@ func boost(source,target,bonus,barrier,had_barrier):
 	# Щит и прибавки одного заклинания летят к цели вместе.
 	launch(Kind.BOOST,source,{"target":target,"bonus":bonus,"turn":field.game.turn,
 		"barrier":barrier,"hide_barrier":barrier and !had_barrier})
-	if is_same(source,target): active.back().age=SPLIT
+	if is_same(source,target):
+		active.back().age=SPLIT
+		# Собственная прибавка попадает вместе с той, что летит к вышедшему бойцу.
+		if responder(source)!=null: active.back().wait+=SPLIT
 
 func begin_round():
 	z_index=12
@@ -244,6 +268,7 @@ func visible_stats(unit,stats):
 	for f in active:
 		if f.kind==Kind.BOOST and f.age<HIT and is_same(unit,f.target):
 			stats-=f.bonus
+	stats.y-=field.heals.pending(unit)
 	return stats
 
 func attune(source,previous):
@@ -268,7 +293,7 @@ func visible_reputation(side,current):
 	for f in active:
 		if f.kind==Kind.HEAL and f.source.side==side and f.age<Coin.HIT:
 			return f.previous
-	return current
+	return current+styles.water.pending(side)
 
 func charging_spell():
 	for f in active:
@@ -276,7 +301,7 @@ func charging_spell():
 	return null
 
 func has_effects_from(source):
-	return (active+fetches).any(func(f): return is_same(f.get("source"),source)) or field.deck_boost.running(source) or field.hand_burn.running(source)
+	return (active+fetches).any(func(f): return is_same(f.get("source"),source)) or field.heals.running(source) or field.deck_boost.running(source) or field.hand_burn.running(source)
 
 func clear():
 	z_index=12
@@ -401,7 +426,7 @@ func draw_fire():
 
 func draw_lights():
 	for h in impacts:
-		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style==styles.SNOWBALL else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style==styles.SNOWBALL else .22)*pow(1-h.age/.42,2))
+		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style in [styles.SNOWBALL,styles.WATER] else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style in [styles.SNOWBALL,styles.WATER] else .22)*pow(1-h.age/.42,2))
 	for f in ([] if field.intro else active):
 		if f.wait>0 or f.kind in DRAWN_APART: continue
 		var t=progress(f)

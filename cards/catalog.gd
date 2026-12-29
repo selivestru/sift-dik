@@ -31,6 +31,10 @@ const JACOB = 27
 const DEFEND = 28
 const RUSTY = 29
 const PLAN_B = 30
+const JOHN_BOY = 31
+const ELENA = 32
+const BREAKFAST = 33
+const DRAW = 34
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
@@ -38,7 +42,7 @@ const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEU
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
 	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND],
-	[RUSTY, PLAN_B]]
+	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -162,7 +166,27 @@ static var _cards = {
 	PLAN_B: {"name":"План Б","art":"plan_b","energy":2,"factions":["diks"],"rarity":"Легендарная",
 	"quote":"Не нужен нам план Б. Просто поверь. Всё получится.",
 	"speed":"Быстрое","targets":0,"self_damage":3,"allies":"diks","power_bonus":2,
-	"description":"Нанесите 3 ед. урона своей\nРепутации и дайте всем союзным\nДИКам +2|+0 до конца раунда."}
+	"description":"Нанесите 3 ед. урона своей\nРепутации и дайте всем союзным\nДИКам +2|+0 до конца раунда."},
+	JOHN_BOY: {"name":"Джон Бой","art":"john_boy","energy":4,"factions":["diks"],"rarity":"Эпическая",
+	"quote":"Елена тоже моя семья.",
+	"attack":1,"health":4,"keywords":["Восстановление"],
+	"description":"Розыгрыш: полностью восстановите\nздоровье всех союзников.\nКогда вы призываете Елену,\nдаруйте нам обоим +1|+1.",
+	"triggers":{"play":[{"target":"allies","effect":"restore"}],
+		"ally_summon":[{"target":"self","summoned":ELENA,"effect":"grant","power":1,"health":1},
+			{"target":"summoned_ally","summoned":ELENA,"effect":"grant","power":1,"health":1}]}},
+	ELENA: {"name":"Елена","portrait_x":0.48,"art":"elena","energy":3,"factions":["hots"],"rarity":"Редкая",
+	"quote":"Хочешь попробовать со мной?",
+	"attack":2,"health":3,"keywords":[],
+	"description":"Розыгрыш: восстановите 2 ед.\nздоровья союзнику. Если это\nДжон Бой, также дайте ему\nЩит до конца раунда.",
+	"triggers":{"play":[{"target":"chosen_ally","effect":"restore","amount":2,"barrier_for":JOHN_BOY}]}},
+	BREAKFAST: {"name":"Завтрак","art":"breakfast","energy":3,"factions":["diks"],"rarity":"Редкая",
+	"quote":"Налетайте, ребята. После всей этой тяжёлой работы мы заслужили право вот так позавтракать вместе.",
+	"speed":"Медленное","targets":0,"allies":"all","restore":true,
+	"description":"Полностью восстановите\nздоровье всех союзников."},
+	DRAW: {"name":"Ничья!","art":"draw","energy":1,"factions":["hots"],"rarity":"Редкая",
+	"quote":"Блин! Прости. Я целилась тебе в рот.",
+	"speed":"Медленное","targets":1,"target_side":"any","target_damage":1,"kill_damage":1,"hit_style":"water",
+	"description":"Нанесите 1 ед. урона любой цели.\nЕсли она погибнет, нанесите\n1 ед. урона вражеской Репутации."}
 }
 
 # Два варианта отличаются только иллюстрацией.

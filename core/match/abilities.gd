@@ -122,11 +122,30 @@ static func discounts(game,side,kind):
 static func round_stats(game,source,unit,effect):
 	boost(game,source,unit,effect.get("power_bonus",0),effect.get("health_bonus",0),false,effect.get("barrier",false))
 
-# Сколько врагов выбирает игрок при розыгрыше бойца с такими способностями.
-static func chosen_count(data):
-	for rule in data.get("triggers",{}).get("summon",[]):
-		if rule.target=="chosen": return rule.count
-	return 0
+# Кого выбирает игрок при розыгрыше бойца с такими способностями. null, если выбирать некого.
+# От врагов можно отказаться, союзника выбирают обязательно, если он есть.
+static func chosen_rule(data):
+	var triggers=data.get("triggers",{})
+	for rule in triggers.get("summon",[]):
+		if rule.target=="chosen": return {"count":rule.count,"ally":false}
+	for rule in triggers.get("play",[]):
+		if rule.target=="chosen_ally": return {"count":1,"ally":true}
+	return null
+
+static func max_health(unit):
+	return Catalog.lookup(unit.card_id).health+unit.granted_health+unit.round_health
+
+# Лечит раны, но не выше текущего максимума. Без amount восстанавливает здоровье полностью.
+static func restore(game,source,unit,amount=null):
+	var wound=maxi(0,max_health(unit)-unit.life)
+	var gain=wound if amount==null else mini(wound,amount)
+	unit.life+=gain
+	# Здоровая цель тоже показывает эффект, кроме самого источника.
+	if gain or !is_same(source,unit): game.unit_restored.emit(source,unit,gain)
+
+# Навык срабатывает в конце раунда, когда временные прибавки уже сняты.
+static func regenerate(game,unit):
+	if unit.life>0 and has_skill(unit,"Восстановление"): restore(game,unit,unit)
 
 # Отложенный урон висит на самом бойце. Каждое наложение отсчитывается отдельно.
 static func delay(game,source,target,card):
@@ -194,7 +213,8 @@ static func weakest_ally(game,side):
 				best=u
 	return best
 
-static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
+# other — погибший союзник для ally_death или вышедший на поле для ally_summon.
+static func trigger(game,event,source,data=null,other=null,chosen=[]):
 	if source.get("silenced",false): return
 	if event=="summon" and has_skill(source,"Эзотерика"):
 		var previous=game.reserve[source.side]
@@ -202,13 +222,31 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 		game.attuned.emit(source,previous)
 	if data==null: data=Catalog.lookup(source.card_id)
 	for rule in data.get("triggers",{}).get(event,[]):
-		if rule.has("fallen") and (fallen==null or fallen.card_id!=rule.fallen): continue
+		if rule.has("fallen") and (other==null or other.card_id!=rule.fallen): continue
+		if rule.has("summoned") and (other==null or other.card_id!=rule.summoned): continue
+		if event=="ally_summon": game.responded.emit(source)
 		# Целей, выбранных игроком, может быть несколько или ни одной.
 		if rule.target=="chosen":
 			for enemy in chosen:
 				if !game.valid_target(enemy,1-source.side): continue
 				match rule.effect:
 					"delayed_damage": delay(game,source,enemy,rule.card)
+					_: assert(false,"Неизвестный эффект")
+			continue
+		if rule.target=="chosen_ally":
+			for ally in chosen:
+				if !game.valid_target(ally,source.side): continue
+				match rule.effect:
+					"restore":
+						restore(game,source,ally,rule.get("amount"))
+						if ally.card_id==rule.get("barrier_for",-1): boost(game,source,ally,0,0,false,true)
+					_: assert(false,"Неизвестный эффект")
+			continue
+		if rule.target=="allies":
+			for ally in game.units:
+				if ally.side!=source.side or ally.life<=0: continue
+				match rule.effect:
+					"restore": restore(game,source,ally,rule.get("amount"))
 					_: assert(false,"Неизвестный эффект")
 			continue
 		if rule.target=="other_attackers":
@@ -223,6 +261,7 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 			"right": target=game.unit_at_lane(source.side,source.lane+1)
 			"strongest_enemy": target=strongest_enemy(game,source.side)
 			"weakest_ally": target=weakest_ally(game,source.side)
+			"summoned_ally": target=other
 			"self": pass
 			_: assert(false,"Неизвестная цель"); continue
 		# Собственная гибель — единственное событие, где источник уже мёртв.

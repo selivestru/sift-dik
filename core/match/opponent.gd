@@ -36,6 +36,20 @@ static func choose(game,options):
 		return Catalog.CHICK
 	return Catalog.DIK if Catalog.DIK in options else options.front()
 
+# Кого лечить: сначала Джона Боя ради Щита, затем самого раненого.
+static func choose_allies(game,data,replaced=null):
+	var rule=Abilities.chosen_rule(data)
+	if rule==null or !rule.ally: return []
+	var options=game.chosen_options(rule,1,replaced)
+	if options.is_empty(): return []
+	var best=options.front()
+	for unit in options:
+		if _need(unit)>_need(best): best=unit
+	return [best]
+
+static func _need(unit):
+	return Abilities.max_health(unit)-unit.life+(100 if unit.card_id==Catalog.JOHN_BOY and !unit.barrier else 0)
+
 static func arrange(game):
 	var row=game.group(1).filter(game.can_enter)
 	# Ставим поддержку слева от сильного союзника.
