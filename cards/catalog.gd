@@ -35,6 +35,8 @@ const JOHN_BOY = 31
 const ELENA = 32
 const BREAKFAST = 33
 const DRAW = 34
+const LEON = 35
+const HELP_BRO = 36
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
@@ -42,7 +44,8 @@ const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEU
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
 	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND],
-	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW]]
+	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW],
+	[LEON, HELP_BRO], [LEON, JAMIE], [HELP_BRO, JAMIE]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -186,7 +189,17 @@ static var _cards = {
 	DRAW: {"name":"Ничья!","art":"draw","energy":1,"factions":["hots"],"rarity":"Редкая",
 	"quote":"Блин! Прости. Я целилась тебе в рот.",
 	"speed":"Медленное","targets":1,"target_side":"any","target_damage":1,"kill_damage":1,"hit_style":"water",
-	"description":"Нанесите 1 ед. урона любой цели.\nЕсли она погибнет, нанесите\n1 ед. урона вражеской Репутации."}
+	"description":"Нанесите 1 ед. урона любой цели.\nЕсли она погибнет, нанесите\n1 ед. урона вражеской Репутации."},
+	LEON: {"name":"Леон","portrait_x":0.37,"art":"leon","energy":4,"factions":["diks"],"rarity":"Эпическая",
+	"quote":"Дайте ему время. Однажды ты станешь одним из нас.",
+	"attack":3,"health":3,"keywords":["Выбор противника"],
+	"description":"Розыгрыш: вытяните Джейми\nиз колоды.\nКогда вы восстанавливаете свою\nРепутацию, дайте мне +1|+0\nдо конца раунда.",
+	"triggers":{"play":[{"target":"self","effect":"draw_card","card":JAMIE}],
+		"reputation_heal":[{"target":"self","effect":"round_power","amount":1}]}},
+	HELP_BRO: {"name":"Выручай, бро","art":"help_bro","energy":2,"factions":["diks"],"rarity":"Обычная",
+	"quote":"Да ладно тебе! Я уверен, ты сможешь!",
+	"speed":"Взрывное","targets":2,"power_bonus":1,"health_bonus":1,
+	"description":"Дайте двум союзникам +1|+1\nдо конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.

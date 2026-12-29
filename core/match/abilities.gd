@@ -225,6 +225,7 @@ static func trigger(game,event,source,data=null,other=null,chosen=[]):
 		if rule.has("fallen") and (other==null or other.card_id!=rule.fallen): continue
 		if rule.has("summoned") and (other==null or other.card_id!=rule.summoned): continue
 		if event=="ally_summon": game.responded.emit(source)
+		if event=="reputation_heal": game.healing_answered.emit(source)
 		# Целей, выбранных игроком, может быть несколько или ни одной.
 		if rule.target=="chosen":
 			for enemy in chosen:

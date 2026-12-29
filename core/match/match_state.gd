@@ -21,6 +21,8 @@ signal unit_restored(source,target,amount)
 # Союзник source откликается на выход бойца: его эффекты ждут посадки.
 signal responded(source)
 signal reputation_restored(source,amount,previous_display)
+# Боец откликается на восстановление Репутации, о котором только что сообщил reputation_restored.
+signal healing_answered(unit)
 signal attuned(source,previous)
 signal vulnerability_applied(source,target,already_present)
 signal drawn(kind)
@@ -246,6 +248,9 @@ func heal_reputation(side,amount,source=null):
 	# Эффект показывается и при полной Репутации, когда прибавлять нечего.
 	if source!=null:
 		reputation_restored.emit(source,hp[side]-previous,previous_display)
+	# Отклик не зависит от прибавки: при полной Репутации он тоже срабатывает.
+	for unit in units:
+		if unit.side==side and unit.life>0: Abilities.trigger(self,"reputation_heal",unit)
 
 func suits(grant,kind):
 	var data=card_data(kind)

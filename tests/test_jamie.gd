@@ -45,7 +45,7 @@ func shown_heal():
 	await process_frame
 
 func _initialize():
-	check(C.related_ids(C.JAMIE)==[C.JAMIE,C.WATERING,C.LEMON])
+	check(C.related_ids(C.JAMIE)==[C.JAMIE,C.WATERING,C.LEMON,C.LEON,C.HELP_BRO])
 	check(C.related_ids(C.WATERING)==[C.WATERING,C.JAMIE] and C.related_ids(C.LEMON)==[C.LEMON,C.JAMIE])
 	for id in [C.JAMIE,C.WATERING,C.LEMON]:
 		check(C.deck_matches_factions([id],["diks"]) and !C.deck_matches_factions([id],["hots"]))

@@ -252,6 +252,7 @@ func _ready():
 	game.reputation_restored.connect(flights.heal)
 	game.unit_restored.connect(heals.start)
 	game.responded.connect(flights.respond)
+	game.healing_answered.connect(flights.answer_heal)
 	game.attuned.connect(flights.attune)
 	game.vulnerability_applied.connect(flights.mark)
 	warning.mouse_filter=Control.MOUSE_FILTER_IGNORE

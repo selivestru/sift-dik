@@ -48,6 +48,8 @@ const RISE=.55
 var landed_unit=null
 # Союзники, которые откликнулись на выход бойца. Все эффекты одного союзника идут одним шагом.
 var responders=[]
+# Боец, который откликнулся на лечение Репутации, и полёт жетона, которого ждёт его прибавка.
+var answer=null
 var queue_time=0.0
 var fetches=[]
 var lights=Node2D.new()
@@ -235,6 +237,18 @@ func boost(source,target,bonus,barrier,had_barrier):
 		active.back().age=SPLIT
 		# Собственная прибавка попадает вместе с той, что летит к вышедшему бойцу.
 		if responder(source)!=null: active.back().wait+=SPLIT
+	if answer!=null and is_same(answer.unit,source):
+		active.back().after=answer.heal
+		active.back().wait=coin_wait(answer.heal)
+		answer=null
+
+# Прибавка за лечение появляется, когда жетон впечатался в круг Репутации.
+func answer_heal(unit):
+	var heals=active.filter(func(f): return f.kind==Kind.HEAL)
+	answer={"unit":unit,"heal":heals.back()} if heals else null
+
+func coin_wait(heal):
+	return heal.wait+maxf(0,Coin.HIT-heal.age)*heal.duration_scale
 
 func begin_round():
 	z_index=12
@@ -254,6 +268,8 @@ func begin_round():
 		if f.kind==Kind.HEAL:
 			f.wait=coins[f.source.side]*Coin.NEXT
 			coins[f.source.side]+=1
+		# Жетон записан раньше вызванной им прибавки, поэтому его ожидание уже известно.
+		elif f.has("after"): f.wait=coin_wait(f.after)
 	queue_redraw()
 	refresh_lights()
 
