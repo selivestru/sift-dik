@@ -43,7 +43,7 @@ var decks=[[],[]]
 # Выбор фракций не зависит от оставшихся после добора карт.
 var deck_factions=[["diks","hots"],["diks","purple_rose"]]
 var enemy_hand=[]
-# Постоянные прибавки карт вне поля. В руке у каждой карты свой список по её индексу.
+# Постоянные прибавки и снижение стоимости карт вне поля. В руке у каждой карты свой список по её индексу.
 # В колоду карты по ходу матча не попадают, поэтому прибавки общие для всех её подходящих карт.
 var hand_grants=[[],[]]
 var deck_grants=[[],[]]
@@ -220,7 +220,7 @@ func deal(side):
 	draw_to_hand(side,kind,null)
 
 func draw_to_hand(side,kind,source):
-	var grants=matching_grants(side,kind)
+	var grants=matching_grants(side,kind)+Abilities.discounts(self,side,kind)
 	if add_to_hand(side,kind,"draw",grants,source) and source!=null: card_fetched.emit(source)
 
 func draw_card(side,kind,source=null):
@@ -257,11 +257,15 @@ func grants_at(index,side=0):
 # У карты с выбором формы kind — ID показанной формы.
 func hand_stats(index,side=0,kind=-1):
 	var grants=grants_at(index,side)
-	if !grants: return null
+	if !grants.any(func(grant): return grant.power or grant.health): return null
 	var data=card_data((enemy_hand if side else hand)[index] if kind<0 else kind)
 	var stats=Vector2i(data.attack,data.health)
 	for grant in grants: stats+=Vector2i(grant.power,grant.health)
 	return stats
+
+# Данные карты в руке: Энергия с учётом снижения стоимости.
+func hand_data(index,side=0):
+	return Catalog.priced(card_data((enemy_hand if side else hand)[index]),grants_at(index,side))
 
 # Усиливает бойцов фракции на поле, в руке и в колоде. Созданные позже карты прибавку не получают.
 func grant_everywhere(entry,rule):
@@ -445,7 +449,7 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 	var cards=enemy_hand if side else hand
 	if index<0 or index>=cards.size() or reserved(index,side): return false
 	var kind=cards[index]
-	var data=card_data(kind)
+	var data=hand_data(index,side)
 	if !can_play(data,side): return false
 	var options=Abilities.choices(data)
 	if (options and choice not in options) or (!options and choice!=-1): return false
@@ -455,7 +459,7 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 		var targets=target if target is Array else ([] if target==null else [target])
 		if !valid_targets(targets,data,side): return false
 		var entry={"kind":kind,"index":index,"side":side,"speed":data.speed,
-			"targets":targets.duplicate(),"energy":cost}
+			"targets":targets.duplicate(),"energy":cost,"grants":grants_at(index,side)}
 		if data.speed!="Взрывное":
 			_pay_spell(entry)
 			pending.append(entry)
@@ -567,10 +571,12 @@ func damage_reputation(side,amount):
 	hp[side]=maxi(0,remaining)
 	if amount>0: damage_dealt.emit(side,amount)
 
-# На кого заклинание подействует прямо сейчас: выбранные цели или все живые бойцы.
+# На кого заклинание подействует прямо сейчас: выбранные цели, все живые бойцы или все союзники фракции.
 func affected(entry):
 	var data=card_data(entry.kind)
 	if data.get("everyone",false): return units.filter(func(u): return u.life>0)
+	if data.has("allies"):
+		return units.filter(func(u): return u.side==entry.side and u.life>0 and data.allies in card_data(u.card_id).factions)
 	var team=target_side(data,entry.side)
 	return entry.targets.filter(func(u): return valid_target(u,team))
 
@@ -599,6 +605,7 @@ func apply_spell(entry):
 			Abilities.on_death(self,u)
 			if !preview_only and (!in_combat() or u.lane<0):
 				units=units.filter(func(v): return !is_same(v,u))
+	if data.has("self_damage"): damage_reputation(entry.side,data.self_damage)
 	for u in live:
 		if u is int or u.life<=0: continue
 		# Безмолвие идёт первым, чтобы не снять остальные эффекты того же заклинания.

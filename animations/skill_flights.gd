@@ -75,15 +75,20 @@ func take_turn(source,duration):
 	return wait
 
 func fetch(source):
-	fetches.append({"side":source.side,"card":null if source.side else field.hand.back(),
-		"source":source,"wait":fetch_wait(source),"age":0.0})
+	var card=null if source.side else field.hand.back()
+	# Подешевевшая карта летит через центр поля и задерживается там, как в начале раунда.
+	var cheaper=card!=null and field.prices.prepare(card)
+	var time=field.RoundIntro.DRAW_TIME[0]+field.prices.HOLD if cheaper else FETCH
+	fetches.append({"side":source.side,"card":card,"source":source,"wait":fetch_wait(source,time),"age":0.0,"time":time,"cheaper":cheaper})
 	field.dirty=true
 
 # Заклинание сначала усиливает бойцов, затем карты выходят из колоды по одной.
-func fetch_wait(source):
-	if !source.has("speed"): return take_turn(source,FETCH)
-	var earlier=fetches.filter(func(f): return is_same(f.get("source"),source)).size()
-	return maxf(SPELL_FETCH,field.deck_boost.hold(source))+earlier*FETCH+field.hand_burn.from_source(source)*field.hand_burn.GONE
+func fetch_wait(source,time=FETCH):
+	if !source.has("speed"): return take_turn(source,time)
+	var earlier=0.0
+	for f in fetches:
+		if is_same(f.get("source"),source): earlier+=f.time
+	return maxf(SPELL_FETCH,field.deck_boost.hold(source))+earlier+field.hand_burn.from_source(source)*field.hand_burn.GONE
 
 # Лишняя карта выходит из колоды в той же очереди, но занимает больше времени.
 func burn_wait(source):
@@ -92,7 +97,7 @@ func burn_wait(source):
 func create(source):
 	var card=null if source.side else field.hand.back()
 	if card!=null: card.hide()
-	fetches.append({"side":source.side,"card":card,"from":field.unit_center(source),"wait":CREATE_WAIT,"age":0.0})
+	fetches.append({"side":source.side,"card":card,"from":field.unit_center(source),"wait":CREATE_WAIT,"age":0.0,"time":CREATE,"cheaper":false})
 	field.dirty=true
 
 func creating():
@@ -118,11 +123,17 @@ func fetch_of(card):
 	return null
 
 func fetch_time(f):
-	return CREATE if f.has("from") else FETCH
+	return f.time
 
 # Доля пути в руку: из колоды или от погибшего бойца.
 func fetch_progress(f):
 	return smoothstep(RISE if f.has("from") else 0.0,fetch_time(f),f.age)
+
+# Доля пути подешевевшей карты через центр, с остановкой для смены цены.
+func cheap_progress(f):
+	var time=field.RoundIntro.DRAW_TIME[0]
+	var stop=time*field.card_draw.PAUSE
+	return clampf((minf(f.age,stop)+maxf(0,f.age-stop-field.prices.HOLD))/time,0,1)
 
 func fetch_pos(f,dest):
 	var t=fetch_progress(f)
@@ -144,12 +155,15 @@ func advance_queue(delta):
 			f.age+=delta
 	if fetches:
 		fetches=fetches.filter(func(f): return f.age<fetch_time(f))
+		# Вместе с картой уходит её тень.
+		field.card_draw.queue_redraw()
 		field.dirty=true
 
 func clear_queue():
 	landed_unit=null
 	queue_time=0.0
 	fetches.clear()
+	field.card_draw.queue_redraw()
 
 func refresh_lights():
 	lights.queue_redraw()

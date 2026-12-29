@@ -21,7 +21,8 @@ static func add(rows,source,text,skills=[],turns=0):
 # Прибавки карты в руке. На поле те же строки собирает build.
 static func from_grants(grants):
 	var rows=[]
-	for grant in grants: add(rows,grant.kind,"+%d|+%d" % [grant.power,grant.health])
+	for grant in grants:
+		add(rows,grant.kind,"Стоимость −%d" % grant.discount if grant.has("discount") else "+%d|+%d" % [grant.power,grant.health])
 	return rows
 
 # Сначала всё, что ждёт Отсчёта, от ближайшего срока, затем прочие эффекты.

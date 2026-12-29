@@ -30,6 +30,9 @@ var states=[]
 var hits=[]
 var landed=false
 var ticked=false
+# Карта игрока подешевела: весь переход замирает на это время, пока она стоит в центре.
+const PAUSE_AT=DRAW_START[0]+DRAW_TIME[0]*preload("res://animations/card_draw.gd").PAUSE
+var pause=0.0
 
 func _init(game,first=false):
 	if !first:
@@ -81,6 +84,10 @@ func lost(unit):
 	return total
 
 func advance(delta):
+	if pause>0 and elapsed+delta>=PAUSE_AT:
+		elapsed=PAUSE_AT
+		pause-=delta
+		return false
 	elapsed+=delta
 	if expiring: return elapsed>=BREAK_END+.30
 	return elapsed>=END+(.65 if has_countdown else 0.0)

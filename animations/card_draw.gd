@@ -12,6 +12,8 @@ const SHOW_ZOOM=[.72,.66]
 const RISE=[.34,.46]
 const LEAVE=[.70,.66]
 const FLIP=Vector2(.24,.46)
+# Доля пути, на которой подешевевшая карта ждёт в центре, пока меняется её цена.
+const PAUSE=.58
 
 var foe=Card.new()
 var shadows={}
@@ -79,7 +81,7 @@ func finish(card,side):
 	queue_redraw()
 
 func _draw():
-	var burning=get_parent().hand_burn.active.filter(func(f): return f.has("shadow")).map(func(f): return f.shadow)
+	var burning=(get_parent().hand_burn.active+get_parent().flights.fetches).filter(func(f): return f.has("shadow")).map(func(f): return f.shadow)
 	for shadow in burning+shadows.values():
 		draw_set_transform_matrix(Transform2D(shadow.angle,shadow.scale,shadow.skew,shadow.pos))
 		shadow_style.bg_color=Color(0,0,0,shadow.alpha)

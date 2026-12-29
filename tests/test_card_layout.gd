@@ -22,7 +22,21 @@ func check_hand_layers(field):
 			z+=layer.get_parent().z_index
 		check(field.hand.all(func(card): return card.z_index>z))
 
+# До трёх строк шрифт обычный, дальше уменьшается, чтобы описание не легло на рамку.
+func check_spell_text():
+	var card=Card.new()
+	for id in Card.Catalog.collection_ids():
+		card.setup(id)
+		var lines=card.data.get("description","").split("\n",false).size()
+		if !card.spell or lines<=3: check(card.description_size(lines)==card.TEXT_SIZE)
+	card.setup(Card.Catalog.PLAN_B)
+	for lines in [4,5]:
+		var n=card.description_size(lines)
+		check(n<card.TEXT_SIZE and n>=11 and card.speed_rect.end.y+card.BLOCK_GAP+card.line_step(n)*lines<=card.SPELL_TEXT_BOTTOM)
+	card.free()
+
 func run():
+	check_spell_text()
 	check(Card.Fonts.display.get_font_name()=="Beaufort for LOL")
 	check(Card.Fonts.display.get_font_style_name()=="Bold")
 	check(Card.Fonts.body.get_font_name()=="Beaufort for LOL")

@@ -93,7 +93,7 @@ func make_half(f,side):
 	card.setup(f.kind)
 	card.face_down=f.side==1
 	card.grants=f.grants
-	if f.grants:
+	if f.grants.any(func(grant): return grant.power or grant.health):
 		var stats=Vector2i(card.data.attack,card.data.health)
 		for grant in f.grants: stats+=Vector2i(grant.power,grant.health)
 		card.current=stats

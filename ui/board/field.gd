@@ -35,6 +35,7 @@ const Strike=preload("res://animations/strike.gd")
 const RoundIntro=preload("res://animations/round_intro.gd")
 var card_draw=preload("res://animations/card_draw.gd").new()
 var hand_burn=preload("res://animations/hand_burn.gd").new()
+var prices=preload("res://animations/price_drop.gd").new()
 var deck_boost=preload("res://animations/deck_boost.gd").new()
 const PRESENTATION_DURATION_SCALE=1.2
 const FORMATION_MOVE=.20*PRESENTATION_DURATION_SCALE
@@ -278,6 +279,7 @@ func _ready():
 	add_child(sounds)
 	add_child(card_draw)
 	add_child(hand_burn)
+	add_child(prices)
 	game.card_burned.connect(hand_burn.start)
 	add_child(spells)
 	fizzle.field=self
@@ -349,6 +351,7 @@ func clear_board():
 	flights.clear()
 	deck_boost.clear()
 	hand_burn.clear()
+	prices.clear()
 	entrance.clear()
 	places.clear()
 	crowd.clear()
@@ -390,7 +393,10 @@ func start_intro(snapshot):
 	flights.queue_time=maxf(flights.queue_time,hand_burn.field_hold())
 	busy=true
 	timeout=0
-	if hand.size()>intro.hands[0]: hand[intro.hands[0]].hide()
+	prices.clear()
+	if hand.size()>intro.hands[0]:
+		hand[intro.hands[0]].hide()
+		if prices.prepare(hand[intro.hands[0]]): intro.pause=prices.HOLD
 
 func pass_side(side):
 	var snapshot=RoundIntro.new(game) if game.passed else null
@@ -467,7 +473,7 @@ func schedule_turn():
 
 func first_affordable_fighter():
 	for i in game.enemy_hand.size():
-		var data=game.card_data(game.enemy_hand[i])
+		var data=game.hand_data(i,1)
 		if !data.has("speed") and game.can_play(data,1): return i
 	return -1
 
@@ -475,7 +481,7 @@ func opponent_action():
 	var enemies=game.group(1)
 	var snow=game.enemy_hand.find(Card.Catalog.SNOW)
 	var snow_goal=Opponent.snow_target(game)
-	if snow>=0 and snow_goal!=null and game.can_play(game.card_data(Card.Catalog.SNOW),1):
+	if snow>=0 and snow_goal!=null and game.can_play(game.hand_data(snow,1),1):
 		spells.cast_burst(snow,[snow_goal],1)
 		return
 	if game.can_attack(1) and enemies.any(game.can_enter):
@@ -769,7 +775,7 @@ func inspect_at(p):
 		return
 	var icon=spells.icon_at(p)
 	if icon>=0:
-		inspect.emit(spells.queue()[icon].kind)
+		inspect.emit(spells.queue()[icon].kind,null,spells.queue()[icon].get("grants",[]))
 		return
 	var leaving=unit_cut.unit_at(p)
 	if leaving!=null:
@@ -832,6 +838,7 @@ func _process(delta):
 	flights.coin.advance()
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
+	prices.advance(delta)
 	entrance.advance(delta)
 	places.advance(delta)
 	crowd.advance(delta)
@@ -888,15 +895,27 @@ func _process(delta):
 			if progress<1:
 				c.z_index=card_draw.z_index+1
 				card_draw.place(c,0,progress,DECK_POS[0],dest,angle,zoom)
+				if progress>=card_draw.PAUSE-.001: prices.begin(c)
 				continue
 			card_draw.finish(c,0)
 		var fetched=flights.fetch_of(c)
+		if fetched!=null and fetched.cheaper:
+			var progress=flights.cheap_progress(fetched)
+			c.z_index=card_draw.z_index+1
+			card_draw.place(c,0,progress,DECK_POS[0],dest,angle,zoom,fetched)
+			if progress>=card_draw.PAUSE-.001: prices.begin(c)
+			halos.queue_redraw()
+			continue
 		if fetched!=null:
 			c.position=flights.fetch_pos(fetched,dest)
 			c.scale=Vector2.ONE*flights.fetch_zoom(fetched,zoom)
 			c.rotation=lerpf(0.0 if fetched.has("from") else -.16,angle,flights.fetch_progress(fetched))
 			halos.queue_redraw()
 			continue
+		# Полёт через центр могли прервать на рубашке, например сдачей.
+		if c.face_down:
+			c.face_down=false
+			c.skew=0.0
 		if opened:
 			angle=a*.19
 			dest.y=area.end.y-46+a*a*50
@@ -964,6 +983,7 @@ func surrender():
 	flights.clear()
 	deck_boost.clear()
 	hand_burn.clear()
+	prices.clear()
 	unit_cut.clear()
 	fizzle.clear()
 	entrance.clear()

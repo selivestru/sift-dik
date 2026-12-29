@@ -171,7 +171,8 @@ func select_card(index,edit=-1):
 	selected=index
 	editing=edit
 	if edit<0:
-		draft={"kind":field.hand[index].card_id,"index":index,"side":0,"speed":data.speed,"targets":targets}
+		draft={"kind":field.hand[index].card_id,"index":index,"side":0,"speed":data.speed,"targets":targets,
+			"grants":field.hand[index].grants}
 	field.hover=-1
 	field.focus=null
 	field.dirty=true
@@ -265,8 +266,9 @@ func icon_at(point):
 		if point.distance_to(icon_pos(i,count))<=radius: return i
 	return -1
 
-func show_preview(kind,at):
+func show_preview(kind,at,grants=[]):
 	preview.setup(kind)
+	preview.grants=grants
 	preview.position=at
 	preview.queue_redraw()
 	preview.show()
@@ -291,7 +293,7 @@ func handle(e):
 		hovered=index
 		preview.hide()
 		if index>=0 and pressed<0:
-			show_preview(queue()[index].kind,Vector2(870 if point.x<=640 else 410,390))
+			show_preview(queue()[index].kind,Vector2(870 if point.x<=640 else 410,390),queue()[index].get("grants",[]))
 		queue_redraw()
 	var local=index-game.stack.size()
 	if pressed>=0:

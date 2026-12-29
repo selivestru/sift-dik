@@ -29,13 +29,16 @@ const WATERING = 25
 const LEMON = 26
 const JACOB = 27
 const DEFEND = 28
+const RUSTY = 29
+const PLAN_B = 30
 const PATHS = [CHICK, NEUTRAL, DIK]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
 	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
-	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND]]
+	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND],
+	[RUSTY, PLAN_B]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -149,7 +152,17 @@ static var _cards = {
 	DEFEND: {"name":"Встать на защиту","art":"jacob_defend","energy":5,"factions":["diks"],"rarity":"Обычная",
 	"quote":"Доверяй своим братьям так же, как они доверяют тебе",
 	"speed":"Взрывное","targets":2,"barrier":true,"swap":true,
-	"description":"Поменяйте местами 2 союзников\nи дайте обоим Щит\nдо конца раунда."}
+	"description":"Поменяйте местами 2 союзников\nи дайте обоим Щит\nдо конца раунда."},
+	RUSTY: {"name":"Расти","portrait_x":0.49,"art":"rusty","energy":6,"factions":["diks"],"rarity":"Легендарная",
+	"quote":"Быть президентом — значит принимать важные решения.",
+	"attack":2,"health":5,"keywords":[],
+	"description":"Когда вы вытягиваете карту ДИК,\nснизьте её стоимость на 2,\nно не ниже 1.\nАтака: дайте другим атакующим\nДИКам +1|+0 до конца раунда.",
+	"triggers":{"draw":[{"target":"card","faction":"diks","effect":"discount","amount":2}],
+		"attack":[{"target":"other_attackers","faction":"diks","effect":"round_power","amount":1}]}},
+	PLAN_B: {"name":"План Б","art":"plan_b","energy":2,"factions":["diks"],"rarity":"Легендарная",
+	"quote":"Не нужен нам план Б. Просто поверь. Всё получится.",
+	"speed":"Быстрое","targets":0,"self_damage":3,"allies":"diks","power_bonus":2,
+	"description":"Нанесите 3 ед. урона своей\nРепутации и дайте всем союзным\nДИКам +2|+0 до конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.
@@ -186,3 +199,9 @@ static func deck_matches_factions(deck,chosen):
 
 static func lookup(kind):
 	return _cards[kind]
+
+# Данные карты вне поля с учётом сниженной стоимости. Запись каталога не меняется.
+static func priced(data,grants):
+	var discount=0
+	for grant in grants: discount+=grant.get("discount",0)
+	return data.merged({"energy":data.energy-discount},true) if discount else data

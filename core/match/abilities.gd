@@ -96,11 +96,28 @@ static func boost(game,source,unit,power,health,permanent=false,barrier=false):
 # Прибавки, полученные картой в руке или колоде, действуют на бойца с момента выхода.
 static func carry(unit,grants):
 	for grant in grants:
+		if !grant.power and !grant.health: continue
 		unit.power+=grant.power
 		unit.life+=grant.health
 		unit.granted_power+=grant.power
 		unit.granted_health+=grant.health
 		record(unit,grant,{"power":grant.power,"health":grant.health})
+
+# Снижение стоимости вытянутой карты. Каждый живой источник действует отдельно, цена не опускается ниже 1.
+static func discounts(game,side,kind):
+	var data=game.card_data(kind)
+	var cost=data.energy
+	var grants=[]
+	for unit in game.units:
+		if unit.side!=side or unit.life<=0 or unit.silenced: continue
+		for rule in Catalog.lookup(unit.card_id).get("triggers",{}).get("draw",[]):
+			assert(rule.target=="card" and rule.effect=="discount","Неизвестный эффект добора")
+			if rule.faction not in data.factions: continue
+			var amount=mini(rule.amount,cost-1)
+			if amount<=0: continue
+			cost-=amount
+			grants.append({"kind":unit.card_id,"discount":amount,"power":0,"health":0})
+	return grants
 
 static func round_stats(game,source,unit,effect):
 	boost(game,source,unit,effect.get("power_bonus",0),effect.get("health_bonus",0),false,effect.get("barrier",false))
@@ -192,6 +209,13 @@ static func trigger(game,event,source,data=null,fallen=null,chosen=[]):
 				if !game.valid_target(enemy,1-source.side): continue
 				match rule.effect:
 					"delayed_damage": delay(game,source,enemy,rule.card)
+					_: assert(false,"Неизвестный эффект")
+			continue
+		if rule.target=="other_attackers":
+			for ally in game.group(source.side,true):
+				if is_same(ally,source) or ally.life<=0 or rule.faction not in Catalog.lookup(ally.card_id).factions: continue
+				match rule.effect:
+					"round_power": boost(game,source,ally,rule.amount,0)
 					_: assert(false,"Неизвестный эффект")
 			continue
 		var target=source

@@ -62,8 +62,13 @@ var current=null:
 		if current==value: return
 		current=value
 		queue_redraw()
-# Постоянные прибавки карты в руке: их показывает панель эффектов при просмотре.
-var grants=[]
+# Прибавки и снижение стоимости карты в руке: их показывает панель эффектов при просмотре.
+var grants=[]:
+	set(value):
+		if grants==value: return
+		grants=value
+		data=Catalog.priced(Catalog.lookup(card_id),grants)
+		queue_redraw()
 
 func show_grants(game,slot,side=0):
 	current=game.hand_stats(slot,side,card_id)
@@ -76,6 +81,11 @@ const LOWERED=Color("ff9a94")
 static func stat_color(value,base,normal=WHITE,raised=RAISED,lowered=LOWERED):
 	if value==base: return normal
 	return raised if value>base else lowered
+# Цифра стоимости во время её снижения. Пусто — обычная текущая цена.
+var price_look={}:
+	set(value):
+		price_look=value
+		queue_redraw()
 var playable=false
 var aura=0.0
 # Рубашка нужна при перевороте и для скрытых карт соперника.
@@ -113,6 +123,7 @@ func setup(index):
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	card_id=index
 	data=Catalog.lookup(index)
+	grants=[]
 	spell=data.has("speed")
 	frame=SPELL_FRAME if spell else FIGHTER_FRAME
 	assert(!data.name.is_empty() and Catalog.valid_factions(data) and GEMS.has(data.rarity))
@@ -241,6 +252,9 @@ const SKILL_FONT_SIZE=roundi(17*SKILL_SCALE)
 const MAX_SKILLS=6
 const TEXT_BOTTOM=165
 const BLOCK_GAP=5
+const TEXT_SIZE=19
+# Ниже у заклинания начинаются рамка и камень редкости.
+const SPELL_TEXT_BOTTOM=212
 const SKILL_HEIGHT=ICON+2*PAD_Y
 
 func label_rect(caption,y):
@@ -286,7 +300,17 @@ func draw_skills(keys,bottom):
 			var left=countdown if countdown!=null else data.get("countdown")
 			Skills.draw_icon(self,keys[i],slot.grow(-PAD_Y),left,left!=null and left<=1)
 
-func draw_copy(lines,line_height):
+static func line_step(n):
+	return maxf(23,Fonts.body.get_height(TEXT_SIZE))*n/TEXT_SIZE
+
+# У бойца описание растёт вверх, а у заклинания место ограничено: лишние строки уменьшают шрифт.
+func description_size(count):
+	var n=TEXT_SIZE
+	if spell:
+		while n>11 and speed_rect.end.y+BLOCK_GAP+line_step(n)*count>SPELL_TEXT_BOTTOM: n-=1
+	return n
+
+func draw_copy(lines,line_height,n):
 	term_rects.clear()
 	var keys=skill_keys()
 	var y=TEXT_BOTTOM
@@ -304,7 +328,7 @@ func draw_copy(lines,line_height):
 			draw_skills(keys,bottom)
 		text(data.name,0,name_bottom-title.get_descent(31),31,WHITE,title,278,3)
 	for line in lines:
-		draw_description_line(line,y)
+		draw_description_line(line,y,n)
 		y+=line_height
 
 # Измеряем отдельные слова в той же строке и тем же размером, что и описание.
@@ -315,9 +339,8 @@ static func make_glossary_pattern():
 	pattern.compile("(?<![\\p{L}])(отсчитайте|оглушите|оглушить|"+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
 	return pattern
 
-func description_parts(line,y):
+func description_parts(line,y,n=TEXT_SIZE):
 	var font=Fonts.body
-	var n=19
 	while n>11 and font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>283: n-=1
 	var width=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
 	var parts=[]
@@ -331,8 +354,8 @@ func description_parts(line,y):
 		parts.append({"key":key,"start":found.get_start(),"end":found.get_end(),"rect":Rect2(-width*.5+start,y,end-start,font.get_height(n))})
 	return {"parts":parts,"size":n,"width":width}
 
-func draw_description_line(line,y):
-	var layout=description_parts(line,y)
+func draw_description_line(line,y,size):
+	var layout=description_parts(line,y,size)
 	var font=Fonts.body
 	var n=layout.size
 	var baseline=y+font.get_ascent(n)
@@ -359,21 +382,28 @@ func _draw():
 		draw_back()
 		return
 	var lines=data.get("description","").split("\n",false)
-	var line_height=maxf(23,Fonts.body.get_height(19))
+	var text_size=description_size(lines.size())
+	var line_height=line_step(text_size)
 	name_bottom=TEXT_BOTTOM
 	if lines: name_bottom-=line_height*lines.size()+BLOCK_GAP
 	if skill_keys(): name_bottom-=SKILL_HEIGHT+BLOCK_GAP
 	if spell: spell_frame()
 	else: fighter_frame()
 
-	number(data.energy,Vector2(-113,-184) if spell else Vector2(-139,-207),1.2)
+	var cheaper=grants.any(func(grant): return grant.get("discount",0)>0)
+	var price_at=Vector2(-113,-184) if spell else Vector2(-139,-207)
+	if price_look.is_empty(): number(data.energy,price_at,1.2,RAISED if cheaper else WHITE)
+	else:
+		draw_set_transform(price_at,0,Vector2.ONE*price_look.size)
+		number(price_look.value,Vector2.ZERO,1.2,price_look.color)
+		draw_set_transform(Vector2.ZERO)
 	var count=data.factions.size()
 	var anchor=badge_center(0)
 	draw_texture_rect(SHIELDS[count-1],Rect2(anchor-Vector2(200,280),Vector2(400,560)),false)
 	for i in count:
 		var size=Vector2.ONE*BADGE_SIZE
 		draw_texture_rect(Catalog.Factions.icon(data.factions[i]),Rect2(badge_center(i)-size*.5,size),false)
-	draw_copy(lines,line_height)
+	draw_copy(lines,line_height,text_size)
 	if silenced: draw_silence()
 	var gem=GEMS[data.rarity]
 	diamond(Vector2(0,232),20,DARK)

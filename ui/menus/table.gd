@@ -224,6 +224,7 @@ func open_viewer(card_id,stats=null,grants=[]):
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))
 	fan.cards[0].current=stats
+	fan.cards[0].grants=grants
 	update_effects()
 	tooltip.hide()
 	# Останавливаем и таймеры, и удары, чтобы за просмотром ничего не пропустить.
