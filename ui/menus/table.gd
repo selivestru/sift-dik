@@ -21,6 +21,7 @@ var effects=preload("res://ui/menus/effects_panel.gd").new()
 # Боец с поля, открытый в просмотре. Для карт из руки и коллекции пусто.
 var inspected_unit=null
 # Постоянные прибавки открытой карты из руки.
+var inspected_stats=null
 var inspected_grants=[]
 var background=GradientTexture2D.new()
 var playlist=preload("res://audio/playlist.gd").new()
@@ -70,6 +71,7 @@ func _ready():
 	fan.hide()
 	fan.dismissed.connect(close_viewer)
 	fan.illustration_requested.connect(show_art)
+	fan.original_toggled.connect(update_effects)
 	add_child(effects)
 	effects.z_index=190
 	add_child(viewer)
@@ -195,31 +197,58 @@ func open_unit(unit):
 
 # Пока просмотр открыт, ответ соперника может изменить бойца или убрать его с поля.
 func update_effects():
-	if inspected_grants and viewing>=0:
-		if full_art or fan.index!=0: effects.clear()
-		else: effects.display(effects.Rows.from_grants(inspected_grants),screen,fan.BAR_HEIGHT)
-		return
-	if inspected_unit==null or !field or viewing<0:
+	if viewing<0 or (!inspected_grants and (inspected_unit==null or !field)):
 		effects.clear()
 		return
-	var present=field.game.units.any(func(u): return is_same(u,inspected_unit))
 	var source=inspected_unit
-	var stats=Vector2i(source.power,maxi(0,source.life))
-	# До конца смены раунда не показываем будущие значения.
-	if field.intro and !field.intro.landed:
-		source=field.intro.state(inspected_unit)
-		stats=field.flights.visible_stats(inspected_unit,stats)
-		stats.y+=field.intro.lost(inspected_unit)
-	fan.cards[0].current=stats if present else null
-	fan.cards[0].silenced=present and source.silenced
-	fan.cards[0].countdown=source.get("countdown") if present else null
-	if !present or stats.y<=0 or full_art or fan.index!=0: effects.clear()
-	else: effects.display(effects.Rows.build(source),screen,fan.BAR_HEIGHT)
+	var present=source!=null and field and field.game.units.any(func(u): return is_same(u,inspected_unit))
+	var state={"current":inspected_stats,"grants":inspected_grants,"silenced":false,"countdown":null,"skills":null}
+	var rows=[]
+	if inspected_grants: rows=effects.Rows.from_grants(inspected_grants)
+	elif present:
+		var stats=Vector2i(source.power,maxi(0,source.life))
+		# До конца смены раунда не показываем будущие значения.
+		if field.intro and !field.intro.landed:
+			source=field.intro.state(inspected_unit)
+			stats=field.flights.visible_stats(inspected_unit,stats)
+			stats.y+=field.intro.lost(inspected_unit)
+		state.current=stats
+		state.silenced=source.silenced
+		var mark=field.countdown_mark(inspected_unit)
+		if mark!=null: state.countdown=mark.number
+		# Безмолвие на карте показывает крест, поэтому в плашке его значка нет.
+		var keys=field.skill_icons(source).filter(func(key): return key!="Безмолвие")
+		if keys or !source.silenced: state.skills=keys
+		if stats.y>0: rows=effects.Rows.build(source)
+	show_state(state)
+	if rows.is_empty() or full_art or fan.index!=0 or fan.original: effects.clear()
+	else: effects.display(rows,screen,fan.BAR_HEIGHT)
+
+# Центральная карта показывает текущее состояние или, по кнопке, исходные данные.
+func show_state(state):
+	var card=fan.cards[0]
+	fan.comparable=differs(card,state)
+	if !fan.comparable: fan.original=false
+	if fan.original: state={"current":null,"grants":[],"silenced":false,"countdown":null,"skills":null}
+	for key in state: card.set(key,state[key])
+
+func differs(card,state):
+	var data=CardView.Catalog.lookup(card.card_id)
+	if state.silenced or state.grants.any(func(grant): return grant.get("discount",0)>0): return true
+	if state.current!=null and state.current!=Vector2i(data.attack,data.health): return true
+	if state.countdown!=null and state.countdown!=data.get("countdown"): return true
+	if state.skills==null: return false
+	var now=state.skills.duplicate()
+	var printed=card.printed_keys().duplicate()
+	now.sort()
+	printed.sort()
+	return now!=printed
 
 # stats и grants — характеристики и прибавки карты из руки, если её усилили.
 func open_viewer(card_id,stats=null,grants=[]):
 	inspected_unit=null
 	inspected_grants=grants
+	inspected_stats=stats
 	effects.clear()
 	full_art=false
 	fan.open(CardView.Catalog.related_ids(card_id))

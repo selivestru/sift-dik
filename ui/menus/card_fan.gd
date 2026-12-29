@@ -2,6 +2,7 @@ extends Node2D
 
 signal illustration_requested
 signal dismissed
+signal original_toggled
 
 const Card=preload("res://ui/cards/card.gd")
 const GOLD=Color("e5bc76")
@@ -19,6 +20,19 @@ var selected:
 	get: return cards[index] if cards else null
 var eye:Vector2
 var eye_hover=false
+# Кнопка «исходная карта» есть, только когда центральную карту есть с чем сравнить.
+var toggle:Vector2
+var toggle_hover=false
+var comparable=false:
+	set(value):
+		if comparable==value: return
+		comparable=value
+		queue_redraw()
+var original=false:
+	set(value):
+		if original==value: return
+		original=value
+		queue_redraw()
 var press_origin=null
 var pressed_card=-1
 var last_x=0.0
@@ -29,6 +43,7 @@ var motion:Tween
 func resize(bounds):
 	screen=bounds
 	eye=Vector2(screen.end.x-58,screen.end.y-BAR_HEIGHT*.5)
+	toggle=eye+Vector2.LEFT*68
 	queue_redraw()
 
 func open(ids):
@@ -52,6 +67,9 @@ func clear():
 	press_origin=null
 	dragging=false
 	eye_hover=false
+	toggle_hover=false
+	comparable=false
+	original=false
 	hide()
 
 func arrange(cursor):
@@ -119,6 +137,10 @@ func handle(e,close_rect):
 	if eye_hover!=hover:
 		eye_hover=hover
 		queue_redraw()
+	var over=has_toggle() and p.distance_to(toggle)<=28
+	if toggle_hover!=over:
+		toggle_hover=over
+		queue_redraw()
 	if e is InputEventMouseMotion:
 		if press_origin!=null and cards.size()>1:
 			drag_to(p.x)
@@ -145,10 +167,15 @@ func handle(e,close_rect):
 		dismissed.emit()
 	elif origin.distance_to(eye)<=28 and hover:
 		illustration_requested.emit()
+	elif toggle_hover and origin.distance_to(toggle)<=28:
+		original=!original
+		original_toggled.emit()
 	elif pressed_card>=0:
 		select(pressed_card)
 	elif origin.y<screen.end.y-BAR_HEIGHT:
 		dismissed.emit()
+
+func has_toggle(): return comparable and index==0
 
 func _draw():
 	if !cards: return
@@ -157,6 +184,7 @@ func _draw():
 	draw_rect(Rect2(screen.position.x,y,screen.size.x,BAR_HEIGHT),Color("070d1aec"))
 	draw_line(Vector2(screen.position.x,y),Vector2(screen.end.x,y),GOLD,1.5)
 	var name_text=selected.data.name.to_upper()
+	if original and index==0: name_text+=" · ИСХОДНАЯ"
 	var font=selected.title
 	var n=26
 	while n>14 and font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>900: n-=1
@@ -171,3 +199,20 @@ func _draw():
 		draw_polyline(points,tint,2,true)
 	draw_circle(eye,6,tint)
 	draw_circle(eye,3,INK)
+	if has_toggle(): draw_toggle()
+
+# Стрелка назад по кругу. Нажатая кнопка залита золотом.
+func draw_toggle():
+	var tint=IVORY if toggle_hover else GOLD
+	var back=GOLD if original else (Color("34425a") if toggle_hover else INK)
+	var mark=INK if original else tint
+	draw_circle(toggle,27,back)
+	draw_circle(toggle,27,tint,false,1.6,true)
+	draw_arc(toggle,12,-PI*.75,PI*.85,32,mark,2.4,true)
+	var tip=toggle+Vector2.from_angle(-PI*.75)*12
+	draw_colored_polygon([tip+Vector2(-6,-5),tip+Vector2(6,3),tip+Vector2(-5,7)],mark)
+	draw_circle(toggle,2.5,mark)
+	if toggle_hover:
+		var hint="Вернуть текущую" if original else "Исходная карта"
+		draw_string_outline(Card.Fonts.body,Vector2(toggle.x-190,screen.end.y-BAR_HEIGHT-14),hint,HORIZONTAL_ALIGNMENT_CENTER,380,18,5,INK)
+		draw_string(Card.Fonts.body,Vector2(toggle.x-190,screen.end.y-BAR_HEIGHT-14),hint,HORIZONTAL_ALIGNMENT_CENTER,380,18,IVORY)

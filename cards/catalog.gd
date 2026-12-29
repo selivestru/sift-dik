@@ -155,7 +155,7 @@ static var _cards = {
 	"description":"Поменяйте местами 2 союзников\nи дайте обоим Щит\nдо конца раунда."},
 	RUSTY: {"name":"Расти","portrait_x":0.49,"art":"rusty","energy":6,"factions":["diks"],"rarity":"Легендарная",
 	"quote":"Быть президентом — значит принимать важные решения.",
-	"attack":2,"health":5,"keywords":[],
+	"attack":2,"health":4,"keywords":[],
 	"description":"Когда вы вытягиваете карту ДИК,\nснизьте её стоимость на 2,\nно не ниже 1.\nАтака: дайте другим атакующим\nДИКам +1|+0 до конца раунда.",
 	"triggers":{"draw":[{"target":"card","faction":"diks","effect":"discount","amount":2}],
 		"attack":[{"target":"other_attackers","faction":"diks","effect":"round_power","amount":1}]}},

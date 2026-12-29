@@ -30,8 +30,19 @@ var trigger_rect=Rect2()
 var term_rects=[]
 var name_bottom=0.0
 
+# Действующие навыки бойца вместо навыков каталога. null — как на самой карте.
+var skills=null:
+	set(value):
+		if skills==value: return
+		skills=value
+		queue_redraw()
+
 # Навыки на лицевой стороне: Отсчёт стоит первым.
 func skill_keys():
+	if skills!=null: return skills
+	return printed_keys()
+
+func printed_keys():
 	var keys=data.get("keywords",[])
 	return [Skills.COUNTDOWN]+keys if data.has("countdown") else keys
 
@@ -268,7 +279,8 @@ func draw_label_plate(rect,key,caption):
 	if spell:
 		speed_icon(self,icon.get_center(),key,SKILL_HEIGHT-4)
 	else:
-		Skills.draw_icon(self,key,icon)
+		var left=countdown if countdown!=null else data.get("countdown")
+		Skills.draw_icon(self,key,icon,left,left!=null and left<=1)
 	var label_start=icon.end.x+LABEL_GAP
 	var label_width=rect.end.x-PAD_X-label_start
 	text(caption,label_start+label_width*.5,rect.get_center().y+6*SKILL_SCALE,SKILL_FONT_SIZE,GOLD,bold,label_width)
@@ -369,7 +381,9 @@ func draw_description_line(line,y,size):
 		draw_string(font,pos,word,HORIZONTAL_ALIGNMENT_LEFT,-1,n,GOLD)
 
 func draw_silence():
-	var area=Rect2(-142,name_bottom,284,TEXT_BOTTOM-name_bottom)
+	# Полученные после Безмолвия навыки действуют, поэтому их плашку не перечёркиваем.
+	var top=skill_rect.end.y if skills!=null and skills else name_bottom
+	var area=Rect2(-142,top,284,TEXT_BOTTOM-top)
 	if area.size.y<SKILL_HEIGHT: return
 	draw_rect(area,Color(DARK,.5))
 	# Мазок крупнее блока описания, пропорции картинки сохраняются.
@@ -385,6 +399,7 @@ func _draw():
 	var text_size=description_size(lines.size())
 	var line_height=line_step(text_size)
 	name_bottom=TEXT_BOTTOM
+	skill_rect=Rect2()
 	if lines: name_bottom-=line_height*lines.size()+BLOCK_GAP
 	if skill_keys(): name_bottom-=SKILL_HEIGHT+BLOCK_GAP
 	if spell: spell_frame()

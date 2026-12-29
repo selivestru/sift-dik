@@ -129,6 +129,64 @@ func colors():
 	game.Abilities.damage(derek,1,game)
 	check(Card.stat_color(derek.life,health)==Card.WHITE)
 
+# Кнопка слева от глазика переключает центральную карту на исходную и обратно.
+func toggle():
+	var fan=table.fan
+	var own=g.group(0)[1]
+	var panel=table.effects
+	click(own.pos,MOUSE_BUTTON_RIGHT)
+	var shown=fan.cards[0]
+	# Нетронутую карту сравнивать не с чем.
+	check(!fan.comparable)
+	click(fan.toggle)
+	check(!fan.original and table.viewing==own.card_id)
+	table.close_viewer()
+	var printed=shown_keys(own.card_id)
+	g.Abilities.grant_skill(g,source(C.LILY),own,"Уязвимость")
+	g.Abilities.boost(g,source(C.DEREK),own,1,0)
+	g.Abilities.delay(g,g.group(1)[0],own,C.LICE)
+	field.flights.clear()
+	await create_timer(.6).timeout
+	click(own.pos,MOUSE_BUTTON_RIGHT)
+	shown=fan.cards[0]
+	var data=C.lookup(own.card_id)
+	check(fan.comparable and !fan.original and panel.visible)
+	check(shown.current==Vector2i(own.power,own.life))
+	check(shown.skill_keys().has("Уязвимость") and shown.skill_keys()[0]=="Отсчёт" and shown.countdown!=null)
+	click(fan.toggle)
+	check(fan.original and !panel.visible and table.viewing==own.card_id)
+	check(shown.current==null and shown.countdown==null and shown.skill_keys()==printed)
+	check(shown.data.energy==data.energy and !shown.silenced)
+	# Следующий кадр не возвращает текущие числа.
+	await process_frame
+	check(shown.current==null and !panel.visible)
+	click(fan.toggle)
+	check(!fan.original and panel.visible and shown.current!=null and shown.skill_keys().has("Уязвимость"))
+	# У связанных карт кнопки нет.
+	if fan.cards.size()>1:
+		fan.select(1)
+		check(!fan.has_toggle())
+		fan.select(0)
+	click(fan.toggle)
+	table.close_viewer()
+	# Новый просмотр начинается с текущего состояния.
+	click(own.pos,MOUSE_BUTTON_RIGHT)
+	check(!fan.original and fan.comparable)
+	g.Abilities.silence(g,source(C.WALK),own)
+	table.update_effects()
+	shown=fan.cards[0]
+	check(shown.silenced and fan.comparable and shown.skill_keys()==printed)
+	click(fan.toggle)
+	check(!shown.silenced and fan.original)
+	table.close_viewer()
+
+func shown_keys(card_id):
+	var card=preload("res://ui/cards/card.gd").new()
+	card.setup(card_id)
+	var keys=card.printed_keys()
+	card.free()
+	return keys
+
 # Источник эффекта на поле: боец с нужной картой, от него летит эффект.
 func source(card_id):
 	var unit=g.group(0)[0].duplicate()
@@ -155,6 +213,11 @@ func interface():
 	var panel=table.effects
 	var own=g.group(0)[1]
 	var foe=g.group(1)[0]
+	await toggle()
+	Fixture.board(field)
+	await create_timer(.6).timeout
+	own=g.group(0)[1]
+	foe=g.group(1)[0]
 	for unit in [own,foe]:
 		# Без эффектов панели нет.
 		click(unit.pos,MOUSE_BUTTON_RIGHT)
