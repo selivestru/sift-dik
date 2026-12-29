@@ -66,7 +66,7 @@ func filters():
 	click(rose)
 	check(b.cards.keys()==[C.LILY])
 	click(b.faction_buttons.hots.get_global_rect().get_center())
-	check(b.cards.size()==9 and b.cards.has(C.LILY) and b.cards.has(C.JOSY) and b.cards.has(C.ARIET))
+	check(b.cards.size()==13 and b.cards.has(C.LILY) and b.cards.has(C.JOSY) and b.cards.has(C.ARIET))
 	click(b.faction_buttons.diks.get_global_rect().get_center())
 	check(b.factions.size()==3 and b.cards.size()==C.collection_ids().size()-1)
 	click(b.faction_buttons.hots.get_global_rect().get_center())
@@ -95,13 +95,13 @@ func filters():
 	b.clear_filters()
 	b.kind.select(2)
 	b.refresh()
-	check(b.cards.keys()==[C.SNOW,C.LICE,C.DRAW,C.WATERING,C.HELP_BRO,C.LEMON,C.COIN,C.PLAN_B,C.WALK,C.BREAKFAST,C.LOW_BLOW,C.JAW_PUNCH,C.TOGETHER,C.SECRETS,C.DEFEND,C.BEING_A_DIK])
+	check(b.cards.keys()==[C.SNOW,C.LICE,C.DRAW,C.WATERING,C.HELP_BRO,C.LEMON,C.COIN,C.FOR_TWO,C.PLAN_B,C.WALK,C.BREAKFAST,C.LOW_BLOW,C.JAW_PUNCH,C.BARRAGE,C.TOGETHER,C.SECRETS,C.DEFEND,C.BEING_A_DIK])
 	b.toggle_cost(4)
 	check(b.cards.keys()==[C.TOGETHER,C.SECRETS])
 	b.kind.select(0)
 	b.rarity.select(4)
 	b.refresh()
-	check(b.cards.keys()==[C.LILY])
+	check(b.cards.keys()==[C.QUINN,C.LILY])
 	b.clear_filters()
 	for term in ["Оглушение","Уязвимость","Отсчёт","Стойкость","Щит","Изворотливость","Призыв","Безмолвие"]:
 		b.skill.select(b.SKILLS.keys().find(term)+1)
@@ -240,7 +240,7 @@ func run():
 	await process_frame
 	await process_frame
 	check(menu.title_field.text=="Первые шаги" and menu.browser.costs==[2])
-	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.JOSY,C.MAYA])
+	check(menu.browser.factions==["hots"] and menu.browser.cards.keys()==[C.JOSY,C.MAYA,C.FOR_TWO])
 	menu.browser.clear_filters()
 	check(!menu.browser.factions and menu.draft.is_empty())
 	table.request_close()

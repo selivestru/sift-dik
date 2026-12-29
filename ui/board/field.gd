@@ -57,6 +57,11 @@ var deployment=preload("res://ui/board/deploy_flight.gd").new()
 var picker=preload("res://ui/board/target_picker.gd").new()
 # Отложенный урон, пришедший при смене раунда: показываем его позже.
 var round_hits=[]
+# Мимолётные карты, которые ещё растворяются над рукой.
+const FADE=.55
+var fading_cards=[]
+# При каком удорожании и числе подготовленных карт показаны цены в руке.
+var price_state=[0,0]
 var mulligan=preload("res://ui/board/mulligan.gd").new()
 var mutual=false
 var overflow_hit=0
@@ -283,6 +288,7 @@ func _ready():
 	game.card_fetched.connect(flights.fetch)
 	game.card_created.connect(flights.create)
 	game.card_removed.connect(on_remove)
+	game.card_expired.connect(on_expire)
 	add_child(sounds)
 	add_child(card_draw)
 	add_child(hand_burn)
@@ -290,8 +296,9 @@ func _ready():
 	prices.changed.connect(func(): sounds.play("countdown"))
 	game.card_burned.connect(hand_burn.start)
 	add_child(spells)
-	flights.styles.water.field=self
-	add_child(flights.styles.water)
+	for scene in flights.styles.scenes.values():
+		scene.field=self
+		add_child(scene)
 	fizzle.field=self
 	# Осколки летят под соседними значками и подписью. Слой очереди известен только после её добавления.
 	fizzle.z_index=spells.z_index-1
@@ -312,6 +319,7 @@ func _ready():
 	game.card_swapped.connect(on_swap)
 	add_child(deck_boost)
 	game.deck_strengthened.connect(deck_boost.start)
+	game.surcharged.connect(deck_boost.surcharge)
 	game.strengthened.connect(on_strengthened)
 
 func reset():
@@ -384,6 +392,8 @@ func clear_board():
 	cancel()
 	for c in hand: c.queue_free()
 	hand=[]
+	for c in fading_cards: c.queue_free()
+	fading_cards.clear()
 	enemy_summon_round=-1
 	portraits.clear()
 
@@ -639,6 +649,26 @@ func on_remove(index):
 	hover=-1
 	dirty=true
 
+# Мимолётная карта поднимается над рукой и растворяется.
+func on_expire(index):
+	var c=hand.pop_at(index)
+	hover=-1
+	dirty=true
+	fading_cards.append(c)
+	var motion=c.create_tween().set_parallel()
+	motion.tween_property(c,"modulate",Color(1.3,.8,1.6,0),FADE)
+	motion.tween_property(c,"position",c.position+Vector2(0,-110),FADE).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	motion.chain().tween_callback(func():
+		fading_cards.erase(c)
+		c.queue_free())
+
+func update_prices():
+	var state=[game.surcharges[0].size(),game.pending.size()]
+	if state==price_state: return
+	price_state=state
+	dirty=true
+	for i in mini(hand.size(),game.hand.size()): hand[i].show_grants(game,i)
+
 func lane_count():
 	var count=game.combat_width
 	if !count:
@@ -866,6 +896,7 @@ func _process(delta):
 	fizzle.advance(delta)
 	toss.advance(delta)
 	update_turn(delta)
+	update_prices()
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
 	if busy: update_focus()
 	swap.advance(delta)
@@ -1261,7 +1292,7 @@ func draw_burst(point,direct):
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or flights.styles.silencing() or flights.styles.water.blocking()
+	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or flights.styles.silencing() or flights.styles.blocking()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1635,8 +1666,9 @@ func resources(side):
 	if spells.selected>=0 and spells.editing<0: paying=hand[spells.selected]
 	elif spells.casting!=null and !spells.casting.side: paying=hand[spells.casting.index]
 	if side==0 and paying!=null:
-		saved=mini(game.reserve[0],paying.data.energy) if paying.spell else 0
-		spend=paying.data.energy-saved
+		var price=paying.data.energy-game.relief(paying.data,0)
+		saved=mini(game.reserve[0],price) if paying.spell else 0
+		spend=price-saved
 	draw_set_transform(flights.crystal.jolt(side))
 	var mana=game.mana[side]
 	var reserve=flights.visible_reserve(side,game.reserve[side])
@@ -1789,6 +1821,7 @@ func skill_icons(u,landed=false):
 	# Щит показываем, только пока он не потрачен.
 	keys.erase("Щит")
 	keys.append_array(u.granted)
+	keys.append_array(u.round_granted)
 	if !landed and flights.pending_mark(u): keys.erase("Уязвимость")
 	if flights.visible_barrier(u): keys.append("Щит")
 	if u.silenced: keys.push_front("Безмолвие")

@@ -256,7 +256,9 @@ func begin_round():
 	var made=fetches.filter(func(f): return f.has("from") and f.wait>0)
 	clear_queue()
 	fetches=made
-	if made: queue_time=CREATE_WAIT+CREATE
+	# Созданные карты выходят по одной.
+	for i in made.size(): made[i].wait=CREATE_WAIT+i*CREATE
+	if made: queue_time=CREATE_WAIT+made.size()*CREATE
 	impacts.clear()
 	styles.clear()
 	# Джози и Джейми уже сработали в модели. Покажем усиление и лечение после раздачи.

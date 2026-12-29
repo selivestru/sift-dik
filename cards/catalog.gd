@@ -40,6 +40,10 @@ const HELP_BRO = 36
 const COIN = 37
 const DEER = 38
 const BEE = 39
+const SAGE = 40
+const BARRAGE = 41
+const QUINN = 42
+const FOR_TWO = 43
 const PATHS = [CHICK, NEUTRAL, DIK]
 const COIN_SIDES = [DEER, BEE]
 
@@ -50,7 +54,8 @@ const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEU
 	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND],
 	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW],
 	[LEON, HELP_BRO], [LEON, JAMIE], [HELP_BRO, JAMIE],
-	[TOMMY, COIN], [COIN, DEER], [COIN, BEE]]
+	[TOMMY, COIN], [COIN, DEER], [COIN, BEE],
+	[SAGE, BARRAGE], [QUINN, FOR_TWO]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -207,7 +212,27 @@ static var _cards = {
 	"description":"Дайте двум союзникам +1|+1\nдо конца раунда."},
 	COIN: tommy_coin("Монета Томми","tommy_coin","Выберите союзника и сторону\nмонеты. Угадали — дайте ему\n+3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"play":{"choices":COIN_SIDES}}),
 	DEER: tommy_coin("Олень","coin_deer","Если выпадет олень, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"base":COIN,"fell":"Выпал олень"}),
-	BEE: tommy_coin("Пчела","coin_bee","Если выпадет пчела, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"base":COIN,"fell":"Выпала пчела"})
+	BEE: tommy_coin("Пчела","coin_bee","Если выпадет пчела, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"base":COIN,"fell":"Выпала пчела"}),
+	SAGE: {"name":"Сейдж","portrait_x":0.36,"art":"sage","energy":7,"factions":["hots"],"rarity":"Легендарная",
+	"quote":"Впервые в жизни я почувствовала, что кто-то искренне желает меня больше, чем моё тело.",
+	"attack":6,"health":5,"keywords":["Ярость"],
+	"description":"Когда вы разыгрываете другого\nбойца СЕКСи, даруйте мне +1|+1.\nАтака: если я атакую одна,\nдайте мне Быструю атаку\nдо конца раунда.",
+	"triggers":{"ally_play":[{"target":"self","faction":"hots","effect":"grant","power":1,"health":1}],
+		"attack":[{"target":"self","alone":true,"effect":"round_skill","skill":"Быстрая атака"}]}},
+	BARRAGE: {"name":"Шквал ударов","art":"barrage","energy":3,"factions":["hots"],"rarity":"Эпическая",
+	"quote":"Я продолжала бить. Снова и снова.",
+	"speed":"Быстрое","targets":1,"target_side":"enemy","target_damage":3,"stun":true,"hit_style":"barrage",
+	"description":"Нанесите 3 ед. урона выбранному\nвражескому бойцу. Если он выжил,\nоглушите его до конца раунда."},
+	QUINN: {"name":"Квинн","art":"quinn","energy":4,"factions":["hots"],"rarity":"Легендарная",
+	"quote":"Шах и мат.",
+	"attack":2,"health":3,"keywords":["Изворотливость"],
+	"description":"Начало раунда: создайте в руке\nмимолётную карту «На двоих».\nУдар по Репутации: увеличьте\nстоимость следующей карты,\nкоторую разыграет противник,\nна 2 Энергии.",
+	"triggers":{"round_start":[{"target":"self","effect":"create_card","card":FOR_TWO,"fleeting":true}],
+		"reputation_strike":[{"target":"self","effect":"surcharge","amount":2}]}},
+	FOR_TWO: {"name":"На двоих","art":"for_two","energy":2,"factions":["hots"],"rarity":"Эпическая",
+	"quote":"Всего один укол… и все наши проблемы исчезнут.",
+	"speed":"Быстрое","targets":2,"target_damage":1,"power_bonus":2,"hit_style":"injection",
+	"description":"Нанесите по 1 ед. урона двум\nразным союзникам. Дайте каждому\nвыжившему +2|+0 до конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.
@@ -252,7 +277,7 @@ static func deck_matches_factions(deck,chosen):
 static func lookup(kind):
 	return _cards[kind]
 
-# Данные карты вне поля с учётом сниженной стоимости. Запись каталога не меняется.
+# Данные карты вне поля с учётом сниженной или повышенной стоимости. Запись каталога не меняется.
 static func priced(data,grants):
 	var discount=0
 	for grant in grants: discount+=grant.get("discount",0)

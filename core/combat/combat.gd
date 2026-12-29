@@ -37,6 +37,7 @@ static func can_strike(step):
 static func impact(game,source,target,mutual):
 	if target==null:
 		game.damage_reputation(1-source.side,source.power)
+		Abilities.trigger(game,"reputation_strike",source)
 		spend(source)
 		if source.life<=0: Abilities.on_death(game,source)
 		return [source.power]
@@ -48,11 +49,17 @@ static func impact(game,source,target,mutual):
 		var required=target.life+int(Abilities.has_skill(target,"Стойкость"))
 		if damage>required:
 			game.damage_reputation(target.side,damage-required)
+			Abilities.trigger(game,"reputation_strike",source)
 			damage=required
 	var amounts=[Abilities.damage(target,damage,game)]
 	if mutual: amounts.append(Abilities.damage(source,counter,game))
+	# Ярость засчитывает только гибель от самого удара, не от Эфемерности.
+	var killed=victim_alive and target.life<=0
+	var avenged=striker_alive and source.life<=0
 	spend(source)
 	if mutual: spend(target)
+	if killed: Abilities.enrage(game,source)
+	if avenged: Abilities.enrage(game,target)
 	# Оба участника обычного обмена наносят урон до реакций на гибель.
 	if victim_alive and target.life<=0: Abilities.on_death(game,target)
 	if striker_alive and source.life<=0: Abilities.on_death(game,source)

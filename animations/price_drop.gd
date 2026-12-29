@@ -15,7 +15,8 @@ var active=[]
 # Пока смена не показана, карта держит прежнюю цену. Без скидки возвращает false.
 func prepare(card):
 	var amount=0
-	for grant in card.grants: amount+=grant.get("discount",0)
+	# Удорожание следующей карты к добору не относится, оно уже входит в прежнюю цену.
+	for grant in card.grants: amount+=maxi(0,grant.get("discount",0))
 	if !amount: return false
 	card.price_look={"value":card.data.energy+amount,"color":Color.WHITE,"size":1.0}
 	active.append({"card":card,"old":card.data.energy+amount,"time":-1.0,"ticked":false})
@@ -44,5 +45,5 @@ func advance(delta):
 			e.card.price_look={}
 			continue
 		e.card.price_look={"value":e.old if t<SWAP else e.card.data.energy,
-			"color":Color.WHITE.lerp(e.card.RAISED,smoothstep(SWAP,.7,t)),"size":1+GROW*sin(PI*t)}
+			"color":Color.WHITE.lerp(e.card.price_tint(),smoothstep(SWAP,.7,t)),"size":1+GROW*sin(PI*t)}
 	active=active.filter(func(e): return e.time<START+CHANGE)

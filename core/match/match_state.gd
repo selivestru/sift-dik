@@ -37,6 +37,10 @@ signal strengthened(side)
 # Постоянные прибавки получили карты в колоде: там есть подходящие бойцы.
 signal deck_strengthened(source,grant)
 signal card_removed(index)
+# Мимолётная карта игрока не сыграна и исчезает из руки в конце раунда.
+signal card_expired(index)
+# Следующая карта стороны side подорожала из-за бойца source.
+signal surcharged(side,source)
 signal card_swapped(index,kind)
 signal delayed_applied(source,target,effect)
 signal delayed_struck(unit,amount)
@@ -52,6 +56,10 @@ var enemy_hand=[]
 # В колоду карты по ходу матча не попадают, поэтому прибавки общие для всех её подходящих карт.
 var hand_grants=[[],[]]
 var deck_grants=[[],[]]
+# Удорожание следующей карты каждой стороны. Действует на всю руку и снимается с первой разыгранной картой.
+var surcharges=[[],[]]
+# Сколько мимолётных карт исчезло у каждой стороны при последней смене раунда.
+var expired=[0,0]
 var units=[]
 var stack=[]
 # Десятое место отведено для мгновенно срабатывающего взрывного.
@@ -135,6 +143,8 @@ func clear_match(owner):
 	hand=[]
 	hand_grants=[[],[]]
 	deck_grants=[[],[]]
+	surcharges=[[],[]]
+	expired=[0,0]
 	units=[]
 	stack=[]
 	pending=[]
@@ -158,7 +168,7 @@ func clear_match(owner):
 func make_unit(side,card_id,lane=-1):
 	var data=card_data(card_id)
 	var u={"side":side,"card_id":card_id,"lane":lane,"power":data.attack,
-		"granted":[],"granted_power":0,"granted_health":0,"round_health":0,
+		"granted":[],"round_granted":[],"granted_power":0,"granted_health":0,"round_health":0,
 		"blocked":false,"stunned":false,"silenced":false,"barrier":false,"forced":false,"life":data.health,"delayed":[],"effects":[]}
 	if data.has("countdown"): u.countdown=data.countdown
 	# Собственный Щит есть только с момента выхода и до конца раунда, дальше он не возвращается.
@@ -237,8 +247,9 @@ func draw_card(side,kind,source=null):
 	draw_to_hand(side,kind,source)
 
 # Созданная карта не берётся из колоды. При полной руке она сгорает.
-func create_card(side,kind,source=null):
-	if add_to_hand(side,kind,"create",[],source) and source!=null: card_created.emit(source)
+func create_card(side,kind,source=null,fleeting=false):
+	var grants=[{"kind":source.card_id,"fleeting":true,"power":0,"health":0}] if fleeting else []
+	if add_to_hand(side,kind,"create",grants,source) and source!=null: card_created.emit(source)
 
 func heal_reputation(side,amount,source=null):
 	var previous=hp[side]
@@ -275,7 +286,36 @@ func hand_stats(index,side=0,kind=-1):
 
 # Данные карты в руке: Энергия с учётом снижения стоимости.
 func hand_data(index,side=0):
-	return Catalog.priced(card_data((enemy_hand if side else hand)[index]),grants_at(index,side))
+	return Catalog.priced(card_data((enemy_hand if side else hand)[index]),shown_grants(index,side))
+
+# Всё, что действует на карту в руке, вместе с удорожанием следующей карты.
+func shown_grants(index,side=0):
+	return grants_at(index,side)+surcharge_for((enemy_hand if side else hand)[index],index,side)
+
+# Подготовленная карта занимает удорожание. Взрывное сработает раньше неё, поэтому тоже показывает его.
+func surcharge_for(kind,index,side):
+	if surcharges[side].is_empty(): return []
+	var first=null if pending.is_empty() or pending[0].side!=side else pending[0]
+	if first==null or first.index==index or card_data(kind).get("speed")=="Взрывное": return surcharges[side]
+	return []
+
+func surcharge_sum(side):
+	var total=0
+	for grant in surcharges[side]: total-=grant.discount
+	return total
+
+# Отрицательная скидка удорожает карту. Несколько ударов складываются.
+func add_surcharge(side,amount,source):
+	surcharges[side].append({"kind":source.card_id,"discount":-amount,"surcharge":true,"power":0,"health":0})
+	surcharged.emit(side,source)
+
+# Удорожание лежит на первой подготовленной карте. Вызывается, когда вся подготовка уже возвращена.
+func _surcharge_pending():
+	for i in pending.size():
+		var entry=pending[i]
+		var extra=surcharges[entry.side] if i==0 else []
+		entry.energy=entry.price+(surcharge_sum(entry.side) if i==0 else 0)
+		entry.grants=entry.grants.filter(func(grant): return !grant.has("surcharge"))+extra
 
 # Усиливает бойцов фракции на поле, в руке и в колоде. Созданные позже карты прибавку не получают.
 func grant_everywhere(entry,rule):
@@ -381,7 +421,11 @@ func bench_index(u):
 	return -1
 
 func affordable(data,side=0):
-	return mana[side]+(reserve[side] if data.has("speed") else 0)>=data.energy
+	return mana[side]+(reserve[side] if data.has("speed") else 0)>=data.energy-relief(data,side)
+
+# Взрывное забирает удорожание у подготовленной карты, и та дешевеет на столько же.
+func relief(data,side=0):
+	return surcharge_sum(side) if data.get("speed")=="Взрывное" and !pending.is_empty() and pending[0].side==side else 0
 
 func card_data(kind):
 	return Catalog.lookup(kind)
@@ -477,12 +521,14 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 		var targets=target if target is Array else ([] if target==null else [target])
 		if !valid_targets(targets,data,side): return false
 		var entry={"kind":kind,"index":index,"side":side,"speed":data.speed,
-			"targets":targets.duplicate(),"energy":cost,"grants":grants_at(index,side)}
+			"targets":targets.duplicate(),"energy":cost,"grants":shown_grants(index,side)}
+		entry.price=cost-(surcharge_sum(side) if surcharge_for(kind,index,side) else 0)
 		if options: entry.choice=choice
 		if data.speed!="Взрывное":
 			_pay_spell(entry)
 			pending.append(entry)
 			return true
+		surcharges[side]=[]
 		_reprice_pending(entry)
 		remove_card(index,side)
 		passed=false
@@ -505,8 +551,11 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 		var unit=spawn(side,choice if options else kind,slot,chosen,-1,grants_at(index,side))
 		# Разыгранный боец освобождает место в руке до добора.
 		mana[side]-=cost
+		surcharges[side]=[]
 		remove_card(index,side)
 		Abilities.trigger(self,"play",unit,data,null,chosen)
+		for ally in units:
+			if ally.side==side and ally.life>0 and !is_same(ally,unit): Abilities.trigger(self,"ally_play",ally,null,unit)
 		passed=false
 		priority=1-side
 		record("replace" if slot>=0 else "summon",side)
@@ -525,6 +574,7 @@ func _refund_spell(entry):
 # резерв также идёт в оплату оставшихся заклинаний раньше основной Энергии.
 func _reprice_pending(burst=null):
 	for entry in pending: _refund_spell(entry)
+	_surcharge_pending()
 	if burst!=null: _pay_spell(burst)
 	for entry in pending: _pay_spell(entry)
 
@@ -548,6 +598,7 @@ func move_spell(i,j):
 	if ending or mini(i,j)<0 or maxi(i,j)>=pending.size(): return false
 	if pending[i].speed!="Быстрое" or pending[j].speed!="Быстрое": return false
 	pending.insert(j,pending.pop_at(i))
+	_reprice_pending()
 	return true
 
 func _commit_spells():
@@ -555,6 +606,7 @@ func _commit_spells():
 	if !pending: return
 	var indices=[]
 	for entry in pending: indices.append(entry.index)
+	surcharges[priority]=[]
 	stack.append_array(pending)
 	pending.clear()
 	indices.sort()
@@ -689,6 +741,7 @@ func forecast():
 	sim.decks=decks.duplicate(true)
 	sim.hand_grants=hand_grants.duplicate(true)
 	sim.deck_grants=deck_grants.duplicate(true)
+	sim.surcharges=surcharges.duplicate(true)
 	sim.deck_factions=deck_factions.duplicate(true)
 	sim.turn=turn
 	sim.mana=mana.duplicate()
@@ -873,8 +926,22 @@ func check_result():
 		if hp.max()==0: finish("Ничья")
 		else: finish("Победа" if hp[1]==0 else "Поражение")
 
+# Мимолётные карты уходят до добора, поэтому освобождают место в руке.
+func expire_fleeting():
+	for side in 2:
+		var cards=enemy_hand if side else hand
+		expired[side]=0
+		for i in range(cards.size()-1,-1,-1):
+			if !grants_at(i,side).any(func(grant): return grant.get("fleeting",false)): continue
+			cards.remove_at(i)
+			hand_grants[side].remove_at(i)
+			expired[side]+=1
+			record("fleeting",side)
+			if !side: card_expired.emit(i)
+
 func _next_round():
 	Abilities.expire_ephemeral(self)
+	expire_fleeting()
 	for u in units:
 		u.barrier=false
 		u.stunned=false
@@ -882,6 +949,7 @@ func _next_round():
 		u.power=data.attack+u.granted_power
 		if u.round_health: u.life=mini(u.life,data.health+u.granted_health)
 		u.round_health=0
+		u.round_granted.clear()
 		u.effects=u.effects.filter(func(e): return !e.temporary)
 		Abilities.regenerate(self,u)
 	for side in 2:

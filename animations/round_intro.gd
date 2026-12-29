@@ -56,6 +56,8 @@ func _init(game,first=false):
 # Вызывается после смены раунда в модели: кто погиб и сколько урона прошло.
 func settle(game,struck):
 	hits=struck
+	# Мимолётные карты исчезли до добора, поэтому раздача начинается уже без них.
+	for side in 2: hands[side]-=game.expired[side]
 	for item in watched:
 		if game.units.any(func(u): return is_same(u,item.unit)): continue
 		if !expiring.any(func(u): return is_same(u,item.before)): expiring.append(item.before)

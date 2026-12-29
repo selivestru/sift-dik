@@ -234,7 +234,7 @@ func show_state(state):
 
 func differs(card,state):
 	var data=CardView.Catalog.lookup(card.card_id)
-	if state.silenced or state.grants.any(func(grant): return grant.get("discount",0)>0): return true
+	if state.silenced or state.grants.any(func(grant): return grant.get("discount",0)!=0): return true
 	if state.current!=null and state.current!=Vector2i(data.attack,data.health): return true
 	if state.countdown!=null and state.countdown!=data.get("countdown"): return true
 	if state.skills==null: return false

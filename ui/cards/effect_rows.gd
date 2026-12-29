@@ -22,7 +22,9 @@ static func add(rows,source,text,skills=[],turns=0):
 static func from_grants(grants):
 	var rows=[]
 	for grant in grants:
-		add(rows,grant.kind,"Стоимость −%d" % grant.discount if grant.has("discount") else "+%d|+%d" % [grant.power,grant.health])
+		if grant.get("fleeting",false): add(rows,grant.kind,"Мимолётность",["Мимолётность"])
+		elif grant.has("discount"): add(rows,grant.kind,("Стоимость −%d" if grant.discount>0 else "Стоимость +%d")%absi(grant.discount))
+		else: add(rows,grant.kind,"+%d|+%d" % [grant.power,grant.health])
 	return rows
 
 # Сначала всё, что ждёт Отсчёта, от ближайшего срока, затем прочие эффекты.

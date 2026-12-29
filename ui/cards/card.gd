@@ -37,16 +37,17 @@ var skills=null:
 		skills=value
 		queue_redraw()
 
-# Навыки на лицевой стороне: Отсчёт стоит первым.
+# Навыки на лицевой стороне: Отсчёт стоит первым, Мимолётность карты из руки — последней.
 func skill_keys():
 	if skills!=null: return skills
-	return printed_keys()
+	return printed_keys()+(["Мимолётность"] if fleeting() else [])
 
 func printed_keys():
 	var keys=data.get("keywords",[])
 	return [Skills.COUNTDOWN]+keys if data.has("countdown") else keys
 
 func skill_tip(point):
+	if spell and fleeting() and fleeting_rect().has_point(point): return ["Мимолётность"]
 	if skill_rect.has_point(point):
 		var keys=skill_keys()
 		if keys.size()==1: return keys
@@ -58,6 +59,7 @@ func skill_tip(point):
 
 var card_id=-1
 var data:Dictionary
+var base_energy=0
 var portrait:Texture2D
 var full:Texture2D:
 	get:
@@ -73,17 +75,65 @@ var current=null:
 		if current==value: return
 		current=value
 		queue_redraw()
-# Прибавки и снижение стоимости карты в руке: их показывает панель эффектов при просмотре.
+# Прибавки, новая стоимость и мимолётность карты в руке: их показывает панель эффектов при просмотре.
 var grants=[]:
 	set(value):
 		if grants==value: return
 		grants=value
 		data=Catalog.priced(Catalog.lookup(card_id),grants)
+		place_speed()
+		haunt()
 		queue_redraw()
 
 func show_grants(game,slot,side=0):
 	current=game.hand_stats(slot,side,card_id)
-	grants=game.grants_at(slot,side)
+	grants=game.shown_grants(slot,side)
+
+# Зелёная цена ниже обычной, красная выше.
+func price_tint():
+	return stat_color(-data.energy,-base_energy)
+
+func fleeting():
+	return grants.any(func(grant): return grant.get("fleeting",false))
+
+# У мимолётного заклинания в ряду два знака без подписей: скорость и Мимолётность.
+func place_speed():
+	if !spell: return
+	var y=111-SKILL_HEIGHT*.5
+	if fleeting(): speed_rect=Rect2(-SKILL_HEIGHT-GAP*.5,y,SKILL_HEIGHT,SKILL_HEIGHT)
+	else: speed_rect=label_rect(data.speed.to_upper(),y)
+
+# Мимолётная карта выглядит призраком: шейдер на самой карте и дымка позади неё.
+const VEIL=Rect2(-270,-350,540,700)
+var ghost=null
+var veil=null
+func haunt():
+	if !fleeting() or face_down:
+		if veil: veil.hide()
+		if ghost and material==ghost: material=null
+		return
+	if !ghost:
+		ghost=ghost_material()
+		veil=Node2D.new()
+		veil.material=ghost_material()
+		veil.material.set_shader_parameter("veil",true)
+		veil.show_behind_parent=true
+		veil.draw.connect(func(): veil.draw_rect(VEIL,Color.WHITE))
+		add_child(veil)
+	veil.show()
+	for layer in [ghost,veil.material]:
+		layer.set_shader_parameter("spell",spell)
+		layer.set_shader_parameter("badges",data.factions.size())
+	material=ghost
+
+static func ghost_material():
+	var made=ShaderMaterial.new()
+	made.shader=preload("res://shaders/fleeting.gdshader")
+	made.set_shader_parameter("seed",randf()*40)
+	return made
+
+func fleeting_rect():
+	return Rect2(Vector2(speed_rect.end.x+GAP,speed_rect.position.y),speed_rect.size)
 
 const RAISED=Color("8dffaa")
 const LOWERED=Color("ff9a94")
@@ -104,6 +154,7 @@ var face_down=false:
 	set(value):
 		if face_down==value: return
 		face_down=value
+		haunt()
 		queue_redraw()
 
 func draw_back():
@@ -134,8 +185,9 @@ func setup(index):
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	card_id=index
 	data=Catalog.lookup(index)
-	grants=[]
+	base_energy=data.energy
 	spell=data.has("speed")
+	grants=[]
 	frame=SPELL_FRAME if spell else FIGHTER_FRAME
 	assert(!data.name.is_empty() and Catalog.valid_factions(data) and GEMS.has(data.rarity))
 	assert(!spell or (SPEED_ICONS.has(data.speed) and !data.description.is_empty()))
@@ -145,8 +197,7 @@ func setup(index):
 	trigger_rect=Rect2()
 	term_rects.clear()
 	speed_rect=Rect2()
-	if spell:
-		speed_rect=label_rect(data.speed.to_upper(),111-SKILL_HEIGHT*.5)
+	place_speed()
 
 func text(s,x,y,n,c=WHITE,font=null,width=300,outline=0):
 	if !font: font=bold
@@ -285,6 +336,14 @@ func draw_label_plate(rect,key,caption):
 	var label_width=rect.end.x-PAD_X-label_start
 	text(caption,label_start+label_width*.5,rect.get_center().y+6*SKILL_SCALE,SKILL_FONT_SIZE,GOLD,bold,label_width)
 
+func draw_speed():
+	if !fleeting():
+		draw_label_plate(speed_rect,data.speed,data.speed.to_upper())
+		return
+	for slot in [speed_rect,fleeting_rect()]: plate(slot.position.x,slot.position.y,slot.size.x,slot.size.y,8*SKILL_SCALE,GOLD,.935)
+	speed_icon(self,speed_rect.get_center(),data.speed,SKILL_HEIGHT-4)
+	Skills.draw_icon(self,"Мимолётность",fleeting_rect().grow(-PAD_Y))
+
 func skill_gap(slots):
 	return minf(GAP,(284-slots*SKILL_HEIGHT)/maxi(1,slots-1))
 
@@ -328,7 +387,7 @@ func draw_copy(lines,line_height,n):
 	var y=TEXT_BOTTOM
 	if spell:
 		text(data.name,0,speed_rect.position.y-BLOCK_GAP-title.get_descent(31),31,WHITE,title,278,3)
-		draw_label_plate(speed_rect,data.speed,data.speed.to_upper())
+		draw_speed()
 		y=speed_rect.end.y+BLOCK_GAP
 	else:
 		# Выстраиваем блоки снизу вверх, оставляя свободную полосу над характеристиками.
@@ -348,7 +407,7 @@ static var glossary_pattern=make_glossary_pattern()
 
 static func make_glossary_pattern():
 	var pattern=RegEx.new()
-	pattern.compile("(?<![\\p{L}])(отсчитайте|оглушите|оглушить|"+"|".join(Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
+	pattern.compile("(?<![\\p{L}])("+"|".join(Skills.FORMS.keys()+Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
 	return pattern
 
 func description_parts(line,y,n=TEXT_SIZE):
@@ -357,8 +416,7 @@ func description_parts(line,y,n=TEXT_SIZE):
 	var width=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
 	var parts=[]
 	for found in glossary_pattern.search_all(line.to_lower()):
-		var key="Отсчёт" if found.get_string()=="отсчитайте" else ""
-		if found.get_string() in ["оглушите","оглушить"]: key="Оглушение"
+		var key=Skills.FORMS.get(found.get_string(),"")
 		for candidate in Skills.TIPS:
 			if candidate.to_lower()==found.get_string().to_lower(): key=candidate
 		var start=font.get_string_size(line.substr(0,found.get_start()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
@@ -405,9 +463,8 @@ func _draw():
 	if spell: spell_frame()
 	else: fighter_frame()
 
-	var cheaper=grants.any(func(grant): return grant.get("discount",0)>0)
 	var price_at=Vector2(-113,-184) if spell else Vector2(-139,-207)
-	if price_look.is_empty(): number(data.energy,price_at,1.2,RAISED if cheaper else WHITE)
+	if price_look.is_empty(): number(data.energy,price_at,1.2,price_tint())
 	else:
 		draw_set_transform(price_at,0,Vector2.ONE*price_look.size)
 		number(price_look.value,Vector2.ZERO,1.2,price_look.color)

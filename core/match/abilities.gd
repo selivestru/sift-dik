@@ -6,7 +6,7 @@ const Catalog=preload("res://cards/catalog.gd")
 const BRASH_HEALTH=3
 
 static func has_skill(unit,skill):
-	return skill in unit.get("granted",[]) or skill in innate(unit)
+	return skill in unit.get("granted",[]) or skill in unit.get("round_granted",[]) or skill in innate(unit)
 
 # Навыки самой карты. Безмолвие отключает их до ухода бойца с поля.
 static func innate(unit):
@@ -58,6 +58,7 @@ static func silence(game,source,target):
 	target.granted_health=0
 	target.round_health=0
 	target.granted.clear()
+	target.round_granted.clear()
 	target.barrier=false
 	target.stunned=false
 	target.delayed.clear()
@@ -73,6 +74,12 @@ static func grant_skill(game,source,target,skill):
 		record(target,source,{"skill":skill})
 		if skill=="Стойкость": game.toughness_gained.emit(target)
 	if skill=="Уязвимость": game.vulnerability_applied.emit(source,target,present)
+
+# Навык до конца раунда. Снимает его _next_round, действующий навык не повторяется.
+static func lend_skill(unit,source,skill):
+	if has_skill(unit,skill): return
+	unit.round_granted.append(skill)
+	record(unit,source,{"skill":skill,"temporary":true})
 
 static func boost(game,source,unit,power,health,permanent=false,barrier=false):
 	unit.power+=power
@@ -102,6 +109,10 @@ static func carry(unit,grants):
 		unit.granted_power+=grant.power
 		unit.granted_health+=grant.health
 		record(unit,grant,{"power":grant.power,"health":grant.health})
+
+# «Ярость»: выживший боец навсегда растёт за каждого врага, убитого его ударом.
+static func enrage(game,unit):
+	if unit.life>0 and has_skill(unit,"Ярость"): boost(game,unit,unit,1,1,true)
 
 # Снижение стоимости вытянутой карты. Каждый живой источник действует отдельно, цена не опускается ниже 0.
 static func discounts(game,side,kind):
@@ -213,7 +224,7 @@ static func weakest_ally(game,side):
 				best=u
 	return best
 
-# other — погибший союзник для ally_death или вышедший на поле для ally_summon.
+# other — погибший союзник для ally_death, вышедший на поле для ally_summon или разыгранный для ally_play.
 static func trigger(game,event,source,data=null,other=null,chosen=[]):
 	if source.get("silenced",false): return
 	if event=="summon" and has_skill(source,"Эзотерика"):
@@ -224,7 +235,9 @@ static func trigger(game,event,source,data=null,other=null,chosen=[]):
 	for rule in data.get("triggers",{}).get(event,[]):
 		if rule.has("fallen") and (other==null or other.card_id!=rule.fallen): continue
 		if rule.has("summoned") and (other==null or other.card_id!=rule.summoned): continue
-		if event=="ally_summon": game.responded.emit(source)
+		if event=="ally_play" and rule.has("faction") and rule.faction not in Catalog.lookup(other.card_id).factions: continue
+		if rule.get("alone",false) and game.group(source.side,true).size()!=1: continue
+		if event in ["ally_summon","ally_play"]: game.responded.emit(source)
 		if event=="reputation_heal": game.healing_answered.emit(source)
 		# Целей, выбранных игроком, может быть несколько или ни одной.
 		if rule.target=="chosen":
@@ -277,7 +290,9 @@ static func trigger(game,event,source,data=null,other=null,chosen=[]):
 				boost(game,source,target,rule.get("power",0),rule.get("health",0),true)
 				if rule.has("skill"): grant_skill(game,source,target,rule.skill)
 			"draw_card": game.draw_card(source.side,rule.card,source)
-			"create_card": game.create_card(source.side,rule.card,source)
+			"create_card": game.create_card(source.side,rule.card,source,rule.get("fleeting",false))
+			"surcharge": game.add_surcharge(1-source.side,rule.amount,source)
+			"round_skill": lend_skill(target,source,rule.skill)
 			"summon_attackers": game.summon_attackers(source,rule.cards)
 			"heal": game.heal_reputation(source.side,rule.amount,source)
 			"round_power": boost(game,source,target,rule.amount,0)
