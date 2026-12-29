@@ -40,11 +40,11 @@ func run():
 	check(flight.style==fx.styles.SNOWBALL and !fx.styles.moves_icon(flight.source))
 	check(fx.path_point(flight,0)==flight.start and fx.path_point(flight,1).is_equal_approx(target.pos))
 	check(fx.path_point(flight,.5).y<(flight.start.y+target.pos.y)*.5-50)
-	f.paused=true
+	f.process_mode=Node.PROCESS_MODE_DISABLED
 	var age=flight.age
 	await create_timer(.2).timeout
 	check(flight.age==age and target.life==3 and !heard)
-	f.paused=false
+	f.process_mode=Node.PROCESS_MODE_INHERIT
 	await fx.damage_arrived
 	await process_frame
 	# Снежок слышно в момент попадания.

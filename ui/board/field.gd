@@ -73,7 +73,6 @@ var shuffle_cards=true
 var spells=preload("res://ui/board/spell_controls.gd").new()
 var enemy_summon_round=-1
 var area=Rect2(0,0,1280,800)
-var paused=false
 # После сдачи поле замирает, движется только экран итога.
 var surrendered=false
 var hand=[]
@@ -284,6 +283,7 @@ func _ready():
 	game.crowded_out.connect(on_crowded_out)
 	game.toughness_blocked.connect(parts.block_damage)
 	game.toughness_gained.connect(parts.armor.bind(.5))
+	game.unit_weakened.connect(flights.weaken)
 	game.drawn.connect(on_draw)
 	game.card_fetched.connect(flights.fetch)
 	game.card_created.connect(flights.create)
@@ -738,7 +738,7 @@ func unit_height(u):
 	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)
 
 func can_enter(u):
-	return !paused and !busy and u.side==0 and game.can_enter(u)
+	return !busy and u.side==0 and game.can_enter(u)
 
 func at(p,side=-1):
 	for u in game.units:
@@ -792,7 +792,7 @@ func pick_hand(p):
 	var slot=0
 	for i in hand.size():
 		# Ещё летящая из колоды карта не выбирается.
-		if away(i) or (intro and i>=intro.hands[0]): continue
+		if away(i) or (intro and i>=intro.hands[0] and intro.draw_progress(0)<1): continue
 		var dx=absf(p.x-slot_x(slot,hover>=0,count))
 		slot+=1
 		if dx<dist:
@@ -875,7 +875,6 @@ func _notification(what):
 		dirty=true
 
 func _process(delta):
-	if paused: return
 	if surrendered:
 		end_screen.advance(delta)
 		return
@@ -898,7 +897,10 @@ func _process(delta):
 	update_turn(delta)
 	update_prices()
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
-	if busy: update_focus()
+	if busy:
+		update_focus()
+		# Очередь двигается сама, поэтому значок под неподвижной мышью проверяем заново.
+		if spells.selected<0 and spells.casting==null: spells.hover(pointer)
 	swap.advance(delta)
 	picker.advance(delta)
 	deployment.advance(delta)
@@ -1085,7 +1087,7 @@ func cancel():
 	focus=null
 
 func can_play(c):
-	return !paused and !busy and !picker.active() and (replacement==null or c==replacement) and game.can_play(c.data)
+	return !busy and !picker.active() and (replacement==null or c==replacement) and game.can_play(c.data)
 
 func play(c):
 	if !DROP_ZONE.has_point(pointer): return

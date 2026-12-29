@@ -86,7 +86,6 @@ func hand_origin(entry):
 	return field.pointer
 
 func _process(delta):
-	if field.paused: return
 	morph=move_toward(morph,1.0 if over_board() else 0.0,delta/.14)
 	var entries=queue()
 	var count=entries.size()+int(dragging())
@@ -309,6 +308,17 @@ func show_preview(kind,at,grants=[]):
 	preview.queue_redraw()
 	preview.show()
 
+# Карта заклинания под курсором. Работает и во время эффектов.
+func hover(point):
+	var index=icon_at(point)
+	if index!=hovered:
+		hovered=index
+		preview.hide()
+		if index>=0 and pressed<0:
+			show_preview(shown_kind(queue()[index]),Vector2(870 if point.x<=640 else 410,390),queue()[index].get("grants",[]))
+		queue_redraw()
+	return index
+
 func handle(e):
 	if game.ending: return false
 	var point=field.pointer
@@ -324,13 +334,7 @@ func handle(e):
 				targets.append(u)
 				if targets.size()==field.hand[selected].data.targets: complete()
 		return true
-	var index=icon_at(point)
-	if index!=hovered:
-		hovered=index
-		preview.hide()
-		if index>=0 and pressed<0:
-			show_preview(shown_kind(queue()[index]),Vector2(870 if point.x<=640 else 410,390),queue()[index].get("grants",[]))
-		queue_redraw()
+	var index=hover(point)
 	var local=index-game.stack.size()
 	if pressed>=0:
 		queue_redraw()

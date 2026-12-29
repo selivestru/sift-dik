@@ -189,7 +189,7 @@ func ui():
 						# Монета лежит неподвижно выпавшей стороной вверх.
 						check(f.toss.rotation_at(f.toss.age).z.z>.99)
 				elif tossed and f.spells.resolving_spell==null: break
-			check(tossed and !early and !hit_early and heard==(["coin_toss"] if won else ["coin_toss","low_blow"]))
+			check(tossed and !early and !hit_early and heard==(["coin_toss","buff"] if won else ["coin_toss","low_blow"]))
 			check(stats(ally)==([before[0]+3,before[1]+2] if won else [before[0],before[1]-2]))
 
 	# Сдача обрывает бросок.

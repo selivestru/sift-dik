@@ -121,8 +121,9 @@ func advance(delta):
 				finished.emit()
 
 func card_index(point):
-	if stage!=Stage.CHOOSE: return -1
 	for i in marked.size():
+		# Карту можно посмотреть и на лету, когда она повернулась лицом.
+		if !cards()[i].visible or cards()[i].face_down: continue
 		if Rect2(-175,-252,350,504).has_point(cards()[i].to_local(to_global(point))): return i
 	return -1
 
@@ -132,8 +133,9 @@ func card_at(point):
 	return cards()[i] if i>=0 else null
 
 func option_at(point):
+	if stage!=Stage.CHOOSE: return -1
 	var i=card_index(point)
-	if i>=0 or stage!=Stage.CHOOSE: return i
+	if i>=0: return i
 	for j in marked.size():
 		if button_rect(j).has_point(point): return j
 	return -1

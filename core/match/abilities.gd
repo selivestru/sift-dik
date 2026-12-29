@@ -51,6 +51,7 @@ static func stun(game,source,target):
 static func silence(game,source,target):
 	if target.life<=0: return
 	var data=Catalog.lookup(target.card_id)
+	var before=Vector2i(target.power,target.life)
 	target.silenced=true
 	target.power=data.attack
 	target.life=mini(target.life,data.health)
@@ -65,7 +66,12 @@ static func silence(game,source,target):
 	target.erase("countdown")
 	target.effects.clear()
 	record(target,source,{"silence":true})
+	weaken(game,target,before-Vector2i(target.power,target.life))
 	game.release_forced()
+
+static func weaken(game,unit,loss):
+	loss=loss.maxi(0)
+	if loss!=Vector2i.ZERO: game.unit_weakened.emit(unit,loss)
 
 static func grant_skill(game,source,target,skill):
 	var present=has_skill(target,skill)

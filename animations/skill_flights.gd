@@ -14,6 +14,8 @@ const DRAWN_APART=[Kind.DAMAGE,Kind.ENERGY,Kind.HEAL]
 const ATTUNE_SOUND=Crystal.HIT-.375
 const SPLIT=HIT-.14
 const BOOST_END=HIT+.60
+# Пауза перед снятием усиления в конце раунда, чтобы прежние числа успели заметить.
+const FADE_WAIT=.35
 const STAT_COLORS=[Color("ffcc58"),Color("ff8caa")]
 const GOLD=Color("ffc452")
 const PURPLE=Color("af54ff")
@@ -266,7 +268,7 @@ func begin_round():
 	# Жетоны нескольких бойцов бьют в один круг по очереди.
 	var coins=[0,0]
 	for f in active:
-		f.wait=0.0
+		f.wait=FADE_WAIT if f.has("fade") else 0.0
 		if f.kind==Kind.HEAL:
 			f.wait=coins[f.source.side]*Coin.NEXT
 			coins[f.source.side]+=1
@@ -274,6 +276,12 @@ func begin_round():
 		elif f.has("after"): f.wait=coin_wait(f.after)
 	queue_redraw()
 	refresh_lights()
+
+# Снятие усиления — та же прибавка наоборот: луч уходит из ячейки в карту, подпись с минусом.
+func weaken(unit,loss):
+	field.dirty=true
+	active.append({"kind":Kind.BOOST,"fade":true,"source":unit,"target":unit,"bonus":-loss,"turn":field.game.turn,
+		"barrier":false,"hide_barrier":false,"wait":0.0,"age":SPLIT,"duration_scale":1.0,"start":unit.pos})
 
 func visible_barrier(unit):
 	if !unit.barrier: return false
@@ -355,7 +363,8 @@ func advance(delta):
 		queue_redraw()
 		refresh_lights()
 		field.dirty=true
-	if field.intro or !active: return
+	# Во время смены раунда идёт только снятие усилений, остальное ждёт конца раздачи.
+	if !active or (field.intro and !active.any(func(f): return f.has("fade"))): return
 	if field.game.ending:
 		active=active.filter(func(f): return is_same(f.source,field.spells.resolving_spell))
 		queue_redraw()
@@ -363,8 +372,11 @@ func advance(delta):
 		field.dirty=true
 		if !active: return
 	var landed=false
+	# Бойцы, изменившиеся одновременно, звучат один раз.
+	var stat_sounds={}
 	for i in range(active.size()-1,-1,-1):
 		var f=active[i]
+		if field.intro and !f.has("fade"): continue
 		if f.has("target") and (f.target.life<=0 or !field.game.units.any(func(u): return is_same(u,f.target))):
 			active.remove_at(i)
 			field.dirty=true
@@ -380,6 +392,11 @@ func advance(delta):
 		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
 		f.age+=age_step
 		if f.kind==Kind.BOOST and f.barrier: field.badges.queue_redraw()
+		# Удар в записи на 0,14 с: звук начинается с расхождением лучей и совпадает со сменой числа.
+		if f.kind==Kind.BOOST and f.bonus!=Vector2i.ZERO and f.age>=SPLIT and !f.has("sounded"):
+			f.sounded=true
+			# У «Being A DIK» своя запись на эти же искры.
+			if f.source.get("kind")!=field.Card.Catalog.BEING_A_DIK: stat_sounds["debuff" if f.has("fade") else "buff"]=true
 		# В записи волны есть и сбор энергии, и удар, поэтому она стартует до попадания.
 		if f.get("style")==styles.SHOCKWAVE and !f.has("sounded") and (f.age-LAUNCH)*f.duration_scale>=styles.SHOCK_SOUND_DELAY:
 			f.sounded=true
@@ -400,6 +417,7 @@ func advance(delta):
 				landed=true
 				if f.style!="": styles.land(f)
 			active.remove_at(i)
+	for kind in stat_sounds: field.sounds.play(kind)
 	if landed:
 		if !active.any(func(f): return f.kind==Kind.DAMAGE): z_index=12
 		damage_arrived.emit()
@@ -445,16 +463,16 @@ func draw_fire():
 func draw_lights():
 	for h in impacts:
 		if h.age<.42: glow(h.pos,150+mini(h.amount,5)*8,RED if h.style=="" else Color("a9d4ff") if h.style in [styles.SNOWBALL,styles.WATER] else Color("ffe6bd"),(.85 if h.style=="" else .5 if h.style in [styles.SNOWBALL,styles.WATER] else .22)*pow(1-h.age/.42,2))
-	for f in ([] if field.intro else active):
+	for f in shown():
 		if f.wait>0 or f.kind in DRAWN_APART: continue
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
 				glow(endpoint(f),77,GOLD,.3*(1.0-smoothstep(SPLIT,HIT+.2,f.age)))
 			for i in 2:
-				if f.bonus[i]<=0: continue
+				if f.bonus[i]==0: continue
 				var cell=field.unit_stat_cell(f.target,i)
-				var p=endpoint(f).lerp(cell.get_center(),smoothstep(SPLIT,HIT,f.age))
+				var p=ray_end(f,cell.get_center(),smoothstep(SPLIT,HIT,f.age))
 				glow(p,32,STAT_COLORS[i],.62*(1.0-smoothstep(HIT,BOOST_END,f.age)))
 			continue
 		var tint=GOLD
@@ -470,11 +488,10 @@ func draw_lights():
 			glow(endpoint(f),46 if f.kind==Kind.MARK else 32,tint,fade)
 
 func _draw():
-	if field.intro:
-		for h in impacts: draw_damage(h)
-		return
+	var listed=shown()
 	for i_flight in range(active.size()-1,-1,-1):
 		var f=active[i_flight]
+		if !listed.has(f): continue
 		if f.wait>0 or f.kind in DRAWN_APART: continue
 		var t=progress(f)
 		var p=path_point(f,t)
@@ -629,18 +646,25 @@ func draw_docking(layer):
 		var t=smoothstep(SPLIT,HIT,f.age)
 		draw_shield(layer,dock_point(f),lerpf(16,field.BADGE_HEIGHT*.5,t),lerpf(26,field.FIELD_ICON_SIZE["Щит"],t))
 
+func shown():
+	return active.filter(func(f): return f.has("fade")) if field.intro else active
+
+# Прибавка идёт из середины карты в ячейку, снятая — обратно.
+func ray_end(f,cell,t):
+	return cell.lerp(endpoint(f),t) if f.has("fade") else endpoint(f).lerp(cell,t)
+
 func draw_boost(f,center,index):
 	var split=smoothstep(SPLIT,HIT,f.age)
 	var t=clampf((f.age-HIT)/(BOOST_END-HIT),0,1)
 	var fade=1.0-smoothstep(.45,1,t)
 	for i in 2:
-		if f.bonus[i]<=0: continue
+		if f.bonus[i]==0: continue
 		var cell=field.unit_stat_cell(f.target,i)
 		var dest=cell.get_center()
 		var tint=STAT_COLORS[i]
 		if f.age<HIT:
-			var head=center.lerp(dest,split)
-			var tail=center.lerp(dest,split*split*.7)
+			var head=ray_end(f,dest,split)
+			var tail=ray_end(f,dest,split*split*.7)
 			draw_line(tail,head,tint,5,true)
 			draw_line(tail,head,Color.WHITE,2,true)
 			draw_circle(head,4,Color.WHITE,true,-1,true)
@@ -652,10 +676,10 @@ func draw_boost(f,center,index):
 		var row=0
 		for j in range(index+1,active.size()):
 			var other=active[j]
-			if other.kind==Kind.BOOST and other.age>=HIT and is_same(other.target,f.target) and other.bonus[i]>0:
+			if other.kind==Kind.BOOST and other.age>=HIT and is_same(other.target,f.target) and other.bonus[i]!=0:
 				row+=1
 		var y=(1 if f.target.side else -1)*(25+14*t+row*23)
 		var pos=dest+Vector2(-cell.size.x*.5,y+7)
-		var label="+"+str(f.bonus[i])
+		var label=("+" if f.bonus[i]>0 else "−")+str(absi(f.bonus[i]))
 		draw_string_outline(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_CENTER,cell.size.x,21,5,Color(Color("100b19"),fade))
 		draw_string(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_CENTER,cell.size.x,21,Color(tint,fade))

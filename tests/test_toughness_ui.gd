@@ -27,10 +27,6 @@ func run():
 		check(parts.armor_progress(tough)==0 and parts.armor_effects.size()==1)
 		var sim=game.forecast()
 		check(parts.armored(sim.units.back()) and parts.armor_effects.size()==1)
-		field.paused=true
-		parts._process(2)
-		check(parts.armor_progress(tough)==0)
-		field.paused=false
 		parts._process(.9)
 		check(parts.armored(tough) and !parts.armored(derek))
 		# Герб сел в ячейку: искры летят от неё, карта прижата, блик на готовой пластине ещё не идёт.

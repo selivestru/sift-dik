@@ -30,7 +30,7 @@ func armored(unit):
 	return Abilities.has_skill(unit,"Стойкость") and armor_progress(unit)>=plate.LOCK
 
 func _process(delta):
-	if !field.paused: plate.advance(delta)
+	plate.advance(delta)
 
 func _ready():
 	material=ShaderMaterial.new()

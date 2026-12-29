@@ -254,7 +254,8 @@ func number(value,center,size_factor=1.0,color=WHITE):
 		var glyph=ts.font_get_glyph_index(rid,n,digits.unicode_at(i),0)
 		var rect=Rect2(pen+ts.font_get_glyph_offset(rid,Vector2i(n,0),glyph),ts.font_get_glyph_size(rid,Vector2i(n,0),glyph))
 		bounds=rect if i==0 else bounds.merge(rect)
-		pen+=ts.font_get_glyph_advance(rid,n,glyph)
+		# Второе значение сдвига — для вертикального письма, в строке оно опускало бы цифры.
+		pen.x+=ts.font_get_glyph_advance(rid,n,glyph).x
 	var origin=center-bounds.get_center()
 	draw_string_outline(bold,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,n,3,Color("a0060818"))
 	draw_string(bold,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,n,color)

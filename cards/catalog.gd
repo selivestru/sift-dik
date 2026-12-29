@@ -104,7 +104,7 @@ static var _cards = {
 	"description":"Дайте двум союзникам +2|+2\nи Щит до конца раунда."},
 	JOSY: {"name":"Джози","art":"josy","energy":2,"factions":["hots"],"rarity":"Редкая",
 	"quote":"Я так долго думала о том, чего хотят другие… Может, пора спросить себя, чего хочу я?",
-	"attack":2,"health":2,"keywords":["Эзотерика"],
+	"attack":1,"health":1,"keywords":["Эзотерика"],
 	"description":"Начало раунда: даруйте\nсамому слабому союзнику +1|+1.",
 	"triggers":{"round_start":[{"target":"weakest_ally","effect":"grant","power":1,"health":1}]}},
 	TRIAD: {"name":"Триада","art":"trouple","energy":6,"factions":["diks","hots"],"rarity":"Легендарная",

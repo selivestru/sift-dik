@@ -181,7 +181,7 @@ func update_tips(point):
 		id=card.faction_at(local)
 	elif viewing<0 and !field and menu.browser and menu.preview_id<0:
 		id=menu.browser.faction_at(point)
-	elif viewing<0 and field and !field.choice.visible and !field.mulligan.visible and field.drag==null and !field.game.ending and !field.intro:
+	elif viewing<0 and field and !field.choice.visible and !field.mulligan.visible and field.drag==null and !field.game.ending:
 		# Между движущимися картами курсор может на мгновение попасть на скамейку.
 		if field.hover<0:
 			skills=field.skill_tip(field.to_local(point))
@@ -256,10 +256,9 @@ func open_viewer(card_id,stats=null,grants=[]):
 	fan.cards[0].grants=grants
 	update_effects()
 	tooltip.hide()
-	# Останавливаем и таймеры, и удары, чтобы за просмотром ничего не пропустить.
+	# Партия за просмотром идёт дальше, поле лишь отпускает наведение.
 	if field:
-		field.paused=true
-		get_tree().paused=true
+		field.tab_held=false
 	else:
 		menu.hide_preview()
 		menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
@@ -282,10 +281,7 @@ func close_viewer():
 		inspected_unit=null
 		inspected_grants=[]
 		effects.clear()
-		if field:
-			field.paused=false
-			get_tree().paused=false
-		else: menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
+		if !field: menu.body.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
 	viewer.queue_redraw()
 
 func resize_table():
@@ -434,9 +430,5 @@ func _input(e):
 			return
 	if field.mulligan.visible:
 		field.handle(e)
-		return
-	if field.busy:
-		if field.waiting_for_opponent() or (click and e.button_index==MOUSE_BUTTON_RIGHT):
-			field.handle(e)
 		return
 	field.handle(e)

@@ -17,6 +17,8 @@ signal toughness_blocked(unit)
 signal barrier_broken(unit)
 signal perished(unit)
 signal unit_boosted(source,target,bonus,barrier,had_barrier)
+# Боец потерял часть атаки или здоровья не от урона: спали усиления.
+signal unit_weakened(unit,loss)
 signal unit_restored(source,target,amount)
 # Союзник source откликается на выход бойца: его эффекты ждут посадки.
 signal responded(source)
@@ -942,7 +944,9 @@ func expire_fleeting():
 func _next_round():
 	Abilities.expire_ephemeral(self)
 	expire_fleeting()
+	var losses=[]
 	for u in units:
+		var before=Vector2i(u.power,u.life)
 		u.barrier=false
 		u.stunned=false
 		var data=card_data(u.card_id)
@@ -951,10 +955,13 @@ func _next_round():
 		u.round_health=0
 		u.round_granted.clear()
 		u.effects=u.effects.filter(func(e): return !e.temporary)
+		losses.append({"unit":u,"loss":before-Vector2i(u.power,u.life)})
 		Abilities.regenerate(self,u)
 	for side in 2:
 		reserve[side]=mini(3,reserve[side]+mana[side])
 	turn+=1
+	# Сообщаем уже в новом раунде и до его способностей: сначала спадает старое.
+	for item in losses: Abilities.weaken(self,item.unit,item.loss)
 	round_owner=1-round_owner
 	attack_available=true
 	passed=false

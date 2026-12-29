@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Просмотр по ПКМ во время эффектов, свои бойцы как цели и слой рамок.
+# Просмотр по ПКМ и наведение во время эффектов, свои бойцы как цели и слой рамок.
 const Fixture=preload("res://tests/fixture.gd")
 const Game=preload("res://core/match/match_state.gd")
 const C=Game.Catalog
@@ -59,15 +59,22 @@ func own_targets():
 	game.finish_combat()
 	check(mine.stunned and mine.lane==-1 and mine.life==1 and foe.life==3 and expected.units[1].life==1 and expected.hp==game.hp)
 
-# Пока открыт просмотр, игра стоит, а после закрытия идёт дальше.
-func look(point,id,frozen):
+# Пока открыт просмотр, игра идёт дальше.
+func look(point,id):
 	click(point,MOUSE_BUTTON_RIGHT)
-	check(table.viewing==id and paused and field.paused)
-	var before=frozen.call()
-	for i in 20: await process_frame
-	check(frozen.call()==before)
+	check(table.viewing==id and !paused)
 	click(point,MOUSE_BUTTON_RIGHT)
-	check(table.viewing==-1 and !paused and !field.paused)
+	check(table.viewing==-1 and !paused)
+
+# Наведение на руку работает и тогда, когда игрок только смотрит на эффекты.
+func hover_hand(index):
+	var e=InputEventMouseMotion.new()
+	e.position=field.to_global(Vector2(field.hand_x(index,false,field.laid_count()),field.area.end.y-20))
+	table._input(e)
+	check(field.busy and !field.waiting_for_opponent() and field.hover==index)
+	e.position=field.to_global(Vector2(640,100))
+	table._input(e)
+	check(field.hover==-1)
 
 func interface():
 	Engine.time_scale=2
@@ -97,11 +104,12 @@ func interface():
 	# Применение заклинания.
 	field.confirm()
 	while field.spells.resolving_spell==null: await process_frame
+	hover_hand(0)
 	var icon=field.spells.icon_pos(0)
-	await look(icon,C.LOW_BLOW,func(): return [own.life,g.phase])
-	await look(own.pos,own.card_id,func(): return [own.life,g.phase])
+	look(icon,C.LOW_BLOW)
+	look(own.pos,own.card_id)
 	var card=field.hand[0]
-	await look(card.position,card.card_id,func(): return [own.life,g.phase])
+	look(card.position,card.card_id)
 	while field.busy and field.spells.resolving_spell!=null: await process_frame
 	check(own.life==1 and own.stunned)
 
@@ -113,18 +121,24 @@ func interface():
 	josy.pos=Vector2(640,600)
 	g.passed=true
 	field.pass_side(0)
-	check(field.intro!=null and josy.power==3)
+	check(field.intro!=null and josy.power==2)
 	while field.intro.elapsed<.5: await process_frame
 	click(josy.pos,MOUSE_BUTTON_RIGHT)
 	table.update_effects()
-	check(table.fan.cards[0].current==Vector2i(2,2) and !table.effects.visible)
+	check(table.fan.cards[0].current==Vector2i(1,1) and !table.effects.visible)
 	click(josy.pos,MOUSE_BUTTON_RIGHT)
-	await look(josy.pos,C.JOSY,func(): return field.intro.elapsed)
+	# Смена раунда не останавливается за открытым просмотром.
+	click(josy.pos,MOUSE_BUTTON_RIGHT)
+	var elapsed=field.intro.elapsed
+	for i in 5: await process_frame
+	check(table.viewing==C.JOSY and field.intro.elapsed>elapsed)
+	click(josy.pos,MOUSE_BUTTON_RIGHT)
 	# Карта, летящая из колоды, открывается, когда перевернулась лицом.
 	card=field.hand.back()
 	while field.intro!=null and (field.intro.draw_progress(0)<.3 or card.face_down): await process_frame
 	check(field.intro.draw_progress(0)<1)
-	await look(card.position,card.card_id,func(): return field.intro.elapsed)
+	look(card.position,card.card_id)
+	hover_hand(0)
 	while field.intro!=null: await process_frame
 
 	# Удар в бою.
@@ -137,14 +151,15 @@ func interface():
 	field.confirm()
 	while field.striker==null: await process_frame
 	var hp=g.hp[1]
-	await look(attacker.pos,attacker.card_id,func(): return [g.hp[1],field.strike_offset])
-	check(g.hp[1]==hp)
+	look(attacker.pos,attacker.card_id)
 	# В момент удара боец находится далеко от исходного места.
 	while field.striker!=null and field.strike_offset.y>-100: await process_frame
 	check(field.striker!=null)
-	await look(field.unit_center(attacker),attacker.card_id,func(): return [g.hp[1],field.strike_offset])
+	click(field.unit_center(attacker),MOUSE_BUTTON_RIGHT)
+	check(table.viewing==attacker.card_id and !paused)
+	# Удар доходит до цели под открытым просмотром.
 	while field.striker!=null: await process_frame
-	check(g.hp[1]==hp-attacker.power)
+	check(table.viewing==attacker.card_id and g.hp[1]==hp-attacker.power)
 
 func run():
 	own_targets()

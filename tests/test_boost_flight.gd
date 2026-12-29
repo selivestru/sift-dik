@@ -24,6 +24,8 @@ func run():
 		Fixture.board(field)
 		var josy=g.spawn(side,c.JOSY)
 		var derek=g.group(side)[1]
+		# Здоровья у Джози больше, поэтому самым слабым остаётся Дерек.
+		josy.life=4
 		check(g.pass_turn(0))
 		field.pass_side(1)
 		check(field.intro!=null and fx.active.size()==1)
@@ -43,6 +45,39 @@ func run():
 		check(is_same(fx.active[0].target,josy) and fx.active[0].age==fx.SPLIT)
 		fx.advance(.15)
 		check(fx.visible_stats(josy,Vector2i(3,3))==Vector2i(3,3))
+	# Конец раунда: прибавка спадает той же анимацией уже во время смены раунда.
+	Fixture.board(field)
+	g.enemy_hand.clear()
+	var ally=g.group(0)[0]
+	var base=Vector2i(ally.power,ally.life)
+	g.Abilities.boost(g,{"speed":"Взрывное","side":0},ally,2,1)
+	fx.active.clear()
+	var heard=[]
+	field.sounds.played.connect(func(kind): if kind in ["buff","debuff"]: heard.append(kind))
+	g.passed=true
+	field.pass_side(0)
+	var fade=fx.active.filter(func(f): return f.has("fade"))
+	check(field.intro!=null and fade.size()==1 and fade[0].bonus==Vector2i(-2,-1))
+	check(Vector2i(ally.power,ally.life)==base and fx.visible_stats(ally,base)==base+Vector2i(2,1))
+	fx.advance(fx.FADE_WAIT)
+	fx.advance(.2)
+	check(field.intro!=null and fx.visible_stats(ally,base)==base)
+	fx.advance(1)
+	check(!fx.active.any(func(f): return f.has("fade")) and heard==["debuff"])
+	# Двое усиленных одновременно звучат один раз.
+	Fixture.board(field)
+	heard.clear()
+	for u in g.group(0): g.Abilities.boost(g,{"speed":"Взрывное","side":0},u,1,1)
+	for i in 8: fx.advance(.2)
+	check(heard==["buff"])
+	# Безмолвие снимает дарованное так же.
+	Fixture.board(field)
+	ally=g.group(0)[0]
+	g.Abilities.boost(g,{"speed":"Взрывное","side":0},ally,1,1,true)
+	fx.active.clear()
+	g.Abilities.silence(g,{"card_id":c.LOW_BLOW},ally)
+	check(fx.active.size()==1 and fx.active[0].bonus==Vector2i(-1,-1))
+	fx.active.clear()
 	Fixture.board(field)
 	var allies=g.group(0)
 	g.Abilities.boost(g,{"speed":"Взрывное","side":0},allies[0],1,1)

@@ -234,12 +234,14 @@ func interface():
 	check(snapshot(game)==before)
 
 	click(screen.center(1),MOUSE_BUTTON_RIGHT)
-	check(table.viewing==game.hand[1] and field.paused and screen.marked==[false,false,false,false])
-	await frozen()
+	check(table.viewing==game.hand[1] and !paused and screen.marked==[false,false,false,false])
+	var elapsed=screen.elapsed
+	await frames(5)
+	check(screen.elapsed>elapsed and table.viewing==game.hand[1])
 	key(KEY_SPACE)
 	check(screen.stage==screen.Stage.CHOOSE and snapshot(game)==before)
 	click(screen.center(1),MOUSE_BUTTON_RIGHT)
-	check(table.viewing==-1 and !field.paused)
+	check(table.viewing==-1 and !paused)
 
 	# Замена двух карт кнопкой подтверждения.
 	click(screen.center(1))

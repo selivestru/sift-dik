@@ -82,10 +82,6 @@ func run():
 	check(brackets.breaking().size()==2 and brackets.blocking() and brackets.flashing(lily) and brackets.flashing(chick))
 	check(!field.parts.blocks and !lily.barrier and !chick.barrier)
 	check(field.status_layer(lily)==field.mist and lily.life==3 and chick.life==4)
-	field.paused=true
-	field._process(1)
-	check(brackets.breaking().size()==2)
-	field.paused=false
 	brackets.advance(.6)
 	# Улетевшие скобы целиком помещаются в свой прямоугольник.
 	brackets.refresh()

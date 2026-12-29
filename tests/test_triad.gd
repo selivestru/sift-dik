@@ -84,7 +84,7 @@ func _initialize():
 	triad.countdown=1
 	g.Abilities.boost(g,josy,josy,6,0,true)
 	advance(g)
-	check(g.units==[josy] and josy.power==9)
+	check(g.units==[josy] and josy.power==8)
 	check(C.related_ids(C.TRIAD)==[C.TRIAD,C.TREMOLO,C.MAYA,C.JOSY])
 	if !failed: print("PASS triad")
 	quit(int(failed))
