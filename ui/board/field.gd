@@ -1294,7 +1294,7 @@ func draw_burst(point,direct):
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or !parts.blocks.is_empty() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or flights.styles.silencing() or flights.styles.blocking()
+	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or parts.plate.blocking() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or flights.styles.silencing() or flights.styles.blocking()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return

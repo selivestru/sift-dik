@@ -8,13 +8,14 @@ uniform vec2 cell;            // центр ячейки здоровья от �
 uniform vec2 cell_half = vec2(21.0, 12.0);
 uniform vec2 home;            // где собирается герб
 uniform float age = 9.0;      // от посадки пластины, до неё отрицательное
-uniform float gone = 9.0;     // от удара по пластине
+uniform float gone = 9.0;     // от разрыва металла, до него отрицательное
 uniform vec4 pose = vec4(0.0, 0.0, 1.0, 0.0); // сдвиг, масштаб, высота
 uniform vec2 turn;            // поворот и наклон
 uniform float ink = 1.0;
 uniform float shine = 0.0;    // 1 — только блик на готовой пластине
 uniform float seed = 0.0;
-const float JOIN = -0.50;     // половины сомкнулись, совпадает с JOIN в armor_plate.gd
+const float JOIN = -0.25;     // половины сомкнулись, совпадает с JOIN в armor_plate.gd
+const float BURST = 0.18;     // от толчка до разрыва, совпадает с BURST там же
 varying vec2 pos;
 
 void vertex() {
@@ -80,19 +81,20 @@ float crest_h(vec2 q, float s) {
 	return smoothstep(0.0, 1.0, clamp(-crest_d(q, s) / 3.6, 0.0, 1.0)) * 3.6 - 1.4 * bump(crest(q) + 7.0, 1.1);
 }
 void emblem(vec2 p, inout vec4 solid, inout vec3 glow, inout float shade) {
-	if (age < -0.85 || age >= 0.02) { return; }
+	if (age < -0.43 || age >= 0.02) { return; }
 	bool whole = age >= JOIN;
-	float k = clamp((JOIN - age) / 0.26, 0.0, 1.0);
-	float apart = k * k * 40.0;
+	// Половины разгоняются и сталкиваются на полной скорости, в лязг.
+	float k = clamp((JOIN - age) / 0.18, 0.0, 1.0);
+	float apart = (1.0 - (1.0 - k) * (1.0 - k)) * 40.0;
 	// После блика герб отводится назад и бьёт в ячейку.
-	float wind = smoothstep(-0.24, -0.12, age);
-	float go = clamp((age + 0.12) / 0.12, 0.0, 1.0);
+	float wind = smoothstep(-0.21, -0.08, age);
+	float go = clamp((age + 0.08) / 0.08, 0.0, 1.0);
 	go *= go;
 	vec2 at = mix(home + normalize(home - cell) * 7.0 * wind, cell, go);
 	float clash = whole ? exp(-(age - JOIN) * 14.0) : 0.0;
 	float z = mix(0.92 + 0.12 * wind + 0.06 * clash, 0.42, go);
 	float high = 10.0 + 14.0 * wind * (1.0 - go) + 14.0 * k;
-	float a = smoothstep(-0.83, -0.70, age);
+	float a = smoothstep(-0.43, -0.34, age);
 	for (int i_side = 0; i_side < (whole ? 1 : 2); i_side++) {
 		float s = whole ? 0.0 : (i_side == 0 ? -1.0 : 1.0);
 		float an = -s * k * 0.55;
@@ -109,7 +111,7 @@ void emblem(vec2 p, inout vec4 solid, inout vec3 glow, inout float shade) {
 			vec2 e = vec2(0.7, 0.0);
 			vec3 n = normalize(vec3(crest_h(q - e.xy, s) - crest_h(q + e.xy, s), crest_h(q - e.yx, s) - crest_h(q + e.yx, s), 1.3));
 			vec3 col = gold(n, 0.06 + 0.14 * (noise(vec2(q.x * 0.3, q.y * 1.6) + seed * 9.0) - 0.5));
-			col += vec3(1.0, 0.94, 0.72) * bump(q.x + q.y * 0.6 - mix(-62.0, 62.0, clamp((age + 0.46) / 0.24, 0.0, 1.0)), 7.0) * 0.9;
+			col += vec3(1.0, 0.94, 0.72) * bump(q.x + q.y * 0.6 - mix(-62.0, 62.0, clamp((age + 0.23) / 0.16, 0.0, 1.0)), 7.0) * 0.9;
 			// Стык скрывает широкая вспышка, линии посередине не остаётся.
 			col += vec3(1.0, 0.62, 0.22) * bump(q.x, 15.0) * clash * 0.9;
 			over(solid, col, cover(d * z) * a);
@@ -146,18 +148,21 @@ void plate(vec2 p, inout vec4 solid, inout vec3 glow, inout float shade) {
 		col *= 1.0 - 0.34 * exp(-dot(c, c) / 95.0);
 		// Раскалённая вмятина у кромки, обращённой к противнику.
 		vec2 w = q - vec2(0.0, sign(cell.y) * cell_half.y);
+		// Под нажимом кромка наливается жаром, после разрыва остывает вместе со звоном.
+		float press = smoothstep(-BURST, -0.06, gone);
+		float late = max(gone, 0.0);
 		float dent = exp(-dot(w, w) / 110.0);
-		col *= 1.0 - 0.5 * dent * smoothstep(0.6, 0.2, gone);
-		col += fire(clamp(1.0 - gone * 1.7, 0.0, 1.0)) * dent * exp(-gone * 3.8) * 1.6 + fire(1.0) * exp(-age * 7.0) * 0.75;
+		col *= 1.0 - 0.5 * dent * smoothstep(0.6, 0.2, gone) * press * step(0.0, gone);
+		col += fire(clamp(mix(0.25, 0.75, press) + 0.25 * step(0.0, gone) - late * 1.5, 0.0, 1.0)) * dent * press * exp(-late * 4.0) * 1.6 + fire(1.0) * exp(-age * 4.5) * 0.75;
 		over(solid, col, cover(d));
 		vec2 v = (abs(q) - cell_half + 4.6) * sign(q + 0.001);
 		solid.rgb *= 1.0 - 0.55 * cover(d) * exp(-dot(v - vec2(0.8, 1.3), v - vec2(0.8, 1.3)) / 6.2);
 		float k = length(v) / 2.1;
 		if (k < 1.4) { over(solid, gold(normalize(vec3(v / 2.1, sqrt(max(0.05, 1.0 - k * k)))), 0.2), cover(length(v) - 2.1)); }
 	}
-	glow += vec3(1.0, 0.72, 0.3) * exp(-max(box(p - cell, cell_half, 2.5), 0.0) / 9.0) * exp(-age * 11.0);
+	glow += vec3(1.0, 0.72, 0.3) * exp(-max(box(p - cell, cell_half, 2.5), 0.0) / 9.0) * exp(-age * 8.0);
 	vec2 w = (p - cell - vec2(0.0, sign(cell.y) * cell_half.y)) * vec2(0.6, 1.0);
-	glow += vec3(1.0, 0.75, 0.35) * exp(-dot(w, w) / 380.0) * exp(-gone * 14.0) * 1.4;
+	glow += vec3(1.0, 0.75, 0.35) * exp(-dot(w, w) / 380.0) * (gone < 0.0 ? 0.35 * exp(-(gone + BURST) * 30.0) + 0.8 * smoothstep(-0.16, -0.04, gone) : 1.6 * exp(-gone * 10.0));
 }
 
 void fragment() {

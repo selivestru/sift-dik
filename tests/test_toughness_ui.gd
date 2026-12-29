@@ -32,17 +32,25 @@ func run():
 		var sim=game.forecast()
 		check(parts.armored(sim.units.back()) and parts.armor_effects.size()==1)
 		check(heard.is_empty())
-		parts._process(.9)
+		# Прогноз молчит. Половины сближаются беззвучно, запись начинается с их лязга.
+		var plate=parts.plate
+		parts._process(plate.APPROACH-.02)
+		check(heard.is_empty() and plate.gains[0].sparks.is_empty())
+		parts._process(.03)
+		check(heard==["toughness_gain"] and !plate.gains[0].sparks.is_empty() and !parts.armored(tough))
+		# Посадка приходится на второй удар записи.
+		parts._process(plate.JOIN)
 		check(parts.armored(tough) and !parts.armored(derek))
-		# Прогноз молчит, герб звучит один раз вместе с началом движения.
+		var landed=plate.gains[0].sparks.size()
+		parts._process(.12)
+		check(plate.gains[0].sparks.size()>landed)
 		check(heard==["toughness_gain"])
 		# Герб сел в ячейку: искры летят от неё, карта прижата, блик на готовой пластине ещё не идёт.
-		var plate=parts.plate
 		check(plate.shown().size()==1 and !plate.gains[0].sparks.is_empty() and plate.squash(tough)<1)
 		check(plate.resting().is_empty())
 		plate.refresh()
 		check(plate.views[0].visible and plate.views[0].material.get_shader_parameter("shine")==0.0)
-		parts._process(.3)
+		parts._process(.6)
 		check(parts.armor_effects.is_empty() and parts.armored(tough))
 		check(plate.resting().size()==1 and is_same(plate.resting()[0],tough) and plate.shown().is_empty())
 		# Блик не просвечивает через затемнение и через карту в руке игрока.
@@ -86,7 +94,17 @@ func run():
 	check(parts.plate.shown().size()==2 and !parts.blocks[0].sparks.is_empty())
 	# Два отклика одного обмена звучат один раз.
 	parts._process(.01)
-	parts._process(.7)
+	# Толчок слабый, основные искры летят на разрыве металла.
+	var pressed=parts.blocks[0].sparks.size()
+	parts._process(.1)
+	check(parts.blocks[0].sparks.size()==pressed and parts.blocks[0].chips.is_empty())
+	parts._process(.08)
+	check(parts.blocks[0].sparks.size()>pressed*3 and !parts.blocks[0].chips.is_empty())
+	# Звон доигрывает, но следующее действие уже не держит.
+	check(parts.plate.blocking())
+	parts._process(.45)
+	check(!parts.plate.blocking() and parts.blocks.size()==2)
+	parts._process(.3)
 	check(!parts.blocks and heard==["toughness_block"])
 	heard.clear()
 	second.barrier=true

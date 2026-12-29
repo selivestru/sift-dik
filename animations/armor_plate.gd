@@ -5,12 +5,23 @@ extends Node2D
 # Готовую пластину рисует само поле, здесь только движение, искры и блик.
 const Fonts=preload("res://ui/fonts.gd")
 const LAYER=preload("res://shaders/armor_plate.gdshader")
-const TIME=1.12
+# Движения стоят на ударах записей. Меняешь звук — сверь эти числа с ним.
+# toughness_gain: 0,00 лязг половин, 0,25 удар в ячейку, 0,36 и 0,42 дребезг, звон до 0,9.
+const APPROACH=.18
+# От лязга до посадки. Совпадает с JOIN в шейдере.
+const JOIN=.25
+const RATTLES=[.11,.17]
+const TIME=1.05
 # Доля TIME, на которой герб садится в ячейку.
-const LOCK=.76
-# Половины смыкаются за полсекунды до посадки. Совпадает с JOIN в шейдере.
-const JOIN=.50
-const BLOCK_TIME=.60
+const LOCK=(APPROACH+JOIN)/TIME
+# toughness_block: 0,00 глухой толчок, 0,04–0,10 нажим, 0,18 разрыв металла, треск до 0,30, звон до 0,8.
+const PRESS=.10
+# Совпадает с BURST в шейдере.
+const BURST=.18
+const CRACKLES=[.21,.24,.27,.30]
+const BLOCK_TIME=.85
+# Дольше следующее действие не ждёт, звон доигрывает поверх него.
+const BLOCK_HOLD=.60
 const MARGIN=60.0
 const HOT=Color("ffd884")
 const TEXT_EDGE=Color(.16,.07,0,.9)
@@ -41,10 +52,17 @@ func block(unit):
 			if is_same(list[i].unit,unit): list.remove_at(i)
 	var e={"unit":unit,"age":0.0,"voiced":false,"sparks":[],"chips":[],"seed":rng.randf()}
 	blocks.append(e)
-	var to=toward(unit)
-	var edge=cell(unit)+to*cell_half(unit).y
-	for i in 26: spark(e,edge,to.angle()+rng.randf_range(-1.7,1.7),rng.randf_range(150,580))
-	scrap(e,edge,9)
+	# Толчок только высекает искру, металл рвётся позже.
+	burst(e,7,120,260)
+
+# Искры от кромки, обращённой к противнику.
+func burst(e,count,slow,fast):
+	var to=toward(e.unit)
+	var edge=cell(e.unit)+to*cell_half(e.unit).y
+	for i in count: spark(e,edge,to.angle()+rng.randf_range(-1.7,1.7),rng.randf_range(slow,fast))
+
+func blocking():
+	return blocks.any(func(e): return e.age<BLOCK_HOLD)
 
 func progress(unit):
 	for e in gains:
@@ -67,19 +85,32 @@ func advance(delta):
 				var way=Vector2.from_angle(rng.randf()*TAU)
 				spark(e,cell(e.unit)+way*cell_half(e.unit),way.angle()+rng.randf_range(-.4,.4),rng.randf_range(90,360))
 			scrap(e,cell(e.unit),5)
+		else:
+			for i_beat in RATTLES.size():
+				if before>=RATTLES[i_beat] or now<RATTLES[i_beat]: continue
+				# Дребезг выбивает искры из-под углов пластины.
+				for x in [-1,1]:
+					var way=Vector2(x,1 if i_beat else -1)
+					for k in 4-i_beat: spark(e,cell(e.unit)+way*cell_half(e.unit),way.angle()+rng.randf_range(-.5,.5),rng.randf_range(80,220))
 	for i in range(blocks.size()-1,-1,-1):
 		var e=blocks[i]
+		var before=e.age
 		e.age+=delta
+		if before<BURST and e.age>=BURST:
+			burst(e,28,170,620)
+			scrap(e,cell(e.unit)+toward(e.unit)*cell_half(e.unit).y,9)
+		for beat in CRACKLES:
+			if before<beat and e.age>=beat: burst(e,5,110,380)
 		# Ушедший с поля боец эффект не держит.
 		if e.age>=BLOCK_TIME or !field.game.units.any(func(u): return is_same(u,e.unit)): blocks.remove_at(i)
 	voice()
 	field.dirty=true
 
-# Звук начинается вместе с видимым эффектом, один на всех бойцов кадра.
+# Герб звучит, когда половины столкнулись, отклик на удар — сразу. Один звук на всех бойцов кадра.
 func voice():
 	var started=false
 	for e in gains:
-		if e.voiced or e.age<0: continue
+		if e.voiced or e.age<APPROACH: continue
 		e.voiced=true
 		# Во время перехода раунда герб не показывается.
 		if !field.intro: started=true
@@ -116,29 +147,50 @@ func scrap(e,from,count):
 # Одно плавное нажатие без раскачки.
 func dip(t): return minf(t/.03,1.0)*exp(-t*13) if t>=0 else 0.0
 
+# Сила нажатий на карту: посадка и два дребезга.
+func knock(e):
+	var t=e.age-LOCK*TIME
+	return dip(t)+.4*dip(t-RATTLES[0])+.25*dip(t-RATTLES[1])
+
 # Посадка герба прижимает карту. В бою карту двигает сам удар, поэтому отдача только от заклинаний.
 func push(unit):
 	var out=Vector2.ZERO
 	for e in gains:
-		if is_same(e.unit,unit): out+=Vector2.DOWN*lerpf(2.5,5.0,unit.wide)*dip(e.age-LOCK*TIME)
+		if is_same(e.unit,unit): out+=Vector2.DOWN*lerpf(2.5,5.0,unit.wide)*knock(e)
 	if is_same(unit,field.striker) or is_same(unit,field.victim): return out
 	for e in blocks:
-		if is_same(e.unit,unit): out-=toward(unit)*7*exp(-e.age*9)*sin(minf(e.age*30,PI*.5)+e.age*22)
+		if is_same(e.unit,unit): 
+			var t=e.age-BURST
+			out-=toward(unit)*(3*pressure(e.age)+(8*exp(-t*8)*sin(minf(t*40,PI*.5)+t*22) if t>0 else 0.0))
 	return out
+
+# Нажим растёт вместе с гулом и срывается на разрыве.
+func pressure(age): return smoothstep(0,PRESS,age)*(1.0 if age<BURST else exp(-(age-BURST)*30))
 
 func squash(unit):
 	for e in gains:
-		if is_same(e.unit,unit): return 1.0-.04*dip(e.age-LOCK*TIME)
+		if is_same(e.unit,unit): return 1.0-.04*knock(e)
 	return 1.0
 
-# Пластина пружинит от удара: сдвиг, масштаб, высота, поворот и наклон.
+# Сдвиг, масштаб, высота, поворот и наклон пластины.
 func pose(e,hit):
-	if !hit: return [Vector4(0,0,1,0),Vector2.ZERO]
-	var k=exp(-e.age*9)*sin(e.age*44)
-	return [Vector4(0,-toward(e.unit).y*3.5*k,1+.07*absf(k),3.5*absf(k)),Vector2(.05*k*signf(e.seed-.5),.45*k)]
+	var side=signf(e.seed-.5)
+	if !hit:
+		# После посадки пластина дважды подскакивает и ложится точно на дребезг.
+		var t=e.age-LOCK*TIME
+		var lift=0.0
+		if t>0 and t<RATTLES[0]: lift=sin(PI*t/RATTLES[0])
+		elif t>=RATTLES[0] and t<RATTLES[1]: lift=-.5*sin(PI*(t-RATTLES[0])/(RATTLES[1]-RATTLES[0]))
+		return [Vector4(0,-3*absf(lift),1+.07*absf(lift),4.5*absf(lift)),Vector2(.07*lift*side,.2*lift)]
+	# Удар вдавливает пластину, она дрожит под нажимом, на разрыве выстреливает назад и звенит.
+	var p=pressure(e.age)
+	var t=maxf(e.age-BURST,0)
+	var k=exp(-t*7)*sin(t*44)
+	var shiver=p*sin(e.age*150)
+	return [Vector4(.7*shiver,-toward(e.unit).y*(2.5*p+4.5*k),1-.10*p+.09*absf(k),4.5*absf(k)),Vector2((.02*shiver+.07*k)*side,.4*p+.5*k)]
 
 func fade(e,hit):
-	return 1.0-smoothstep(BLOCK_TIME-.12,BLOCK_TIME,e.age) if hit else 1.0-smoothstep(TIME-.10,TIME,e.age)
+	return 1.0-smoothstep(BLOCK_TIME-.12,BLOCK_TIME,e.age) if hit else 1.0-smoothstep(TIME-.2,TIME,e.age)
 
 # Что показать сейчас: движение, а у остальных пластин только блик.
 func shown():
@@ -181,7 +233,7 @@ func refresh():
 			data.set_shader_parameter("cell",cell(u))
 			data.set_shader_parameter("home",home(u))
 			data.set_shader_parameter("age",9.0 if hit else e.age-LOCK*TIME)
-			data.set_shader_parameter("gone",e.age if hit else 9.0)
+			data.set_shader_parameter("gone",e.age-BURST if hit else 9.0)
 			data.set_shader_parameter("pose",stance[0])
 			data.set_shader_parameter("turn",stance[1])
 			data.set_shader_parameter("ink",fade(e,hit))
@@ -229,7 +281,9 @@ func draw_top():
 			write(top,str(life),center+cell(u)+Vector2(stance[0].x,stance[0].y),21,field.armor_tint(life,field.game.card_data(u.card_id).health),5,1.0,stance[0].z,stance[1].x)
 		if hit:
 			var place=center-toward(u)*(field.unit_height(u)*.5-27)-Vector2(0,5*e.age)
-			write(top,"−1 к урону",place,15,Color("ffd465"),6,1.0-smoothstep(.45,BLOCK_TIME,e.age),1+.4*exp(-e.age*15))
+			# Надпись видна с толчка, а подпрыгивает на разрыве.
+			var pop=.4*exp(-(e.age-BURST)*13) if e.age>=BURST else 0.0
+			write(top,"−1 к урону",place,15,Color("ffd465"),6,smoothstep(0,.05,e.age)*(1.0-smoothstep(BLOCK_TIME-.2,BLOCK_TIME,e.age)),1+pop)
 
 func draw_spark(center,s,t):
 	if t<0 or t>=s.life: return
