@@ -18,6 +18,8 @@ var resolving_spell=null
 var casting=null
 # Разыгрываемая карта занимает место в очереди, пока игрок выбирает цели.
 var draft=null
+# Цель уже выбрана, игрок решает, какой вариант карты сыграть (сторона монеты).
+var choosing=null
 # Плавное положение значков. Расчёты и щелчки используют icon_pos.
 var views=[]
 var morph=0.0
@@ -50,6 +52,7 @@ func clear():
 	clear_selection()
 	resolving_spell=null
 	casting=null
+	choosing=null
 	views.clear()
 	morph=0.0
 
@@ -182,6 +185,18 @@ func complete():
 	var entry=draft
 	var index=selected
 	var victims=targets.duplicate()
+	var options=game.Abilities.choices(field.hand[index].data)
+	if options:
+		choosing={"index":index,"targets":victims,"editing":editing,"entry":entry}
+		clear_selection()
+		if entry!=null:
+			# Значок остаётся в очереди, пока открыт выбор.
+			entry.targets=victims
+			draft=entry
+		field.busy=true
+		field.dirty=true
+		field.choice.open(index,null,0,options)
+		return
 	if editing<0 and entry.speed=="Взрывное":
 		clear_selection()
 		cast_burst(index,victims,0,entry)
@@ -191,6 +206,27 @@ func complete():
 	clear_selection()
 	field.dirty=true
 	if ok: field.schedule_turn()
+
+# Куда уходит карта выбранной стороны.
+func choice_pos():
+	return shown_pos(choosing.entry if choosing.entry!=null else game.pending[choosing.editing])
+
+# Сторона выбрана или выбор отменён (-1). Без выбора новая карта возвращается в руку,
+# а у подготовленной остаются прежние цель и сторона.
+func finish_choice(option):
+	var plan=choosing
+	choosing=null
+	clear_selection()
+	field.dirty=true
+	if option<0: return
+	var ok=game.retarget(plan.editing,plan.targets,option) if plan.editing>=0 else game.play(plan.index,plan.targets,0,option)
+	if !ok: return
+	if plan.entry!=null: hand_over(plan.entry,game.pending.back())
+	field.schedule_turn()
+
+# Какую карту показывать в очереди: выбранный вариант или саму карту.
+func shown_kind(entry):
+	return entry.get("choice",entry.kind)
 
 func damage_origin(entry):
 	if is_same(entry,casting): return icon_pos(queue().size()-1)
@@ -293,7 +329,7 @@ func handle(e):
 		hovered=index
 		preview.hide()
 		if index>=0 and pressed<0:
-			show_preview(queue()[index].kind,Vector2(870 if point.x<=640 else 410,390),queue()[index].get("grants",[]))
+			show_preview(shown_kind(queue()[index]),Vector2(870 if point.x<=640 else 410,390),queue()[index].get("grants",[]))
 		queue_redraw()
 	var local=index-game.stack.size()
 	if pressed>=0:
@@ -455,7 +491,8 @@ func draw_beams():
 	var start=shown_pos(entry)
 	var tint=Color(ROSE if entry.side else SKY)
 	if selected<0:
-		if !field.flights.has_effects_from(entry):
+		# Луч гаснет, как только монета улетает к бойцу.
+		if !field.flights.has_effects_from(entry) and !field.toss.leaving():
 			for target in live_targets(entry): beam(start,beam_end(start,target),tint)
 		return
 	for target in targets: beam(start,beam_end(start,target),tint,.75)
@@ -478,7 +515,7 @@ func draw_icon(p,entry,waiting,active,radius=ICON_RADIUS,alpha=1.0):
 		for i in 9: draw_circle(p,radius+1.5+i*1.4,Color(color,.20*(1-i/9.0)*alpha),false,2.2,true)
 	draw_circle(p+Vector2(0,3),radius+1,Color(0,0,0,.4*alpha),true,-1,true)
 	draw_circle(p,radius,Color(INK,alpha),true,-1,true)
-	draw_polygon(points,[Color(1,1,1,alpha*(.72 if waiting else 1.0))],uv,icon_texture(entry.kind))
+	draw_polygon(points,[Color(1,1,1,alpha*(.72 if waiting else 1.0))],uv,icon_texture(shown_kind(entry)))
 	draw_circle(p,radius-4,Color(GOLD,alpha),false,1.6,true)
 	draw_circle(p,radius-1,Color(color,alpha*(.65 if waiting and !active else 1.0)),false,3,true)
 	if alpha<=.6: return
@@ -517,7 +554,7 @@ func write(font,message,rect,size,tint):
 
 # Слева от очереди пишем, что делает заклинание и чего ждёт игра.
 func draw_caption(entry,edge):
-	var data=game.card_data(entry.kind)
+	var data=game.card_data(shown_kind(entry))
 	var width=minf(330,edge-field.FIGHT.position.x-8)
 	var note=data.name
 	if selected>=0:
@@ -561,7 +598,7 @@ func _draw():
 	var focus=spotlight()
 	for i in entries.size():
 		var entry=entries[i]
-		if field.flights.styles.moves_icon(entry) or field.fizzle.holds(entry): continue
+		if field.flights.styles.moves_icon(entry) or field.fizzle.holds(entry) or field.toss.holds(entry): continue
 		draw_icon(shown_pos(entry),entry,i>=game.stack.size() and !is_same(entry,casting),is_same(entry,focus) or i==hovered,radius)
 	if dragging():
 		draw_landing()
@@ -577,7 +614,7 @@ func _draw():
 		if aimed!=null and accepts(aimed): marked.append(aimed)
 		for target in marked: outline(target,ROSE if focus.side else SKY)
 	draw_kicks()
-	if focus!=null: draw_caption(focus,640-extent-18)
+	if focus!=null: draw_caption(focus,640-maxf(extent,field.toss.extent(focus))-18)
 	if selected>=0:
 		# Длинная очередь подходит вплотную к центральной кнопке.
 		if extent<270: label_at("ПКМ — вернуть",right)

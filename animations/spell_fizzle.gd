@@ -121,7 +121,7 @@ func _draw():
 
 func draw_medal():
 	if entry==null: return
-	var texture=field.spells.icon_texture(entry.kind)
+	var texture=field.spells.icon_texture(field.spells.shown_kind(entry))
 	var size=zoom()
 	var p=center()
 	if age<BREAK:

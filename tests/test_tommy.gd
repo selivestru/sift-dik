@@ -34,7 +34,7 @@ func _initialize(): call_deferred("run")
 func cards():
 	var data=C.lookup(C.TOMMY)
 	check(data.energy==5 and data.attack==3 and data.health==4 and data.rarity=="Легендарная" and data.factions==["diks"])
-	check(C.related_ids(C.TOMMY)==[C.TOMMY,C.GUESTS,C.GUESTS_ALT,C.JAW_PUNCH] and C.related_ids(C.JAW_PUNCH)==[C.JAW_PUNCH,C.TOMMY])
+	check(C.related_ids(C.TOMMY)==[C.TOMMY,C.GUESTS,C.GUESTS_ALT,C.JAW_PUNCH,C.COIN] and C.related_ids(C.JAW_PUNCH)==[C.JAW_PUNCH,C.TOMMY])
 	for id in [C.GUESTS,C.GUESTS_ALT]:
 		var guest=C.lookup(id)
 		check(guest.energy==1 and guest.attack==1 and guest.health==1 and guest.keywords==["Эфемерность"])

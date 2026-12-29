@@ -37,7 +37,11 @@ const BREAKFAST = 33
 const DRAW = 34
 const LEON = 35
 const HELP_BRO = 36
+const COIN = 37
+const DEER = 38
+const BEE = 39
 const PATHS = [CHICK, NEUTRAL, DIK]
+const COIN_SIDES = [DEER, BEE]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
@@ -45,7 +49,8 @@ const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEU
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
 	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND],
 	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW],
-	[LEON, HELP_BRO], [LEON, JAMIE], [HELP_BRO, JAMIE]]
+	[LEON, HELP_BRO], [LEON, JAMIE], [HELP_BRO, JAMIE],
+	[TOMMY, COIN], [COIN, DEER], [COIN, BEE]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -199,7 +204,10 @@ static var _cards = {
 	HELP_BRO: {"name":"Выручай, бро","art":"help_bro","energy":2,"factions":["diks"],"rarity":"Обычная",
 	"quote":"Да ладно тебе! Я уверен, ты сможешь!",
 	"speed":"Взрывное","targets":2,"power_bonus":1,"health_bonus":1,
-	"description":"Дайте двум союзникам +1|+1\nдо конца раунда."}
+	"description":"Дайте двум союзникам +1|+1\nдо конца раунда."},
+	COIN: tommy_coin("Монета Томми","tommy_coin","Выберите союзника и сторону\nмонеты. Угадали — дайте ему\n+3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"play":{"choices":COIN_SIDES}}),
+	DEER: tommy_coin("Олень","coin_deer","Если выпадет олень, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"base":COIN,"fell":"Выпал олень"}),
+	BEE: tommy_coin("Пчела","coin_bee","Если выпадет пчела, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона.",{"base":COIN,"fell":"Выпала пчела"})
 }
 
 # Два варианта отличаются только иллюстрацией.
@@ -213,10 +221,17 @@ static func tremolo(title,power,life,skills,description,extra):
 		"quote":"Если пойдёшь за своим сердцем… окажешься именно там, где должен быть",
 		"attack":power,"health":life,"keywords":skills,"description":description}.merged(extra)
 
+# Карта и обе стороны монеты. Исход броска добавляет к заклинанию поля win или lose.
+static func tommy_coin(title,art,description,extra):
+	return {"name":title,"art":art,"energy":2,"factions":["diks"],"rarity":"Легендарная",
+		"quote":"Пчела или олень?","speed":"Медленное","targets":1,
+		"coin":{"win":{"power_bonus":3,"health_bonus":2},"lose":{"target_damage":2}},
+		"description":description}.merged(extra)
+
 static func base_id(id):
 	return lookup(id).get("base",id)
 
-# Формы и призываемые бойцы (token) появляются только в матче и в просмотре связанных карт.
+# Формы, стороны монеты и призываемые бойцы (token) появляются только в матче и в просмотре связанных карт.
 static func collectible(id):
 	return base_id(id)==id and !lookup(id).get("token",false)
 

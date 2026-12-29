@@ -13,8 +13,8 @@ func check(ok):
 
 func _initialize():
 	var collection=C.collection_ids()
-	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое",C.WALK:"Взрывное",C.BEING_A_DIK:"Медленное",C.WATERING:"Взрывное",C.LEMON:"Быстрое",C.DEFEND:"Взрывное",C.PLAN_B:"Быстрое",C.BREAKFAST:"Медленное",C.DRAW:"Медленное",C.HELP_BRO:"Взрывное"}
-	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.WALK,C.BEING_A_DIK,C.JAMIE,C.WATERING,C.LEMON,C.JACOB,C.DEFEND,C.RUSTY,C.PLAN_B,C.JOHN_BOY,C.ELENA,C.BREAKFAST,C.DRAW,C.LEON,C.HELP_BRO]
+	var spells={C.SNOW:"Взрывное",C.LOW_BLOW:"Быстрое",C.TOGETHER:"Медленное",C.LICE:"Медленное",C.SECRETS:"Медленное",C.JAW_PUNCH:"Быстрое",C.WALK:"Взрывное",C.BEING_A_DIK:"Медленное",C.WATERING:"Взрывное",C.LEMON:"Быстрое",C.DEFEND:"Взрывное",C.PLAN_B:"Быстрое",C.BREAKFAST:"Медленное",C.DRAW:"Медленное",C.HELP_BRO:"Взрывное",C.COIN:"Медленное"}
+	var expected=[C.LILY,C.SNOW,C.TREMOLO,C.DEREK,C.MAYA,C.TOGETHER,C.JOSY,C.TRIAD,C.LOW_BLOW,C.ARIET,C.LICE,C.NICK,C.SECRETS,C.TOMMY,C.JAW_PUNCH,C.WALK,C.BEING_A_DIK,C.JAMIE,C.WATERING,C.LEMON,C.JACOB,C.DEFEND,C.RUSTY,C.PLAN_B,C.JOHN_BOY,C.ELENA,C.BREAKFAST,C.DRAW,C.LEON,C.HELP_BRO,C.COIN]
 	check(collection.size()==expected.size() and expected.all(func(id): return id in collection))
 	check(collection.filter(func(id): return C.lookup(id).has("speed")).size()==spells.size())
 	var snow_ids=[]
@@ -24,7 +24,7 @@ func _initialize():
 		var data=C.lookup(id)
 		if data.name=="Кинуть снежком" or data.art=="snow": snow_ids.append(id)
 		var guest=id in [C.GUESTS,C.GUESTS_ALT]
-		check(id in collection or id in C.PATHS or guest)
+		check(id in collection or id in C.PATHS or id in C.COIN_SIDES or guest)
 		check(C.valid_factions(data))
 		for related in C.related_ids(id): check(C._cards.has(related))
 		# Гостей нет в списках колод, поэтому полоска им не нужна.

@@ -2,6 +2,7 @@ extends Node2D
 
 # Выбор формы. Сыгранная карта вылетает в центр, раскручивается и раскрывается
 # в несколько путей. Выбранный путь сам опускается на скамейку.
+# Так же выбирают сторону монеты: карта-сторона уходит в значок заклинания в очереди.
 signal decided(index,target,side,form)
 enum Stage { OPEN, CHOOSE, REVEAL, LEAVE }
 const Card=preload("res://ui/cards/card.gd")
@@ -47,6 +48,9 @@ var origin=Vector2.ZERO
 var origin_zoom=.4
 # Место на скамейке, куда опускается выбранная карта.
 var landing=null
+# Точка, к которой летит выбранная карта: место бойца или значок заклинания.
+var goal=Vector2.ZERO
+var spell=false
 var halo=Node2D.new()
 var light=Node2D.new()
 var labels=Node2D.new()
@@ -120,6 +124,7 @@ func open(slot,old,owner,ids,decision=-1):
 		focus.append(0.0)
 	var source=field.game.enemy_hand if side else field.game.hand
 	played=make_card(source[slot],side==1)
+	spell=played.spell
 	played.show_grants(field.game,slot,side)
 	show()
 	advance(0.0)
@@ -254,7 +259,9 @@ func leave(form):
 	poses=cards.map(func(c): return [c.position,c.scale,c.modulate,c.visible,c.rotation])
 	if picked>=0:
 		var count=field.game.group(side).size()
-		landing=target.pos if target!=null else Vector2(field.bench_x(count,count+1),132 if side else field.BENCH.get_center().y)
+		if spell: goal=field.spells.choice_pos()
+		else: landing=target.pos if target!=null else Vector2(field.bench_x(count,count+1),132 if side else field.BENCH.get_center().y)
+		if !spell: goal=landing
 	enter(Stage.LEAVE)
 
 func place_leaving():
@@ -268,12 +275,14 @@ func place_leaving():
 			# Короткий подъём, затем карта уменьшается до размера бойца.
 			var lift=smoothstep(0,.24,t)
 			var fall=glide(clampf((t-.20)/.80,0,1))
-			card.position=(pose[0]+Vector2(0,-20*lift)).lerp(landing,fall)
-			card.rotation=(landing.x-pose[0].x)*.00035*sin(PI*fall)
-			card.scale=(pose[1]*(1+.05*lift)).lerp(field.deployment.seat_size()/Flight.BODY.size,fall)
+			card.position=(pose[0]+Vector2(0,-20*lift)).lerp(goal,fall)
+			card.rotation=(goal.x-pose[0].x)*.00035*sin(PI*fall)
+			card.scale=(pose[1]*(1+.05*lift)).lerp(Vector2.ONE*.15 if spell else field.deployment.seat_size()/Flight.BODY.size,fall)
 			card.modulate=Color.WHITE
 			if side: flip(card)
-			Flight.whiten(card,whiten_progress())
+			# Заклинание растворяется в своём значке, белеет только боец.
+			if spell: card.modulate.a=1-smoothstep(.82,1.0,t)
+			else: Flight.whiten(card,whiten_progress())
 			# Выше гаснущей кнопки отмены.
 			card.z_index=9
 			focus[i]=lerpf(1.0,0.0,smoothstep(.3,.9,t))
@@ -305,7 +314,7 @@ func whiten_progress():
 	return clampf((landing_progress()-AI_WHITEN)/(1-AI_WHITEN),0,1) if side else landing_progress()
 
 func draw_cover():
-	if stage==Stage.LEAVE and picked>=0 and picked<cards.size(): Flight.draw_cover(cover,cards[picked],whiten_progress())
+	if !spell and stage==Stage.LEAVE and picked>=0 and picked<cards.size(): Flight.draw_cover(cover,cards[picked],whiten_progress())
 
 func card_at(point):
 	if side or stage!=Stage.CHOOSE: return null
@@ -372,7 +381,7 @@ func draw_halo():
 		if focus[i]<=.01 or cards[i].face_down: continue
 		halo.draw_set_transform_matrix(cards[i].transform)
 		# Ореол соперника одинаков для любой формы.
-		var kind=.66 if !side and cards[i].data.factions.size()==2 else .33
+		var kind=1.0 if spell else .66 if !side and cards[i].data.factions.size()==2 else .33
 		halo.draw_texture_rect(field.white_pixel,Rect2(-220,-300,440,600),false,Color(1,1,kind,focus[i]*cards[i].modulate.a))
 	halo.draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -383,9 +392,9 @@ func draw_labels():
 	var k=shade()
 	labels.modulate.a=k
 	var y=88-14*(1-k)
-	caption("Соперник выбирает путь" if side else "Выберите путь",y,33,GOLD)
+	caption("Выберите сторону монеты" if spell else "Соперник выбирает путь" if side else "Выберите путь",y,33,GOLD)
 	for direction in [-1,1]:
-		var a=Vector2(640+direction*240,y-12)
+		var a=Vector2(640+direction*(280 if spell else 240),y-12)
 		labels.draw_line(a,a+Vector2(direction*200*k,0),Color(GOLD,.45),2,true)
 	if side: return
 	var over=stage==Stage.CHOOSE and CANCEL.has_point(to_local(pointer))

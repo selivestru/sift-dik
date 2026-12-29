@@ -478,6 +478,7 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 		if !valid_targets(targets,data,side): return false
 		var entry={"kind":kind,"index":index,"side":side,"speed":data.speed,
 			"targets":targets.duplicate(),"energy":cost,"grants":grants_at(index,side)}
+		if options: entry.choice=choice
 		if data.speed!="Взрывное":
 			_pay_spell(entry)
 			pending.append(entry)
@@ -533,10 +534,13 @@ func cancel_spell(i):
 	_reprice_pending()
 	return true
 
-func retarget(i,targets):
+# choice меняет и выбранный вариант карты, например сторону монеты. -1 оставляет прежний.
+func retarget(i,targets,choice=-1):
 	if ending or i<0 or i>=pending.size(): return false
 	var entry=pending[i]
-	if !valid_targets(targets,card_data(entry.kind),entry.side): return false
+	var data=card_data(entry.kind)
+	if !valid_targets(targets,data,entry.side) or (choice!=-1 and choice not in Abilities.choices(data)): return false
+	if choice!=-1: entry.choice=choice
 	entry.targets=targets.duplicate()
 	return true
 
@@ -604,10 +608,21 @@ func fizzles(entry):
 	var live=affected(entry)
 	return (data.targets>0 and !live) or (data.get("require_all",false) and live.size()!=data.targets)
 
+# Монета подбрасывается один раз. Поле делает это до анимации, чтобы показать ту же сторону.
+func flip_coin(entry):
+	if !entry.has("landed"): entry.landed=Abilities.choices(card_data(entry.kind)).pick_random()
+	return entry.landed==entry.choice
+
 func apply_spell(entry):
 	if fizzles(entry): return
 	var data=card_data(entry.kind)
 	var live=affected(entry)
+	if data.has("coin"):
+		# Прогноз не угадывает бросок, а только отмечает бойца.
+		if preview_only:
+			for u in live: u.uncertain=true
+			return
+		data=data.merged(data.coin.win if flip_coin(entry) else data.coin.lose)
 	# Урон получают все сразу. Гибели обрабатываем, когда ранения уже нанесены.
 	if data.has("target_damage"):
 		for u in live:

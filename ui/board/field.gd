@@ -95,6 +95,7 @@ var crumble=preload("res://animations/ephemeral_break.gd").new()
 var unit_cut=preload("res://animations/unit_cut.gd").new()
 var fizzle=preload("res://animations/spell_fizzle.gd").new()
 var heals=preload("res://animations/unit_heal.gd").new()
+var toss=preload("res://animations/coin_toss.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
 var flights=preload("res://animations/skill_flights.gd").new()
@@ -295,6 +296,9 @@ func _ready():
 	# Осколки летят под соседними значками и подписью. Слой очереди известен только после её добавления.
 	fizzle.z_index=spells.z_index-1
 	add_child(fizzle)
+	toss.field=self
+	toss.z_index=spells.z_index+1
+	add_child(toss)
 	add_child(swap)
 	add_child(picker)
 	add_child(deployment)
@@ -354,6 +358,7 @@ func clear_board():
 	crumble.clear()
 	unit_cut.clear()
 	fizzle.clear()
+	toss.clear()
 	stun_fx.clear()
 	chains.clear()
 	parts.plate.clear()
@@ -787,7 +792,7 @@ func inspect_at(p):
 		return
 	var icon=spells.icon_at(p)
 	if icon>=0:
-		inspect.emit(spells.queue()[icon].kind,null,spells.queue()[icon].get("grants",[]))
+		inspect.emit(spells.shown_kind(spells.queue()[icon]),null,spells.queue()[icon].get("grants",[]))
 		return
 	var leaving=unit_cut.unit_at(p)
 	if leaving!=null:
@@ -859,6 +864,7 @@ func _process(delta):
 	crumble.advance(delta)
 	unit_cut.advance(delta)
 	fizzle.advance(delta)
+	toss.advance(delta)
 	update_turn(delta)
 	# Рука отзывается и во время эффектов, даже если мышь стоит на месте.
 	if busy: update_focus()
@@ -1000,6 +1006,7 @@ func surrender():
 	prices.clear()
 	unit_cut.clear()
 	fizzle.clear()
+	toss.clear()
 	entrance.clear()
 	places.clear()
 	crowd.clear()
@@ -1067,6 +1074,9 @@ func play(c):
 func finish_choice(index,target,side,form):
 	busy=false
 	cancel()
+	if spells.choosing!=null:
+		spells.finish_choice(form)
+		return
 	if form>=0: deploy(index,target,side,form)
 
 # Боец выходит на поле. При замене прежний раскалывается на том же месте.
@@ -1320,6 +1330,11 @@ func continue_exchange():
 			continue
 		await get_tree().create_timer(SPELL_HIGHLIGHT,false).timeout
 		if !is_same(spells.resolving_spell,entry): return
+		if game.card_data(entry.kind).has("coin"):
+			toss.start(entry,spells.damage_origin(entry),game.flip_coin(entry))
+			while toss.blocking():
+				await get_tree().process_frame
+				if !is_same(spells.resolving_spell,entry): return
 		spells.launch_damage(entry)
 		while flights.has_effects_from(entry):
 			await flights.damage_arrived
@@ -1916,7 +1931,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -1987,6 +2002,10 @@ func draw_unit(u):
 		if result.life!=u.life or result.power!=u.power:
 			box(frame.grow(2),Color.TRANSPARENT,ROSE if result.life<u.life else SKY,6,3)
 	if result.stunned and result.life>0 and !stun_fx.applying(result): draw_rect(art,Color("100d284f"))
+	# Исход броска монеты неизвестен, поэтому числа в прогнозе могут измениться.
+	if result.get("uncertain",false) and result.life>0:
+		ring(art.get_center(),17,Color(INK,.92),GOLD,2)
+		txt("?",art.get_center().x,art.get_center().y,24,GOLD)
 	var stats=Vector2i(result.power,result.life)
 	if prediction==null: stats=flights.visible_stats(u,stats)
 	if intro and !intro.landed: stats.y+=intro.lost(u)
@@ -2173,7 +2192,7 @@ func _draw():
 	box(Rect2(18,14,126,39),INK,GOLD)
 	txt("Раунд "+str(game.turn),81,33,17,GOLD,true)
 	draw_eye()
-	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !deployment.active() and !picker.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell():
+	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !deployment.active() and !picker.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell() and toss.entry==null:
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
 		txt(status_text(),640,400,15,GOLD)
 	if bench_slot>=0: placeholder(Vector2(bench_x(bench_slot,game.group(0).size()+1),BENCH.get_center().y),95,BENCH_HEIGHT)
