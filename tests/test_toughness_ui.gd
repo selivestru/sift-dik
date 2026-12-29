@@ -3,6 +3,7 @@ extends SceneTree
 const Fixture=preload("res://tests/fixture.gd")
 
 var failed=false
+var heard=[]
 
 func check(ok):
 	if !ok:
@@ -19,16 +20,22 @@ func run():
 	var field=table.field
 	var parts=field.parts
 	var game=field.game
+	field.sounds.played.connect(func(kind):
+		if kind.begins_with("toughness"): heard.append(kind))
 	for side in 2:
 		Fixture.board(field)
+		heard.clear()
 		var derek=game.group(side)[1]
 		var tough=game.spawn(side,game.Catalog.CHICK)
 		check(!parts.armored(derek) and !parts.armored(tough))
 		check(parts.armor_progress(tough)==0 and parts.armor_effects.size()==1)
 		var sim=game.forecast()
 		check(parts.armored(sim.units.back()) and parts.armor_effects.size()==1)
+		check(heard.is_empty())
 		parts._process(.9)
 		check(parts.armored(tough) and !parts.armored(derek))
+		# Прогноз молчит, герб звучит один раз вместе с началом движения.
+		check(heard==["toughness_gain"])
 		# Герб сел в ячейку: искры летят от неё, карта прижата, блик на готовой пластине ещё не идёт.
 		var plate=parts.plate
 		check(plate.shown().size()==1 and !plate.gains[0].sparks.is_empty() and plate.squash(tough)<1)
@@ -54,6 +61,10 @@ func run():
 		maya.life=0
 		game.Abilities.on_death(game,maya)
 		check(parts.armor_progress(derek)<0 and derek.life==4)
+		heard.clear()
+		parts._process(.01)
+		# Отложенный на полсекунды герб ещё не звучит.
+		check(heard.is_empty())
 		check(game.Abilities.damage(derek,1)==0)
 		parts._process(.9)
 		game.Abilities.grant_skill(game,derek,derek,"Стойкость")
@@ -67,18 +78,47 @@ func run():
 	var second=game.spawn(1,game.Catalog.CHICK)
 	first.power=1
 	second.power=3
+	parts._process(.01)
+	heard.clear()
 	check(game.Combat.impact(game,first,second,true)==[0,2])
 	check(parts.blocks.size()==2 and first.life==2 and second.life==4)
 	check(is_same(parts.blocks[0].unit,second) and is_same(parts.blocks[1].unit,first))
 	check(parts.plate.shown().size()==2 and !parts.blocks[0].sparks.is_empty())
+	# Два отклика одного обмена звучат один раз.
+	parts._process(.01)
 	parts._process(.7)
-	check(!parts.blocks)
+	check(!parts.blocks and heard==["toughness_block"])
+	heard.clear()
 	second.barrier=true
 	check(game.Combat.impact(game,first,second,false)==[0] and !parts.blocks)
 	first.power=0
 	check(game.Combat.impact(game,first,second,false)==[0] and !parts.blocks)
 	first.power=2
+	parts._process(.01)
+	check(heard.is_empty())
 	check(game.Combat.impact(game,first,second,false)==[1] and parts.blocks.size()==1)
+	parts._process(.01)
+	check(heard==["toughness_block"])
+	# Отложенный урон в конце раунда: звук один и только когда удар виден.
+	Fixture.board(field)
+	var marked=game.spawn(0,game.Catalog.CHICK)
+	parts._process(2.0)
+	marked.delayed.append({"turns":1,"damage":2,"card":game.Catalog.LICE})
+	heard.clear()
+	field.set_process(false)
+	parts.set_process(false)
+	game.passed=true
+	field.pass_side(game.priority)
+	check(field.intro!=null and marked.life==3)
+	parts._process(.01)
+	check(heard.is_empty())
+	while field.intro!=null and !field.intro.landed:
+		field._process(1.0/60)
+		parts._process(1.0/60)
+	parts._process(1.0/60)
+	check(heard==["toughness_block"])
+	field.set_process(true)
+	parts.set_process(true)
 	Fixture.board(field)
 	check(!parts.blocks)
 	if !failed: print("PASS toughness_ui")

@@ -32,14 +32,14 @@ func clear():
 	refresh()
 
 func gain(unit,delay):
-	gains.append({"unit":unit,"age":-delay,"sparks":[],"chips":[],"seed":rng.randf()})
+	gains.append({"unit":unit,"age":-delay,"voiced":false,"sparks":[],"chips":[],"seed":rng.randf()})
 
 func block(unit):
 	# Стойкость может сработать ещё до конца анимации её получения.
 	for list in [gains,blocks]:
 		for i in range(list.size()-1,-1,-1):
 			if is_same(list[i].unit,unit): list.remove_at(i)
-	var e={"unit":unit,"age":0.0,"sparks":[],"chips":[],"seed":rng.randf()}
+	var e={"unit":unit,"age":0.0,"voiced":false,"sparks":[],"chips":[],"seed":rng.randf()}
 	blocks.append(e)
 	var to=toward(unit)
 	var edge=cell(unit)+to*cell_half(unit).y
@@ -72,7 +72,26 @@ func advance(delta):
 		e.age+=delta
 		# Ушедший с поля боец эффект не держит.
 		if e.age>=BLOCK_TIME or !field.game.units.any(func(u): return is_same(u,e.unit)): blocks.remove_at(i)
+	voice()
 	field.dirty=true
+
+# Звук начинается вместе с видимым эффектом, один на всех бойцов кадра.
+func voice():
+	var started=false
+	for e in gains:
+		if e.voiced or e.age<0: continue
+		e.voiced=true
+		# Во время перехода раунда герб не показывается.
+		if !field.intro: started=true
+	if started: field.sounds.play("toughness_gain")
+	# Отложенный урон модель считает раньше, чем удар виден на поле.
+	if field.intro and !field.intro.landed: return
+	var struck=false
+	for e in blocks:
+		if !e.voiced:
+			e.voiced=true
+			struck=true
+	if struck: field.sounds.play("toughness_block")
 
 func alive(unit):
 	return unit.life>0 and field.game.units.any(func(u): return is_same(u,unit))
