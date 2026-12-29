@@ -285,6 +285,7 @@ func _ready():
 	add_child(card_draw)
 	add_child(hand_burn)
 	add_child(prices)
+	prices.changed.connect(func(): sounds.play("countdown"))
 	game.card_burned.connect(hand_burn.start)
 	add_child(spells)
 	flights.styles.water.field=self

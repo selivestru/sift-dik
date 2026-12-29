@@ -9,6 +9,7 @@ var failed=false
 var table
 var f
 var g
+var clicks=0
 
 func check(ok):
 	if !ok:
@@ -32,6 +33,7 @@ func watch(old,new,finished):
 	var prices=[]
 	var peak=0.0
 	var frames=0
+	clicks=0
 	while !finished.call() and frames<700:
 		await process_frame
 		frames+=1
@@ -47,6 +49,8 @@ func watch(old,new,finished):
 	check(frames<700 and prices==([old] if old==new else [old,new]))
 	check(card.price_look.is_empty() and !card.face_down and card.visible and f.prices.active.is_empty())
 	check(peak==1.0 if old==new else peak>1.4)
+	# Щелчок счётчика звучит один раз, только когда цена меняется.
+	check(clicks==int(old!=new))
 	return [frames,center]
 
 func round_draw(ids,kind,old,new):
@@ -65,13 +69,14 @@ func run():
 	Fixture.start(table)
 	table.set_process_input(false)
 	f=table.field
+	f.sounds.played.connect(func(kind): clicks+=int(kind=="countdown"))
 	# Добор раунда: пауза добавляет ровно HOLD, без скидки ничего не меняется.
 	var usual=await round_draw([C.NICK],C.TRIAD,6,6)
-	var cheap=await round_draw([C.RUSTY],C.TRIAD,6,4)
+	var cheap=await round_draw([C.RUSTY],C.TRIAD,6,5)
 	check(absi(cheap[0]-usual[0]-roundi(Drop.HOLD*60/SPEED))<=2 and absi(cheap[1]-usual[1]-roundi(Drop.HOLD*60/SPEED))<=2)
-	# Карта за 1 не дешевеет и не задерживается.
-	var least=await round_draw([C.RUSTY],C.JAMIE,1,1)
-	check(absi(least[0]-usual[0])<=1)
+	# Карта за 1 дешевеет до 0.
+	var least=await round_draw([C.RUSTY],C.JAMIE,1,0)
+	check(absi(least[0]-cheap[0])<=2)
 
 	# Добор способностью: подешевевшая карта тоже проходит через центр.
 	await fresh([C.RUSTY],[C.DEREK,C.MAYA])
@@ -80,7 +85,7 @@ func run():
 	g.draw_card(0,C.MAYA)
 	check(f.deploy(f.hand.size()-1,null,0)!=false)
 	check(f.flights.fetches.size()==1 and f.flights.fetches[0].cheaper)
-	var fetched=await watch(3,1,func(): return f.flights.fetches.is_empty())
+	var fetched=await watch(3,2,func(): return f.flights.fetches.is_empty())
 	check(fetched[1]>=roundi(Drop.HOLD*60/SPEED))
 
 	# «Being A DIK» вытягивает две карты: вторая вылетает, когда первая уже в руке.
@@ -103,7 +108,7 @@ func run():
 		if !f.busy: break
 		await process_frame
 	check(!f.busy)
-	check(seen==2 and f.hand.slice(-2).all(func(c): return c.price_look.is_empty() and c.data.energy==maxi(1,C.lookup(c.card_id).energy-2)))
+	check(seen==2 and f.hand.slice(-2).all(func(c): return c.price_look.is_empty() and c.data.energy==maxi(0,C.lookup(c.card_id).energy-1)))
 
 	# Очистка посреди паузы возвращает карте обычный вид.
 	await fresh([C.RUSTY],[C.TRIAD])
@@ -113,7 +118,7 @@ func run():
 	while f.prices.active[0].time<0: await process_frame
 	check(card.price_look.value==6)
 	f.surrender()
-	check(card.price_look.is_empty() and f.prices.active.is_empty() and card.data.energy==4)
+	check(card.price_look.is_empty() and f.prices.active.is_empty() and card.data.energy==5)
 	table.queue_free()
 	await process_frame
 	if !failed: print("PASS price_drop")

@@ -8,6 +8,8 @@ const CHANGE=.42
 # Доля CHANGE, на которой старая цена сменяется новой.
 const SWAP=.4
 const GROW=.5
+# Новая цифра появилась на карте: в этот момент звучит щелчок счётчика.
+signal changed
 var active=[]
 
 # Пока смена не показана, карта держит прежнюю цену. Без скидки возвращает false.
@@ -16,7 +18,7 @@ func prepare(card):
 	for grant in card.grants: amount+=grant.get("discount",0)
 	if !amount: return false
 	card.price_look={"value":card.data.energy+amount,"color":Color.WHITE,"size":1.0}
-	active.append({"card":card,"old":card.data.energy+amount,"time":-1.0})
+	active.append({"card":card,"old":card.data.energy+amount,"time":-1.0,"ticked":false})
 	return true
 
 # Карта встала в центре.
@@ -35,6 +37,9 @@ func advance(delta):
 		if e.time<0: continue
 		e.time+=delta
 		var t=clampf((e.time-START)/CHANGE,0,1)
+		if t>=SWAP and !e.ticked:
+			e.ticked=true
+			changed.emit()
 		if t>=1:
 			e.card.price_look={}
 			continue

@@ -88,7 +88,7 @@ NEW_SPELL: {"name":"Имя заклинания","art":"new_spell","energy":2,"f
 | Что делает | `effect` | Поля | Пример |
 |---|---|---|---|
 | Атака до конца раунда | `round_power` | `amount` | Лили |
-| Снизить стоимость вытянутой карты, не ниже 1 | `discount` | `faction`, `amount` | Расти |
+| Снизить стоимость вытянутой карты, не ниже 0 | `discount` | `faction`, `amount` | Расти |
 | Атака и здоровье до конца раунда | `round_stats` | `power_bonus`, `health_bonus`, `barrier`, `barrier_instead` (ID получателя Щита вместо прибавки) | Дерек |
 | Щит | `barrier` | — | Тремоло CHICK |
 | Постоянные характеристики или навык | `grant` | `power`, `health`, `skill` | Джози, Дерек |

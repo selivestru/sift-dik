@@ -103,7 +103,7 @@ static func carry(unit,grants):
 		unit.granted_health+=grant.health
 		record(unit,grant,{"power":grant.power,"health":grant.health})
 
-# Снижение стоимости вытянутой карты. Каждый живой источник действует отдельно, цена не опускается ниже 1.
+# Снижение стоимости вытянутой карты. Каждый живой источник действует отдельно, цена не опускается ниже 0.
 static func discounts(game,side,kind):
 	var data=game.card_data(kind)
 	var cost=data.energy
@@ -113,7 +113,7 @@ static func discounts(game,side,kind):
 		for rule in Catalog.lookup(unit.card_id).get("triggers",{}).get("draw",[]):
 			assert(rule.target=="card" and rule.effect=="discount","Неизвестный эффект добора")
 			if rule.faction not in data.factions: continue
-			var amount=mini(rule.amount,cost-1)
+			var amount=mini(rule.amount,cost)
 			if amount<=0: continue
 			cost-=amount
 			grants.append({"kind":unit.card_id,"discount":amount,"power":0,"health":0})

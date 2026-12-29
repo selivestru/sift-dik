@@ -31,22 +31,22 @@ func costs(g,side=0):
 func powers(row): return row.map(func(u): return u.power)
 
 func discount():
-	# Бойцы и заклинания ДИКов дешевле на 2, двойная фракция подходит, минимум — 1.
+	# Бойцы и заклинания ДИКов дешевле на 1, двойная фракция подходит, минимум — 0.
 	var made=fresh([C.RUSTY])
 	var g=made[0]
 	g.decks[0]=[C.TRIAD,C.DEFEND,C.LEMON,C.JAMIE,C.MAYA,C.LOW_BLOW]
 	for i in 6: g.deal(0)
-	check(costs(g)==[4,3,1,1,2,3])
-	check(C.lookup(C.TRIAD).energy==6 and g.hand_stats(0)==null and g.grants_at(3).is_empty())
+	check(costs(g)==[5,4,1,0,2,3])
+	check(C.lookup(C.TRIAD).energy==6 and g.hand_stats(0)==null and g.grants_at(4).is_empty())
 	# Гибель Расти скидку не отменяет, но новые карты приходят по полной цене.
 	g.units=[]
 	g.decks[0]=[C.TOMMY]
 	g.deal(0)
-	check(costs(g)==[4,3,1,1,2,3,5])
+	check(costs(g)==[5,4,1,0,2,3,5])
 	# Оплата, проверка доступности и сдвиг индексов.
-	g.mana[0]=4
+	g.mana[0]=5
 	check(g.can_play(g.hand_data(0),0) and !g.can_play(C.lookup(C.TRIAD),0))
-	check(g.play(0) and g.mana[0]==0 and costs(g)==[3,1,1,2,3,5])
+	check(g.play(0) and g.mana[0]==0 and costs(g)==[4,1,0,2,3,5])
 	var triad=g.units.back()
 	check([triad.power,triad.life]==[6,6] and triad.effects.is_empty())
 	# Вернувшаяся в руку карта снова стоит как в каталоге.
@@ -59,8 +59,8 @@ func discount():
 	g.draw_card(0,C.TREMOLO)
 	g.deal(1)
 	g.create_card(0,C.SECRETS)
-	check(costs(g)==[2,1,4] and costs(g,1)==[6])
-	check(Rows.from_grants(g.grants_at(0)).map(func(r): return [r.source,r.text,r.count])==[["Расти","Стоимость −2",2]])
+	check(costs(g)==[4,1,4] and costs(g,1)==[6])
+	check(Rows.from_grants(g.grants_at(0)).map(func(r): return [r.source,r.text,r.count])==[["Расти","Стоимость −1",2]])
 	# Форма Тремоло оплачивается по той же цене.
 	check(g.play(1,null,0,C.DIK) and g.mana[0]==9)
 
@@ -71,14 +71,14 @@ func discount():
 	g.deal(1)
 	g.Abilities.silence(g,null,made[1][0])
 	g.deal(1)
-	check(costs(g,1)==[3,5] and g.play(0,null,1) and g.mana[1]==7)
+	check(costs(g,1)==[4,5] and g.play(0,null,1) and g.mana[1]==6)
 
 	# Добор в начале раунда. Прибавка и скидка живут на карте вместе.
 	g=fresh([C.RUSTY])[0]
 	g.decks=[[C.NICK],[C.SNOW]]
 	g.deck_grants[0]=[{"kind":C.BEING_A_DIK,"faction":"diks","power":2,"health":2}]
 	check(g.pass_turn(0) and g.pass_turn(1))
-	check(costs(g)==[1] and g.hand_stats(0)==Vector2i(5,4))
+	check(costs(g)==[2] and g.hand_stats(0)==Vector2i(5,4))
 
 # Заклинание со скидкой: резерв, отмена и подтверждение.
 func paying():
@@ -87,9 +87,9 @@ func paying():
 	g.deal(0)
 	g.reserve[0]=3
 	var foe=g.spawn(1,C.DEREK)
-	check(g.play(0,foe) and g.reserve[0]==2 and g.mana[0]==10)
-	check(g.cancel_spell(0) and g.reserve[0]==3 and costs(g)==[1])
-	check(g.play(0,foe) and g.confirm_spells(0) and g.reserve[0]==2 and g.hand.is_empty())
+	check(g.play(0,foe) and g.reserve[0]==1 and g.mana[0]==10)
+	check(g.cancel_spell(0) and g.reserve[0]==3 and costs(g)==[2])
+	check(g.play(0,foe) and g.confirm_spells(0) and g.reserve[0]==1 and g.hand.is_empty())
 	check(g.skip_response(1) and g.resolve_next() and foe.life==0)
 
 func attack():
@@ -165,7 +165,7 @@ func shown():
 	g.decks[0]=[C.TRIAD,C.PLAN_B]
 	var from=g.hand.size()
 	for i in 2: g.deal(0)
-	check(f.hand[from].data.energy==4 and f.hand[from+1].data.energy==1 and f.hand[from].current==null)
+	check(f.hand[from].data.energy==5 and f.hand[from+1].data.energy==1 and f.hand[from].current==null)
 	# Просмотр показывает ту же цену и её источник, связанные карты остаются обычными.
 	f.inspect.emit(C.PLAN_B,f.hand[from+1].current,f.hand[from+1].grants)
 	check(table.fan.cards[0].data.energy==1 and table.fan.cards[1].data.energy==6)
