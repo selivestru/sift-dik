@@ -192,6 +192,9 @@ func interface():
 	g=field.game
 	var heals=field.heals
 	var picker=field.picker
+	var rang=[]
+	field.sounds.played.connect(func(kind):
+		if kind=="heal": rang.append(kind))
 
 	# Елена: выбор союзника обязателен, но карту можно вернуть.
 	var row=await arrange([C.JOHN_BOY,C.TRIAD],C.ELENA)
@@ -233,12 +236,15 @@ func interface():
 	row[1].life=2
 	field.spells.select_card(0)
 	check(g.pending.size()==1)
+	rang.clear()
 	field.confirm()
 	while !heals.active: await process_frame
 	check(heals.active.size()==3 and heals.active.all(func(e): return e.wait==0) and field.busy)
 	check(shown.call(row[0]).y==1 and row[0].life==6)
 	while heals.active: await process_frame
 	check(shown.call(row[0]).y==6)
+	# Три сердца одного заклинания звучат один раз.
+	check(rang.size()==1)
 	while field.busy: await process_frame
 
 	# Восстановление видно в начале смены раунда, до отложенного урона.

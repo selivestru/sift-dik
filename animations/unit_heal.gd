@@ -91,6 +91,7 @@ func pending(unit):
 func advance(delta):
 	if !active: return
 	field.dirty=true
+	var launched=false
 	for i in range(active.size()-1,-1,-1):
 		var e=active[i]
 		e.fresh=false
@@ -102,7 +103,9 @@ func advance(delta):
 			e.wait-=delta
 			continue
 		var before=e.time
-		if before==0 and !e.spell: e.from=e.source.pos
+		if before==0:
+			launched=true
+			if !e.spell: e.from=e.source.pos
 		e.time+=delta
 		if e.time>=TAIL:
 			drop(e)
@@ -116,6 +119,8 @@ func advance(delta):
 			c.angle+=c.turn*delta
 		e.chips=e.chips.filter(func(c): return c.age<c.life)
 		pose(e)
+	# Сердца, вылетевшие вместе, звучат один раз.
+	if launched: field.sounds.play("heal")
 	redraw()
 
 func burst(e):
