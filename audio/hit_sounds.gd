@@ -32,8 +32,8 @@ const STREAMS={"unit":UNIT,"nexus":NEXUS,"overwhelm":OVERWHELM,"snow":SNOW,"low_
 	"draw_player":DRAW_PLAYER,"draw_opponent":DRAW_OPPONENT,"card_grab":CARD_GRAB,"attune":ATTUNE,"countdown":COUNTDOWN,"spell_fizzle":SPELL_FIZZLE,"reputation":REPUTATION,"heal":HEAL,
 	"water_shot":WATER_SHOT,"water_ricochet":WATER_RICOCHET,"coin_toss":COIN_TOSS,"prick":PRICK,"flurry":FLURRY,"buff":BUFF,"debuff":DEBUFF,
 	"toughness_gain":TOUGHNESS_GAIN,"toughness_block":TOUGHNESS_BLOCK}
-# Эти записи тише остальных. Пики файлов 0,45 и 0,38, у being_a_dik 0,41, у добора 0,17 и 0,06, у захвата 0,43, у Эзотерики 0,24, у раскола заклинания 0,50, поэтому усиление не даёт искажений. Щелчок Отсчёта слышен каждый раунд, поэтому приглушён. У усиления и снятия пик 0,75, их тоже приглушаем. Получение Стойкости приглушено, а отклик на удар громче: его не должен перекрывать сам удар.
-const GAIN={"shockwave":1.8,"being_a_dik":1.8,"ephemeral_death":2.2,"draw_player":3.0,"draw_opponent":8.0,"card_grab":1.5,"attune":2.6,"countdown":.6,"spell_fizzle":1.6,"buff":.6,"debuff":.6,"toughness_gain":.6,"toughness_block":.9}
+# Эти записи тише остальных. Пики файлов 0,45 и 0,38, у being_a_dik 0,41, у добора 0,17 и 0,06, у захвата 0,43, у Эзотерики 0,24, у раскола заклинания 0,50, поэтому усиление не даёт искажений. Щелчок Отсчёта слышен каждый раунд, поэтому приглушён. У усиления пик 0,79, его приглушаем, снятие с пиком 0,41 чуть поднимаем. Получение Стойкости приглушено, а отклик на удар громче: его не должен перекрывать сам удар.
+const GAIN={"shockwave":1.8,"being_a_dik":1.8,"ephemeral_death":2.2,"draw_player":3.0,"draw_opponent":8.0,"card_grab":1.5,"attune":2.6,"countdown":.6,"spell_fizzle":1.6,"buff":.75,"debuff":1.1,"toughness_gain":.6,"toughness_block":.9}
 # Удары идут чаще, чем затухает звук, поэтому новый не обрывает предыдущий.
 const VOICES=4
 

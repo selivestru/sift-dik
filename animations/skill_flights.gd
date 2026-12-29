@@ -13,7 +13,13 @@ const DRAWN_APART=[Kind.DAMAGE,Kind.ENERGY,Kind.HEAL]
 # Самый яркий звон записи приходится на 0,375 с и совпадает с заполнением ячейки.
 const ATTUNE_SOUND=Crystal.HIT-.375
 const SPLIT=HIT-.14
-const BOOST_END=HIT+.60
+# Секунды самих записей. Прибавка: лучи стартуют со звуком, число меняется на ударе, на звоне — второй отклик.
+# Снятие: заряд уходит из ячейки толчками, число меняется на самом громком.
+const RISE_HIT=.24
+const RISE_ECHO=.68
+const FALL_HIT=.48
+const RISE_TAIL=.85
+const FALL_TAIL=.55
 # Пауза перед снятием усиления в конце раунда, чтобы прежние числа успели заметить.
 const FADE_WAIT=.35
 const STAT_COLORS=[Color("ffcc58"),Color("ff8caa")]
@@ -283,16 +289,34 @@ func weaken(unit,loss):
 	active.append({"kind":Kind.BOOST,"fade":true,"source":unit,"target":unit,"bonus":-loss,"turn":field.game.turn,
 		"barrier":false,"hide_barrier":false,"wait":0.0,"age":SPLIT,"duration_scale":1.0,"start":unit.pos})
 
+# Момент смены числа. У щита без прибавки и у «Being A DIK» своей записи тут нет, они живут по общему HIT.
+func voiced(f):
+	return f.kind==Kind.BOOST and f.bonus!=Vector2i.ZERO and f.source.get("kind")!=field.Card.Catalog.BEING_A_DIK
+
+func landing_age(f):
+	if !voiced(f): return HIT
+	return SPLIT+(FALL_HIT if f.has("fade") else RISE_HIT)/f.duration_scale
+
+# Секунды записи после удара в возрасте полёта.
+func since_landing(f):
+	return (f.age-landing_age(f))*f.duration_scale
+
+func tail(f):
+	return FALL_TAIL if f.has("fade") else RISE_TAIL
+
+func boost_end(f):
+	return landing_age(f)+tail(f)/f.duration_scale
+
 func visible_barrier(unit):
 	if !unit.barrier: return false
 	for f in active:
-		if f.kind==Kind.BOOST and f.hide_barrier and f.age<HIT and is_same(f.target,unit):
+		if f.kind==Kind.BOOST and f.hide_barrier and f.age<landing_age(f) and is_same(f.target,unit):
 			return false
 	return true
 
 func visible_stats(unit,stats):
 	for f in active:
-		if f.kind==Kind.BOOST and f.age<HIT and is_same(unit,f.target):
+		if f.kind==Kind.BOOST and f.age<landing_age(f) and is_same(unit,f.target):
 			stats-=f.bonus
 	stats.y-=field.heals.pending(unit)
 	return stats
@@ -389,14 +413,15 @@ func advance(delta):
 			if !f.source.has("speed"):
 				f.start=field.unit_center(f.source)
 			elif f.age+age_step>=LAUNCH: field.dirty=true
-		if f.age<HIT and f.age+age_step>=HIT: field.dirty=true
+		var landing_at=landing_age(f)
+		if f.age<landing_at and f.age+age_step>=landing_at: field.dirty=true
 		f.age+=age_step
 		if f.kind==Kind.BOOST and f.barrier: field.badges.queue_redraw()
-		# Удар в записи на 0,14 с: звук начинается с расхождением лучей и совпадает со сменой числа.
+		# Звук начинается с расхождением лучей, дальше фазы идут по записи.
 		if f.kind==Kind.BOOST and f.bonus!=Vector2i.ZERO and f.age>=SPLIT and !f.has("sounded"):
 			f.sounded=true
 			# У «Being A DIK» своя запись на эти же искры.
-			if f.source.get("kind")!=field.Card.Catalog.BEING_A_DIK: stat_sounds["debuff" if f.has("fade") else "buff"]=true
+			if voiced(f): stat_sounds["debuff" if f.has("fade") else "buff"]=true
 		# В записи волны есть и сбор энергии, и удар, поэтому она стартует до попадания.
 		if f.get("style")==styles.SHOCKWAVE and !f.has("sounded") and (f.age-LAUNCH)*f.duration_scale>=styles.SHOCK_SOUND_DELAY:
 			f.sounded=true
@@ -411,7 +436,7 @@ func advance(delta):
 		var lifetime=HIT if f.kind==Kind.DAMAGE else END
 		if f.kind==Kind.ENERGY: lifetime=Crystal.TAIL
 		if f.kind==Kind.HEAL: lifetime=Coin.TAIL
-		if f.kind==Kind.BOOST: lifetime=BOOST_END
+		if f.kind==Kind.BOOST: lifetime=boost_end(f)
 		if f.age>=lifetime:
 			if f.kind==Kind.DAMAGE:
 				landed=true
@@ -468,12 +493,8 @@ func draw_lights():
 		var t=progress(f)
 		if f.kind==Kind.BOOST and f.age>=SPLIT:
 			if f.barrier and f.target.barrier:
-				glow(endpoint(f),77,GOLD,.3*(1.0-smoothstep(SPLIT,HIT+.2,f.age)))
-			for i in 2:
-				if f.bonus[i]==0: continue
-				var cell=field.unit_stat_cell(f.target,i)
-				var p=ray_end(f,cell.get_center(),smoothstep(SPLIT,HIT,f.age))
-				glow(p,32,STAT_COLORS[i],.62*(1.0-smoothstep(HIT,BOOST_END,f.age)))
+				glow(endpoint(f),77,GOLD,.3*(1.0-smoothstep(SPLIT,landing_age(f)+.2,f.age)))
+			draw_stat_glow(f)
 			continue
 		var tint=GOLD
 		if f.kind==Kind.MARK: tint=PURPLE
@@ -633,17 +654,17 @@ func draw_shield(layer,p,radius,size):
 
 # С портрета эмблема Щита уходит на своё место в плашке и там становится значком.
 func docking(f):
-	return f.kind==Kind.BOOST and f.barrier and f.wait<=0 and f.age>=SPLIT and f.age<HIT and f.target.barrier
+	return f.kind==Kind.BOOST and f.barrier and f.wait<=0 and f.age>=SPLIT and f.age<landing_age(f) and f.target.barrier
 
 func dock_point(f):
-	return endpoint(f).lerp(field.shield_point(f.target),smoothstep(SPLIT,HIT,f.age))
+	return endpoint(f).lerp(field.shield_point(f.target),smoothstep(SPLIT,landing_age(f),f.age))
 
 # Рисуется слоем плашек, иначе уже открытая плашка закрыла бы эмблему.
 func draw_docking(layer):
 	if field.intro: return
 	for f in active:
 		if !docking(f): continue
-		var t=smoothstep(SPLIT,HIT,f.age)
+		var t=smoothstep(SPLIT,landing_age(f),f.age)
 		draw_shield(layer,dock_point(f),lerpf(16,field.BADGE_HEIGHT*.5,t),lerpf(26,field.FIELD_ICON_SIZE["Щит"],t))
 
 func shown():
@@ -653,33 +674,110 @@ func shown():
 func ray_end(f,cell,t):
 	return cell.lerp(endpoint(f),t) if f.has("fade") else endpoint(f).lerp(cell,t)
 
+# Доля пути луча. Прибавка разгоняется к удару, снятая тянется толчками вместе с записью.
+func ray_progress(f,lag=0.0):
+	var t=clampf((f.age-SPLIT)/(landing_age(f)-SPLIT)-lag,0,1)
+	if !f.has("fade"): return t*t*(2.0-t)
+	return t*t*(3.0-2.0*t)
+
+func draw_stat_glow(f):
+	var since=since_landing(f)
+	for i in 2:
+		if f.bonus[i]==0: continue
+		var cell=field.unit_stat_cell(f.target,i)
+		var p=ray_end(f,cell.get_center(),ray_progress(f))
+		if since<0:
+			glow(p,32,STAT_COLORS[i],.62-.34*ray_progress(f))
+			# Ячейка набирает свет перед ударом или отдаёт его, пока заряд уходит.
+			var charge=ray_progress(f)
+			glow(cell.get_center(),46,STAT_COLORS[i],.28*(1.0-charge if f.has("fade") else charge))
+			continue
+		var fade=1.0-clampf(since/tail(f),0,1)
+		glow(p,32,STAT_COLORS[i],.28*fade*fade)
+		if !f.has("fade"):
+			glow(cell.get_center(),74,STAT_COLORS[i],.38*pow(1.0-clampf(since/.28,0,1),2))
+			var echo=since-(RISE_ECHO-RISE_HIT)
+			if echo>=0: glow(cell.get_center(),58,STAT_COLORS[i],.28*pow(1.0-clampf(echo/.3,0,1),2))
+
 func draw_boost(f,center,index):
-	var split=smoothstep(SPLIT,HIT,f.age)
-	var t=clampf((f.age-HIT)/(BOOST_END-HIT),0,1)
-	var fade=1.0-smoothstep(.45,1,t)
+	var since=since_landing(f)
+	var t=clampf(since/tail(f),0,1)
+	var fade=1.0-smoothstep(.55,1,t)
 	for i in 2:
 		if f.bonus[i]==0: continue
 		var cell=field.unit_stat_cell(f.target,i)
 		var dest=cell.get_center()
 		var tint=STAT_COLORS[i]
-		if f.age<HIT:
-			var head=ray_end(f,dest,split)
-			var tail=ray_end(f,dest,split*split*.7)
-			draw_line(tail,head,tint,5,true)
-			draw_line(tail,head,Color.WHITE,2,true)
-			draw_circle(head,4,Color.WHITE,true,-1,true)
+		if since<0:
+			draw_stat_ray(f,cell,tint)
 			continue
-		draw_rect(cell.grow(-1),Color(tint,.25*fade))
+		var flash=pow(1.0-clampf(since/.22,0,1),2)
+		draw_rect(cell.grow(-1),Color(tint,.18*fade+.14*flash))
 		draw_rect(cell.grow(-1),Color(tint,fade),false,2,true)
+		var echo=since-(RISE_ECHO-RISE_HIT)
+		if f.has("fade"): draw_drain(cell,tint,since)
+		else:
+			draw_burst(cell,tint,since,i)
+			if echo>=0 and echo<.3:
+				draw_rect(cell.grow(2+9*echo/.3),Color(tint,.85*(1.0-echo/.3)),false,2,true)
 		if field.prediction!=null: continue
 		# Одновременные прибавки к одному числу показываем отдельными строками.
 		var row=0
 		for j in range(index+1,active.size()):
 			var other=active[j]
-			if other.kind==Kind.BOOST and other.age>=HIT and is_same(other.target,f.target) and other.bonus[i]!=0:
+			if other.kind==Kind.BOOST and other.age>=landing_age(other) and is_same(other.target,f.target) and other.bonus[i]!=0:
 				row+=1
 		var y=(1 if f.target.side else -1)*(25+14*t+row*23)
 		var pos=dest+Vector2(-cell.size.x*.5,y+7)
 		var label=("+" if f.bonus[i]>0 else "−")+str(absi(f.bonus[i]))
+		# Подпись вырастает на ударе и ещё раз откликается на звоне.
+		var pop=1.0+.45*pow(1.0-clampf(since/.16,0,1),2)
+		if !f.has("fade") and echo>=0: pop+=.2*sin(PI*clampf(echo/.22,0,1))
+		var anchor=dest+Vector2(0,y)
+		draw_set_transform(anchor*(1.0-pop),0,Vector2.ONE*pop)
 		draw_string_outline(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_CENTER,cell.size.x,21,5,Color(Color("100b19"),fade))
 		draw_string(Fonts.display,pos,label,HORIZONTAL_ALIGNMENT_CENTER,cell.size.x,21,Color(tint,fade))
+		draw_set_transform(Vector2.ZERO)
+
+# Луч из трёх капель: у прибавки они догоняют друг друга к удару, снятые по одной покидают ячейку.
+func draw_stat_ray(f,cell,tint):
+	var dest=cell.get_center()
+	var head=ray_end(f,dest,ray_progress(f))
+	var tail_point=ray_end(f,dest,ray_progress(f,.3))
+	draw_line(tail_point,head,tint,5,true)
+	draw_line(tail_point,head,Color.WHITE,2,true)
+	draw_circle(head,4,Color.WHITE,true,-1,true)
+	for i in range(1,3):
+		var drop=ray_progress(f,i*.22)
+		if drop<=0: continue
+		var p=ray_end(f,dest,drop)
+		draw_circle(p,4.0-i,tint,true,-1,true)
+	var charge=ray_progress(f)
+	if f.has("fade"):
+		draw_rect(cell.grow(-1),Color(0,0,0,.3*charge))
+		draw_rect(cell.grow(-1),Color(tint,1.0-charge*.5),false,2,true)
+	else:
+		# Рамка сжимается к ячейке и смыкается на ударе.
+		draw_rect(cell.grow(12*(1.0-charge)),Color(tint,charge),false,2,true)
+
+# Искры разлетаются из ячейки на всплеске записи и гаснут, число остаётся открытым.
+func draw_burst(cell,tint,since,index):
+	var t=since/.45
+	if t>=1: return
+	var out=1.0-pow(1.0-t,3)
+	for i in 10:
+		var direction=Vector2.from_angle(TAU*(i+.37*index)/10.0)
+		var reach=(16.0+9*absf(sin(i*7.3)))*(.35+out)
+		var p=cell.get_center()+direction*reach+Vector2(0,14*t*t)
+		draw_line(p-direction*9*(1.0-t),p,Color(tint,1.0-t),2.5*(1.0-t)+.5,true)
+		draw_circle(p,1.8*(1.0-t),Color(Color.WHITE,1.0-t))
+
+# Отнятое оседает: крошки сыплются из ячейки, а рамка стягивается внутрь.
+func draw_drain(cell,tint,since):
+	var t=since/FALL_TAIL
+	if t>=1: return
+	draw_rect(cell.grow(-1-7*minf(1,t*2)),Color(tint,.8*maxf(0,1-t*2)),false,2,true)
+	for i in 8:
+		var x=cell.position.x+cell.size.x*(i+.5)/8.0
+		var y=cell.end.y-4+(16+14*absf(sin(i*5.1)))*t*t+3*sin(i*2.7)
+		draw_circle(Vector2(x,y),2.6*(1.0-t),Color(tint.darkened(.25),1.0-t))

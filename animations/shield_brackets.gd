@@ -66,7 +66,7 @@ func add(unit):
 func arriving(unit):
 	for f in field.flights.active:
 		if f.get("barrier",false) and f.hide_barrier and is_same(f.target,unit):
-			return f.wait+(field.flights.HIT-f.age)*f.duration_scale
+			return f.wait+(field.flights.landing_age(f)-f.age)*f.duration_scale
 	return 0.0
 
 func advance(delta):

@@ -40,7 +40,7 @@ func run():
 		# Эмблема без разрыва уходит с портрета на место значка в плашке.
 		fx.advance(fx.SPLIT+.001-shields[0].age)
 		check(fx.docking(shields[0]) and fx.dock_point(shields[0]).distance_to(field.unit_center(target))<1)
-		fx.advance(fx.HIT-.002-shields[0].age)
+		fx.advance(fx.landing_age(shields[0])-.002-shields[0].age)
 		check(fx.docking(shields[0]) and !fx.visible_barrier(target))
 		var spot=fx.dock_point(shields[0])
 		fx.advance(.01)
@@ -62,7 +62,9 @@ func run():
 		var flight=fx.active[i]
 		check(flight.barrier and flight.bonus==Vector2i(2,2))
 		check(is_same(flight.target,allies[i]) and flight.start==Vector2(640,400))
-	fx.advance(.45)
+	# Эмблема садится вместе с числом, на ударе записи.
+	var seat=fx.active[0]
+	fx.advance((fx.landing_age(seat)-seat.age)*seat.duration_scale-.05)
 	check(field.status_layer(allies[0])==field.mist)
 	fx.advance(.10)
 	check(field.status_layer(allies[0])==field.shield)
