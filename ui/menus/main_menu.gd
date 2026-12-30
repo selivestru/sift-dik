@@ -8,9 +8,10 @@ signal effects_changed(percent)
 
 const Browser=preload("res://ui/menus/card_browser.gd")
 const VolumeSlider=preload("res://ui/volume_slider.gd")
+const LanguageScreen=preload("res://ui/menus/language_screen.gd")
 const HomeArt=preload("res://ui/menus/home_art.gd")
 const LOGO=preload("res://art/icon.png")
-enum Page { HOME, PLAY, DECKS, CARDS, EDIT, SOUND }
+enum Page { HOME, PLAY, DECKS, CARDS, EDIT, SOUND, LANGUAGE }
 const SIDEBAR=324
 # Громкость музыки и эффектов, пока игрок не выбрал свою.
 const DEFAULT_VOLUME=50
@@ -70,7 +71,7 @@ func _ready():
 	toast.z_index=100
 	toast.hide()
 	go(Page.HOME)
-	if library.load_failed: notify("Не удалось прочитать колоды. Файл сохранён без изменений.")
+	if library.load_failed: notify(Lang.t("Не удалось прочитать колоды. Файл сохранён без изменений."))
 
 func resize_menu(bounds):
 	if position==bounds.position and size==bounds.size: return
@@ -138,7 +139,7 @@ func save_volume():
 	if config.save(audio_path)==OK:
 		volume_unsaved=false
 	elif is_inside_tree() and toast.is_inside_tree():
-		notify("Не удалось сохранить громкость")
+		notify(Lang.t("Не удалось сохранить громкость"))
 
 func _exit_tree():
 	save_volume()
@@ -161,12 +162,12 @@ func confirm(title,message,accept,callback,cancel=Callable(),reset=Callable()):
 	desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var left=Rect2(30,155,224,46)
 	if reset.is_valid():
-		var discard=button(dialog,left,"Сбросить",func():
+		var discard=button(dialog,left,Lang.t("Сбросить","deck"),func():
 			close_modal()
 			reset.call())
 		discard.add_theme_color_override("font_color",RED)
 	else:
-		button(dialog,left,"Отмена",dismiss)
+		button(dialog,left,Lang.t("Отмена"),dismiss)
 	button(dialog,Rect2(282,155,224,46),accept,func():
 		close_modal()
 		callback.call()
@@ -227,6 +228,9 @@ func render():
 	if page!=Page.EDIT: navigation()
 	if page==Page.SOUND:
 		sound_screen()
+		return
+	if page==Page.LANGUAGE:
+		language_screen()
 		return
 	if page==Page.PLAY:
 		play_screen()
@@ -301,10 +305,10 @@ func navigation(large=false):
 		options=["Колоды","Карты","Назад"]
 		actions=[go.bind(Page.DECKS),go.bind(Page.CARDS),go.bind(Page.HOME)]
 		active=0 if page==Page.DECKS else 1
-	elif page==Page.SOUND:
-		options=["Звук","Назад"]
-		actions=[go.bind(Page.SOUND),go.bind(Page.HOME)]
-		active=0
+	elif page in [Page.SOUND,Page.LANGUAGE]:
+		options=["Звук","Язык","Назад"]
+		actions=[go.bind(Page.SOUND),go.bind(Page.LANGUAGE),go.bind(Page.HOME)]
+		active=0 if page==Page.SOUND else 1
 	elif page==Page.PLAY:
 		options=["Против бота","Назад"]
 		actions=[select_bot,go.bind(Page.HOME)]
@@ -312,7 +316,7 @@ func navigation(large=false):
 	for i in options.size():
 		var top=line_y+30+i*(72 if large else 62)
 		if !large and i==options.size()-1: top=size.y-84
-		var b=button(body,Rect2(x,top,w-x*2,55 if large else 48),options[i],actions[i],i==active,24 if large else 19)
+		var b=button(body,Rect2(x,top,w-x*2,55 if large else 48),Lang.t(options[i]),actions[i],i==active,24 if large else 19)
 		if i!=active: b.add_theme_stylebox_override("normal",box(Color("0a122047"),Color("53668066")))
 		if i==active: panel(b,Rect2(0,8,3,b.size.y-16),GOLD,GOLD)
 
@@ -325,16 +329,39 @@ func divider(x,y,width):
 func sound_screen():
 	var x=SIDEBAR+36
 	var width=minf(size.x-x-36,920)
-	label(body,Rect2(x,25,width,54),"Звук",32,GOLD,true)
+	label(body,Rect2(x,25,width,54),Lang.t("Звук"),32,GOLD,true)
 	var row=panel(body,Rect2(x,95,width,264),PANEL,EDGE,14)
 	volume_controls(row,Rect2(30,22,width-60,VOLUME_HEIGHT))
+
+func language_screen():
+	var x=SIDEBAR+36
+	label(body,Rect2(x,25,size.x-x-36,54),Lang.t("Язык"),32,GOLD,true)
+	var row=panel(body,Rect2(x,95,LanguageScreen.width()+60,LanguageScreen.TILE.y+60),PANEL,EDGE,14)
+	LanguageScreen.tiles(row,Vector2(30,30),set_language,Lang.code)
+
+# Тексты карт и строк колоды кэшированы, поэтому их собираем заново.
+func set_language(code):
+	var saved=Lang.choose(code)
+	var warmed=cached_browser!=null
+	if cached_browser:
+		cached_browser.hide()
+		cached_browser.queue_free()
+		cached_browser=null
+	for row in deck_rows.values(): row.queue_free()
+	deck_rows.clear()
+	counts.clear()
+	changed.emit()
+	render()
+	if warmed: warm_collection()
+	if library.load_failed: notify(Lang.t("Не удалось прочитать колоды. Файл сохранён без изменений."))
+	elif !saved: notify(Lang.t("Не удалось сохранить язык"))
 
 # Музыка и эффекты. Такой же блок стоит в меню паузы.
 func volume_controls(parent,rect):
 	volume_row(parent,Rect2(rect.position,Vector2(rect.size.x,VOLUME_ROW)),
-		"Volume","Громкость музыки",music_percent,set_volume)
+		"Volume",Lang.t("Громкость музыки"),music_percent,set_volume)
 	volume_row(parent,Rect2(rect.position+Vector2(0,VOLUME_HEIGHT-VOLUME_ROW),Vector2(rect.size.x,VOLUME_ROW)),
-		"EffectsVolume","Громкость эффектов",effects_percent,set_effects_volume)
+		"EffectsVolume",Lang.t("Громкость эффектов"),effects_percent,set_effects_volume)
 
 # Подпись, проценты и ползунок.
 func volume_row(parent,rect,id,caption,value,apply):
@@ -355,7 +382,7 @@ func volume_row(parent,rect,id,caption,value,apply):
 
 func play_screen():
 	var x=SIDEBAR+36
-	label(body,Rect2(x,25,650,54),"Выберите колоду",32,GOLD,true)
+	label(body,Rect2(x,25,650,54),Lang.t("Выберите колоду"),32,GOLD,true)
 	if selected<0 or selected>=library.items.size(): selected=first_playable()
 	if selected<0:
 		no_decks()
@@ -363,11 +390,11 @@ func play_screen():
 	deck_grid(108,true)
 	var deck=library.items[selected]
 	var ready=library.playable(deck)
-	var hint=deck.name
-	if !ready: hint="В колоде %d из 40 карт. Дополните её в коллекции." % deck.cards.size()
-	if !library.valid(deck.cards): hint="Исправьте состав в редакторе. Допустимо до трёх фракций."
+	var hint=Decks.title(deck)
+	if !ready: hint=Lang.t("В колоде %d из 40 карт. Дополните её в коллекции.") % deck.cards.size()
+	if !library.valid(deck.cards): hint=Lang.t("Исправьте состав в редакторе. Допустимо до трёх фракций.")
 	label(body,Rect2(x,size.y-87,size.x-x-300,52),hint,18,DIM if ready else RED)
-	button(body,Rect2(size.x-268,size.y-88,228,54),"Играть",launch,true,23).disabled=!ready
+	button(body,Rect2(size.x-268,size.y-88,228,54),Lang.t("Играть"),launch,true,23).disabled=!ready
 
 # Первая готовая к игре колода, иначе просто первая. -1, если колод нет.
 func first_playable():
@@ -386,8 +413,8 @@ func launch():
 	play.emit(deck)
 
 func deck_screen():
-	label(body,Rect2(SIDEBAR+34,22,420,54),"Мои колоды",30,GOLD,true)
-	button(body,Rect2(size.x-253,28,214,44),"+   Новая колода",edit.bind(-1),true)
+	label(body,Rect2(SIDEBAR+34,22,420,54),Lang.t("Мои колоды"),30,GOLD,true)
+	button(body,Rect2(size.x-253,28,214,44),Lang.t("+   Новая колода"),edit.bind(-1),true)
 	if library.items:
 		deck_grid(108,false)
 	else: no_decks()
@@ -399,8 +426,8 @@ func no_decks():
 		tile.pivot_offset=Vector2(52,145)
 		tile.rotation=i*.21
 		picture(tile,Rect2(24,43,56,56),LOGO)
-	label(body,Rect2(center.x-300,center.y+34,600,44),"У вас пока нет колод",28,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
-	button(body,Rect2(center.x-128,center.y+99,256,51),"Создать колоду",edit.bind(-1),true,20)
+	label(body,Rect2(center.x-300,center.y+34,600,44),Lang.t("У вас пока нет колод"),28,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+	button(body,Rect2(center.x-128,center.y+99,256,51),Lang.t("Создать колоду"),edit.bind(-1),true,20)
 
 func deck_grid(y,picking):
 	var width=size.x-SIDEBAR-64
@@ -426,11 +453,11 @@ func deck_grid(y,picking):
 		var short_deck=cards.size()!=Decks.SIZE
 		if picking and selected==i:
 			var badge=panel(tile,Rect2(10,11,95,29),INK,GOLD,4)
-			label(badge,Rect2(0,0,95,29),"Выбрано",15,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
+			label(badge,Rect2(0,0,95,29),Lang.t("Выбрано"),15,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
 		if short_deck:
 			var mark=panel(tile,Rect2(w-49,11,38,38),Color("bc263b"),RED,19)
 			label(mark,Rect2(0,0,38,37),"!",27,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
-		label(tile,Rect2(8,237,w-16,36),deck.name,20,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+		label(tile,Rect2(8,237,w-16,36),Decks.title(deck),20,IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
 		label(tile,Rect2(8,270,w-16,26),"%d / 40" % cards.size(),16,RED if short_deck else GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
 	return grid
 
@@ -448,17 +475,17 @@ func edit(index):
 
 func editor():
 	panel(body,Rect2(-1,-1,SIDEBAR+1,size.y+2),INK,EDGE,0)
-	button(body,Rect2(16,19,124,36),"←   Колоды",leave_editor,false,16)
+	button(body,Rect2(16,19,124,36),Lang.t("←   Колоды"),leave_editor,false,16)
 	if edit_index>=0:
-		var del=button(body,Rect2(202,19,104,36),"Удалить",ask_remove,false,16)
+		var del=button(body,Rect2(202,19,104,36),Lang.t("Удалить"),ask_remove,false,16)
 		del.add_theme_color_override("font_color",RED)
-	var title="" if edit_index<0 else library.items[edit_index].name
-	title_field=entry(body,Rect2(16,69,290,44),"Новая колода",title)
+	var title="" if edit_index<0 else Decks.title(library.items[edit_index])
+	title_field=entry(body,Rect2(16,69,290,44),Lang.t("Новая колода"),title)
 	title_field.max_length=32
 	faction_caption=label(body,Rect2(17,120,290,36),"",17,DIM)
 	rows=scroll(body,Rect2(14,169,SIDEBAR-24,size.y-299),1,7)
 	counter=label(body,Rect2(18,size.y-117,286,33),"",21,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
-	button(body,Rect2(16,size.y-72,290,52),"Готово",done,true,21)
+	button(body,Rect2(16,size.y-72,290,52),Lang.t("Готово"),done,true,21)
 	preview=Card.new()
 	preview.scale=Vector2.ONE*.8
 	preview.z_index=45
@@ -475,9 +502,9 @@ func update_list():
 		if row is Button and !amounts.has(row.get_meta("card_id")):
 			row.reparent(row_pool,false)
 	var names=[]
-	for faction in Decks.factions(draft): names.append(C.Factions.NAMES[faction])
-	faction_caption.text="  ·  ".join(names) if names else "До трёх фракций"
-	if draft and !names: faction_caption.text="Больше трёх фракций"
+	for faction in Decks.factions(draft): names.append(C.Factions.title(faction))
+	faction_caption.text="  ·  ".join(names) if names else Lang.t("До трёх фракций")
+	if draft and !names: faction_caption.text=Lang.t("Больше трёх фракций")
 	var font_size=17
 	while font_size>11 and Fonts.body.get_string_size(faction_caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>faction_caption.size.x:
 		font_size-=1
@@ -486,7 +513,7 @@ func update_list():
 	ids.sort_custom(Browser.before)
 	if !ids:
 		if !is_instance_valid(empty_hint):
-			empty_hint=label(rows,Rect2(),"Выберите карты справа",18,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+			empty_hint=label(rows,Rect2(),Lang.t("Выберите карты справа"),18,DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
 			empty_hint.custom_minimum_size=Vector2(274,74)
 	elif is_instance_valid(empty_hint):
 		empty_hint.free()
@@ -524,7 +551,7 @@ func build_row(id):
 	var digits=str(data.energy)
 	var origin=gem.size*.5-Fonts.ink_bounds(Fonts.display,digits,20).get_center()
 	gem.draw.connect(func(): gem.draw_string(Fonts.display,origin,digits,HORIZONTAL_ALIGNMENT_LEFT,-1,20,IVORY))
-	var title=label(row,Rect2(49,0,191,49),data.name,17,IVORY,true)
+	var title=label(row,Rect2(49,0,191,49),C.title(data),17,IVORY,true)
 	title.add_theme_constant_override("outline_size",4)
 	title.add_theme_color_override("font_outline_color",INK)
 	counts[id]=label(row,Rect2(240,0,34,49),"",21,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
@@ -557,12 +584,12 @@ func remove_card(id):
 
 func done():
 	if draft and !Decks.factions(draft):
-		notify("Оставьте в колоде не больше трёх фракций")
+		notify(Lang.t("Оставьте в колоде не больше трёх фракций"))
 		return
 	if draft.size()!=Decks.SIZE:
-		var warning="«Сбросить» удалит сохранённую колоду." if edit_index>=0 else "«Сбросить» удалит черновик."
-		var message="В колоде %d из 40 карт. Для игры нужны все 40.\n%s" % [draft.size(),warning]
-		confirm("Неполная колода",message,"Сохранить",save_deck,Callable(),reset_deck)
+		var warning=Lang.t("«Сбросить» удалит сохранённую колоду." if edit_index>=0 else "«Сбросить» удалит черновик.")
+		var message=Lang.t("В колоде %d из 40 карт. Для игры нужны все 40.\n%s") % [draft.size(),warning]
+		confirm(Lang.t("Неполная колода"),message,Lang.t("Сохранить"),save_deck,Callable(),reset_deck)
 	else: save_deck()
 
 func reset_deck():
@@ -573,27 +600,30 @@ func reset_deck():
 		go(Page.DECKS)
 
 func save_deck():
-	if library.store_deck(edit_index,title_field.text,draft): go(Page.DECKS)
-	else: notify("Не удалось сохранить колоду")
+	var title=title_field.text
+	# Непереименованная готовая колода хранит исходное название и переводится дальше.
+	if edit_index>=0 and title.strip_edges()==Decks.title(library.items[edit_index]): title=library.items[edit_index].name
+	if library.store_deck(edit_index,title,draft): go(Page.DECKS)
+	else: notify(Lang.t("Не удалось сохранить колоду"))
 
 func ask_remove():
-	confirm("Удалить колоду?","Колода «%s» будет удалена." % library.items[edit_index].name,"Удалить",remove_deck)
+	confirm(Lang.t("Удалить колоду?"),Lang.t("Колода «%s» будет удалена.") % Decks.title(library.items[edit_index]),Lang.t("Удалить"),remove_deck)
 
 func remove_deck():
 	if library.remove(edit_index): go(Page.DECKS)
-	else: notify("Не удалось удалить колоду")
+	else: notify(Lang.t("Не удалось удалить колоду"))
 
 func dirty():
 	if page!=Page.EDIT: return false
 	if edit_index<0: return !draft.is_empty() or !title_field.text.strip_edges().is_empty()
 	var saved=library.items[edit_index]
-	return draft!=saved.cards or title_field.text.strip_edges()!=saved.name
+	return draft!=saved.cards or title_field.text.strip_edges()!=Decks.title(saved)
 
 func back():
 	if modal: dismiss()
 	elif page==Page.EDIT:
 		if draft.size()==Decks.SIZE and dirty():
-			confirm("Выйти без сохранения?","Изменения в колоде будут потеряны.","Выйти",go.bind(Page.DECKS))
+			confirm(Lang.t("Выйти без сохранения?"),Lang.t("Изменения в колоде будут потеряны."),Lang.t("Выйти","editor"),go.bind(Page.DECKS))
 		else: leave_editor()
 	elif page!=Page.HOME: go(Page.HOME)
 

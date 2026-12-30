@@ -22,6 +22,7 @@ const BUTTONS={"Volume":Rect2(13,62,40,40),"Prev":Rect2(71,62,40,40),"Play":Rect
 	"Next":Rect2(189,62,40,40),"Repeat":Rect2(247,62,40,40)}
 const SLIDER=Rect2(PADDING-6,112,300-PADDING*2+8,32)
 const TEXT_SIZE=17
+const Lang=preload("res://i18n/lang.gd")
 const EMPTY="Нет треков"
 const OPEN_TIME=.3
 const SCROLL_SPEED=28.0
@@ -112,7 +113,7 @@ func _ready():
 	caption=playlist.caption()
 	values.playing=sounding()
 	values.repeat=1.0 if playlist.repeat else 0.0
-	visibility_changed.connect(update_process)
+	visibility_changed.connect(update_marquee)
 	layout()
 
 func sounding():
@@ -303,10 +304,11 @@ func draw_line_of_text(text,shift,y,alpha):
 	var font=Fonts.body if empty else Fonts.display
 	var baseline=CAPTION.size.y*.5+(font.get_ascent(TEXT_SIZE)-font.get_descent(TEXT_SIZE))*.5
 	var color=Color(MUTED if empty else MILK,alpha)
+	if empty: text=Lang.t(EMPTY)
 	# Короткое название стоит по центру над кнопкой паузы.
-	var width=font.get_string_size(EMPTY if empty else text,HORIZONTAL_ALIGNMENT_LEFT,-1,TEXT_SIZE).x
+	var width=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,TEXT_SIZE).x
 	var left=maxf(0.0,(CAPTION.size.x-width)*.5)
-	title.draw_string(font,Vector2(left-shift,baseline+y),EMPTY if empty else text,HORIZONTAL_ALIGNMENT_LEFT,-1,TEXT_SIZE,color)
+	title.draw_string(font,Vector2(left-shift,baseline+y),text,HORIZONTAL_ALIGNMENT_LEFT,-1,TEXT_SIZE,color)
 
 func draw_title():
 	var swap=values.swap

@@ -30,7 +30,7 @@ func start(id):
 	fade(self,rect,[INK,Color("0b1321fa"),Color("0b132100")],[0,.19,.47],true)
 	fade(self,rect,[Color("09102055"),Color("09102000"),Color("091020e8")],[0,.63,1])
 	var x=size.x-464
-	heading=label(self,Rect2(x,size.y-119,408,27),"И Л Л Ю С Т Р А Ц И Я    К А Р Т Ы",14,GOLD,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	heading=label(self,Rect2(x,size.y-119,408,27),Lang.t("И Л Л Ю С Т Р А Ц И Я    К А Р Т Ы"),14,GOLD,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	caption=label(self,Rect2(x,size.y-103,408,54),"",35,IVORY,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	stripe=panel(self,Rect2(size.x-45,size.y-116,2,62),GOLD,GOLD,0)
 	stripe.hide()
@@ -79,7 +79,7 @@ func _process(delta):
 			var target=front if current_id<0 else 1-front
 			layers[target].texture=texture
 			if current_id<0:
-				set_caption(C.lookup(next_id).name)
+				set_caption(C.title(C.lookup(next_id)))
 				current_id=next_id
 				next_id=-1
 				_choose_next()
@@ -94,7 +94,7 @@ func _process(delta):
 		blend=minf(blend+delta/TRANSITION,1.0)
 		layers[1-front].modulate.a=smoothstep(0.0,1.0,blend)
 		# Сменяем название в момент, когда оно полностью прозрачно.
-		if previous<.5 and blend>=.5: set_caption(C.lookup(next_id).name)
+		if previous<.5 and blend>=.5: set_caption(C.title(C.lookup(next_id)))
 		caption.modulate.a=smoothstep(0.0,.35,absf(blend-.5))
 		if blend>=1.0:
 			layers[front].modulate.a=0

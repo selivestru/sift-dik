@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Lang=preload("res://i18n/lang.gd")
+
 const ICONS={
 	"Безмолвие":preload("res://art/skills/silence.webp"),
 	"Оглушение":preload("res://art/skills/stun.webp"),
@@ -54,7 +56,7 @@ static func slot_keys(keys,limit,index):
 	return [keys[index]]
 
 static func caption(keys,limit):
-	if keys.size()==1: return keys[0].to_upper()
+	if keys.size()==1: return Lang.t(keys[0]).to_upper()
 	if keys.size()>limit: return "+"+str(keys.size()-visible_count(keys.size(),limit))
 	return ""
 
@@ -68,7 +70,7 @@ static func draw_icon(canvas,key,rect,number=null,urgent=false,opacity=1.0):
 		canvas.draw_texture_rect(ICONS[key],rect,false)
 	else:
 		canvas.draw_circle(rect.get_center(),rect.size.x*.47,Color("101929"))
-		canvas.draw_string(preload("res://ui/fonts.gd").display,rect.position+Vector2(0,rect.size.y*.72),key.left(1),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,15,Color("f4cc84"))
+		canvas.draw_string(preload("res://ui/fonts.gd").display,rect.position+Vector2(0,rect.size.y*.72),Lang.t(key).left(1),HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,15,Color("f4cc84"))
 
 # Отсчёт — разорванное кольцо с числом раундов. На единице краснеет.
 static func draw_countdown(canvas,center,radius,number,urgent,opacity=1.0):

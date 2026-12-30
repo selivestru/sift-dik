@@ -5,6 +5,7 @@ signal dismissed
 signal original_toggled
 
 const Card=preload("res://ui/cards/card.gd")
+const Lang=Card.Lang
 const GOLD=Color("e5bc76")
 const IVORY=Color("fff2d6")
 const INK=Color("101528")
@@ -183,8 +184,8 @@ func _draw():
 	var y=screen.end.y-BAR_HEIGHT
 	draw_rect(Rect2(screen.position.x,y,screen.size.x,BAR_HEIGHT),Color("070d1aec"))
 	draw_line(Vector2(screen.position.x,y),Vector2(screen.end.x,y),GOLD,1.5)
-	var name_text=selected.data.name.to_upper()
-	if original and index==0: name_text+=" · ИСХОДНАЯ"
+	var name_text=Card.Catalog.title(selected.data).to_upper()
+	if original and index==0: name_text+=Lang.t(" · ИСХОДНАЯ")
 	var font=selected.title
 	var n=26
 	while n>14 and font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>900: n-=1
@@ -213,6 +214,6 @@ func draw_toggle():
 	draw_colored_polygon([tip+Vector2(-6,-5),tip+Vector2(6,3),tip+Vector2(-5,7)],mark)
 	draw_circle(toggle,2.5,mark)
 	if toggle_hover:
-		var hint="Вернуть текущую" if original else "Исходная карта"
+		var hint=Lang.t("Вернуть текущую" if original else "Исходная карта")
 		draw_string_outline(Card.Fonts.body,Vector2(toggle.x-190,screen.end.y-BAR_HEIGHT-14),hint,HORIZONTAL_ALIGNMENT_CENTER,380,18,5,INK)
 		draw_string(Card.Fonts.body,Vector2(toggle.x-190,screen.end.y-BAR_HEIGHT-14),hint,HORIZONTAL_ALIGNMENT_CENTER,380,18,IVORY)

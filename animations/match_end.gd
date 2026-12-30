@@ -12,6 +12,7 @@ const BUTTONS_START=2.0
 const DONE=2.5
 
 # light — свечение и надпись, main — крылья и кристалл, metal — оправа.
+const Lang=preload("res://i18n/lang.gd")
 const PALETTES={
 	"Победа":{"light":Color("fff2c4"),"main":Color("65ddf1"),"deep":Color("14679a"),
 		"metal":Color("dbba7b"),"text":Color("ffd86a"),"back":Color("081426")},
@@ -278,12 +279,12 @@ func draw_buttons(t):
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(8)
 	draw_style_box(box,MENU)
-	draw_string(Fonts.display,Vector2(MENU.position.x,MENU.get_center().y+8),"В меню",
+	draw_string(Fonts.display,Vector2(MENU.position.x,MENU.get_center().y+8),Lang.t("В меню"),
 		HORIZONTAL_ALIGNMENT_CENTER,MENU.size.x,22,Color("f8eed9",t))
 
 func draw_title():
 	if result=="": return
-	var text=result.to_upper()
+	var text=Lang.t(result).to_upper()
 	var size=92 if text.length()<8 else 76
 	var spacing=14.0
 	var width=0.0

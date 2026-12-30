@@ -6,6 +6,7 @@ extends Node2D
 signal decided(index,target,side,form)
 enum Stage { OPEN, CHOOSE, REVEAL, LEAVE }
 const Card=preload("res://ui/cards/card.gd")
+const Lang=Card.Lang
 const Controls=preload("res://ui/menus/menu_controls.gd")
 const CANCEL=Rect2(540,674,200,48)
 const GOLD=Color("f4cc84")
@@ -392,11 +393,11 @@ func draw_labels():
 	var k=shade()
 	labels.modulate.a=k
 	var y=88-14*(1-k)
-	caption("Выберите сторону монеты" if spell else "Соперник выбирает путь" if side else "Выберите путь",y,33,GOLD)
+	caption(Lang.t("Выберите сторону монеты" if spell else "Соперник выбирает путь" if side else "Выберите путь"),y,33,GOLD)
 	for direction in [-1,1]:
 		var a=Vector2(640+direction*(280 if spell else 240),y-12)
 		labels.draw_line(a,a+Vector2(direction*200*k,0),Color(GOLD,.45),2,true)
 	if side: return
 	var over=stage==Stage.CHOOSE and CANCEL.has_point(to_local(pointer))
 	labels.draw_style_box(Controls.box(Color("28466b") if over else Color("192942"),GOLD,10),CANCEL)
-	caption("Отмена   ·   Esc",705,19,GOLD)
+	caption(Lang.t("Отмена   ·   Esc"),705,19,GOLD)

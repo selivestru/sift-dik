@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Factions=preload("res://cards/factions.gd")
+const Lang=preload("res://i18n/lang.gd")
 
 const LILY = 0
 const SNOW = 1
@@ -68,7 +69,7 @@ static func related_ids(id,groups=RELATED_GROUPS):
 # Ключ — постоянный ID. ID 2 и 3 выведены из обращения.
 static var _cards = {
 	LILY: {"name":"Лили","portrait_x":0.55,"art":"lily","energy":4,"factions":["purple_rose","hots"],"rarity":"Легендарная",
-	"quote":"Можешь думать обо мне что угодно, я всё равно буду делать всё по-своему",
+	"quote":"Люди будут осуждать тебя, что бы ты ни делал.",
 	"attack":2,"health":3,"keywords":["Изворотливость"],
 	"description":"Розыгрыш: даруйте сильнейшему\nврагу Уязвимость.\nАтака: дайте мне +1|+0\nв этом раунде.",
 	"triggers":{"play":[{"target":"strongest_enemy","effect":"grant","skill":"Уязвимость"}],
@@ -94,7 +95,7 @@ static var _cards = {
 	"triggers":{"attack":[{"target":"right","effect":"round_stats","power_bonus":1,"health_bonus":1,"barrier_instead":MAYA}],
 		"ally_death":[{"target":"self","fallen":MAYA,"effect":"grant","power":2,"health":1,"skill":"Стойкость"}]}},
 	MAYA: {"name":"Майя","portrait_x":0.39,"art":"maya","energy":2,"factions":["hots"],"rarity":"Редкая",
-	"quote":"Мне всё ещё страшно думать о будущем, но теперь я хотя бы чувствую, что оно принадлежит мне",
+	"quote":"Моё будущее и возможности сейчас меняются — надеюсь, в лучшую сторону.",
 	"attack":2,"health":2,"keywords":[],
 	"description":"Розыгрыш: вытяните Дерека\nиз колоды и восстановите\n2 ед. вашей Репутации.",
 	"triggers":{"play":[{"target":"self","effect":"draw_card","card":DEREK},{"target":"self","effect":"heal","amount":2}]}},
@@ -103,7 +104,7 @@ static var _cards = {
 	"speed":"Медленное","targets":2,"power_bonus":2,"health_bonus":2,"barrier":true,
 	"description":"Дайте двум союзникам +2|+2\nи Щит до конца раунда."},
 	JOSY: {"name":"Джози","art":"josy","energy":2,"factions":["hots"],"rarity":"Редкая",
-	"quote":"Я так долго думала о том, чего хотят другие… Может, пора спросить себя, чего хочу я?",
+	"quote":"Мы могли открыто говорить о наших отношениях и не бояться быть самими собой. Вот чего я хочу.",
 	"attack":1,"health":1,"keywords":["Эзотерика"],
 	"description":"Начало раунда: даруйте\nсамому слабому союзнику +1|+1.",
 	"triggers":{"round_start":[{"target":"weakest_ally","effect":"grant","power":1,"health":1}]}},
@@ -117,7 +118,7 @@ static var _cards = {
 	"description":"Призыв: выберите до 2\nвражеских бойцов и примените\nк каждому Лобковые вши.",
 	"triggers":{"summon":[{"target":"chosen","count":2,"effect":"delayed_damage","card":LICE}]}},
 	LICE: {"name":"Лобковые вши","art":"pubic_lice","energy":1,"factions":["hots"],"rarity":"Редкая",
-	"quote":"Это не аллергия, да?",
+	"quote":"Мандавошки, чувак. Член не чешется? Тогда ты тоже подцепил их.",
 	"speed":"Медленное","targets":1,"target_side":"fighter","delay":2,"delayed_damage":2,
 	"description":"Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nлюбому бойцу."},
 	NICK: {"name":"Ник","art":"nick","energy":3,"factions":["diks"],"rarity":"Обычная",
@@ -162,7 +163,7 @@ static var _cards = {
 	"speed":"Быстрое","targets":1,"power_bonus":2,"health_bonus":2,
 	"description":"Дайте союзнику +2|+2\nдо конца раунда."},
 	JACOB: {"name":"Джейкоб","portrait_x":0.52,"art":"jacob","energy":4,"factions":["diks"],"rarity":"Редкая",
-	"quote":"Ты теперь один из нас, брат, если нужна помощь — просто скажи",
+	"quote":"Чувак... Мы прикроем тебя... но не будь идиотом.",
 	"attack":3,"health":4,"keywords":["Щит"],
 	"description":"Поддержка: до конца раунда\nдайте Щит союзнику,\nкоторого я поддерживаю.",
 	"triggers":{"attack":[{"target":"right","effect":"barrier"}]}},
@@ -276,6 +277,16 @@ static func deck_matches_factions(deck,chosen):
 
 static func lookup(kind):
 	return _cards[kind]
+
+# Тексты карты на языке игрока. Сами данные каталога остаются русскими.
+static func title(data):
+	return Lang.t(data.name)
+
+static func description(data):
+	return Lang.t(data.get("description",""))
+
+static func quote(data):
+	return Lang.t(data.quote)
 
 # Данные карты вне поля с учётом сниженной или повышенной стоимости. Запись каталога не меняется.
 static func priced(data,grants):

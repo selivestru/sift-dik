@@ -3,14 +3,15 @@ extends RefCounted
 # Строки блока действующих эффектов для просмотра бойца с поля и усиленной карты в руке.
 # Только читает данные: правила матча сюда не заглядывают.
 const Catalog=preload("res://cards/catalog.gd")
+const Lang=Catalog.Lang
 
 static func rounds(n):
-	if n%10==1 and n%100!=11: return "%d раунд" % n
-	if n%10 in [2,3,4] and n%100 not in [12,13,14]: return "%d раунда" % n
-	return "%d раундов" % n
+	if n%10==1 and n%100!=11: return Lang.t("%d раунд") % n
+	if n%10 in [2,3,4] and n%100 not in [12,13,14]: return Lang.t("%d раунда") % n
+	return Lang.t("%d раундов") % n
 
 static func add(rows,source,text,skills=[],turns=0):
-	var title=Catalog.lookup(source).name if source>=0 else "Эффект"
+	var title=Catalog.title(Catalog.lookup(source)) if source>=0 else Lang.t("Эффект")
 	# Полностью одинаковые эффекты объединяются.
 	for row in rows:
 		if row.source==title and row.text==text:
@@ -22,8 +23,8 @@ static func add(rows,source,text,skills=[],turns=0):
 static func from_grants(grants):
 	var rows=[]
 	for grant in grants:
-		if grant.get("fleeting",false): add(rows,grant.kind,"Мимолётность",["Мимолётность"])
-		elif grant.has("discount"): add(rows,grant.kind,("Стоимость −%d" if grant.discount>0 else "Стоимость +%d")%absi(grant.discount))
+		if grant.get("fleeting",false): add(rows,grant.kind,Lang.t("Мимолётность"),["Мимолётность"])
+		elif grant.has("discount"): add(rows,grant.kind,Lang.t("Стоимость −%d" if grant.discount>0 else "Стоимость +%d")%absi(grant.discount))
 		else: add(rows,grant.kind,"+%d|+%d" % [grant.power,grant.health])
 	return rows
 
@@ -31,12 +32,12 @@ static func from_grants(grants):
 static func build(unit):
 	var rows=[]
 	var waiting=[]
-	if unit.has("countdown"): waiting.append({"card":unit.card_id,"turns":unit.countdown,"text":"погибнет"})
+	if unit.has("countdown"): waiting.append({"card":unit.card_id,"turns":unit.countdown,"text":Lang.t("погибнет")})
 	for effect in unit.delayed:
-		waiting.append({"card":effect.card,"turns":effect.turns,"text":"%d ед. урона" % effect.damage})
+		waiting.append({"card":effect.card,"turns":effect.turns,"text":Lang.t("%d ед. урона") % effect.damage})
 	waiting.sort_custom(func(a,b): return a.turns<b.turns)
 	for item in waiting:
-		add(rows,item.card,"Через %s: %s" % [rounds(item.turns),item.text],[],item.turns)
+		add(rows,item.card,Lang.t("Через %s: %s") % [rounds(item.turns),item.text],[],item.turns)
 	for effect in unit.effects:
 		var parts=[]
 		var skills=[]
@@ -45,6 +46,7 @@ static func build(unit):
 		if effect.silence: skills.append("Безмолвие")
 		if effect.stun: skills.append("Оглушение")
 		if effect.skill!="": skills.append(effect.skill)
-		parts.append_array(skills)
-		add(rows,effect.source," и ".join(parts)+(" до конца раунда" if effect.temporary else ""),skills)
+		parts.append_array(skills.map(func(key): return Lang.t(key)))
+		var text=Lang.t(" и ").join(parts)
+		add(rows,effect.source,Lang.t("%s до конца раунда")%text if effect.temporary else text,skills)
 	return rows

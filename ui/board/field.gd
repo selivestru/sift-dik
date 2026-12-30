@@ -4,6 +4,7 @@ signal inspect(index,stats,grants)
 signal inspect_unit(unit)
 signal leave_requested
 const Card=preload("res://ui/cards/card.gd")
+const Lang=Card.Lang
 const GOLD=Color("dbba7b")
 const SKY=Color("65ddf1")
 const ROSE=Color("ff818b")
@@ -430,9 +431,9 @@ func pass_side(side):
 	if !game.pass_turn(side): return
 	if snapshot and !game.ending:
 		start_intro(snapshot)
-		if side: tell("Соперник завершает раунд")
+		if side: tell(Lang.t("Соперник завершает раунд"))
 	elif !game.ending:
-		if side: tell("Соперник пасует")
+		if side: tell(Lang.t("Соперник пасует"))
 		schedule_turn()
 
 func update_turn(delta):
@@ -454,7 +455,7 @@ func update_turn(delta):
 			card_draw.clear()
 			busy=false
 			if hand: hand.back().show()
-			if game.can_act(0): tell("Ваш ход")
+			if game.can_act(0): tell(Lang.t("Ваш ход"))
 			schedule_turn()
 	elif settling:
 		if flights.queue_time<=0:
@@ -495,7 +496,7 @@ func schedule_turn():
 	if game.can_act(1):
 		busy=true
 		opponent_wait=.65
-		tell("Ход соперника")
+		tell(Lang.t("Ход соперника"))
 
 func first_affordable_fighter():
 	for i in game.enemy_hand.size():
@@ -516,7 +517,7 @@ func opponent_action():
 		game.declare_attack(1)
 		if !await await_entrance(): return
 		busy=false
-		tell("Поставьте защитников напротив атакующих")
+		tell(Lang.t("Поставьте защитников напротив атакующих"))
 		return
 	if enemy_summon_round!=game.turn:
 		var target=null
@@ -544,7 +545,7 @@ func opponent_action():
 		if game.play(index,target,1,-1,Opponent.choose_allies(game,game.card_data(game.enemy_hand[index]) if index>=0 else {})):
 			sounds.play("unit_land")
 			enemy_summon_round=game.turn
-			tell("Ваш ход")
+			tell(Lang.t("Ваш ход"))
 			schedule_turn()
 			return
 	pass_side(1)
@@ -1101,7 +1102,7 @@ func play(c):
 		spells.select_card(slot)
 		return
 	if !game.affordable(c.data):
-		tell("Недостаточно энергии")
+		tell(Lang.t("Недостаточно энергии"))
 		return
 	if game.needs_replacement(0) and can_play(c):
 		replacement=c
@@ -1131,8 +1132,8 @@ func deploy(index,target,side,form=-1,chosen=[]):
 	if played:
 		if target!=null: swap.destroy(target)
 		if side: enemy_summon_round=game.turn
-		if form>=0: tell(("Соперник выбрал " if side else "Выбран ")+game.card_data(form).name)
-		else: tell("Соперник заменил бойца" if side else "Боец заменён")
+		if form>=0: tell(Lang.t("Соперник выбрал %s" if side else "Выбран %s")%Card.Catalog.title(game.card_data(form)))
+		else: tell(Lang.t("Соперник заменил бойца" if side else "Боец заменён"))
 	elif side:
 		pass_side(1)
 		return
@@ -1184,13 +1185,13 @@ func place(u):
 			game.challenge(game.unit_at_lane(0,u.lane),null)
 		elif fight_slot>=0 and !u.forced:
 			if game.challenge(game.unit_at_lane(0,fight_slot),u): grab(u)
-			else: reject("Нужна Уязвимость или Выбор противника")
+			else: reject(Lang.t("Нужна Уязвимость или Выбор противника"))
 		return
 	if BENCH.has_point(pointer) and u.lane>=0:
 		game.return_to_bench(u)
 	elif fight_slot>=0:
 		if !game.enter_combat(u,fight_slot):
-			reject("Этот боец не может занять выбранную позицию")
+			reject(Lang.t("Этот боец не может занять выбранную позицию"))
 
 func action():
 	if busy: return "Ход соперника" if waiting_for_opponent() else "…"
@@ -1212,30 +1213,30 @@ func action():
 	return "Завершить раунд" if game.passed else "Пас"
 
 func status_text():
-	if spells.resolving_spell!=null: return "Применение заклинания"
-	if waiting_for_opponent(): return "Ход соперника"
+	if spells.resolving_spell!=null: return Lang.t("Применение заклинания")
+	if waiting_for_opponent(): return Lang.t("Ход соперника")
 	if hover>=0 and hand[hover].spell and !game.enough_targets(hand[hover].data,0):
-		return "Нет подходящих целей"
-	if game.phase==MatchState.Phase.RESPONSE: return "Ход соперника" if busy else "Можно ответить быстрым или взрывным заклинанием"
+		return Lang.t("Нет подходящих целей")
+	if game.phase==MatchState.Phase.RESPONSE: return Lang.t("Ход соперника" if busy else "Можно ответить быстрым или взрывным заклинанием")
 	if drag is Dictionary and drag.side:
-		if drag.forced: return "Верните врага на скамейку, чтобы снять блок"
-		if game.Abilities.has_skill(drag,"Уязвимость"): return "Поставьте уязвимого врага напротив любого атакующего"
-		return "Поставьте врага напротив бойца с выбором противника"
+		if drag.forced: return Lang.t("Верните врага на скамейку, чтобы снять блок")
+		if game.Abilities.has_skill(drag,"Уязвимость"): return Lang.t("Поставьте уязвимого врага напротив любого атакующего")
+		return Lang.t("Поставьте врага напротив бойца с выбором противника")
 	if fight_slot>=0 and drag is Dictionary:
-		if game.defending and !game.valid_block_slot(drag,fight_slot): return "Этот блок недоступен"
+		if game.defending and !game.valid_block_slot(drag,fight_slot): return Lang.t("Этот блок недоступен")
 		var occupant=game.unit_at_lane(0,fight_slot)
 		if occupant!=null and !is_same(occupant,drag):
-			return "Поменять местами" if drag.lane>=0 else "Позиция уже занята"
-		if game.defending: return "Блок против атакующего № "+str(fight_slot+1)
-	if swap_ready: return "Скамейка заполнена • Отпустите карту, чтобы заменить бойца"
-	if striker!=null: return "Бой"
+			return Lang.t("Поменять местами" if drag.lane>=0 else "Позиция уже занята")
+		if game.defending: return Lang.t("Блок против атакующего № %d")%(fight_slot+1)
+	if swap_ready: return Lang.t("Скамейка заполнена • Отпустите карту, чтобы заменить бойца")
+	if striker!=null: return Lang.t("Бой")
 	if game.can_attack(0) and game.group(0,true) and game.group(1).any(func(u): return game.Abilities.has_skill(u,"Уязвимость")):
-		return "Перетащите уязвимого врага напротив любого атакующего"
-	if game.group(0,true).any(game.can_challenge): return "Перетащите врага напротив бойца с выбором противника"
+		return Lang.t("Перетащите уязвимого врага напротив любого атакующего")
+	if game.group(0,true).any(game.can_challenge): return Lang.t("Перетащите врага напротив бойца с выбором противника")
 	if timeout>0: return hint
-	if game.defending: return "Атака соперника"
-	if !game.attack_available: return "Ваша инициатива • Жетон атаки потрачен"
-	return "Ваша инициатива • "+("Атакует соперник" if game.round_owner else "Ваша атака")
+	if game.defending: return Lang.t("Атака соперника")
+	if !game.attack_available: return Lang.t("Ваша инициатива • Жетон атаки потрачен")
+	return Lang.t("Ваша инициатива • Атакует соперник" if game.round_owner else "Ваша инициатива • Ваша атака")
 
 func reputation_pos(side):
 	return Vector2(111,300 if side else 500)
@@ -1357,7 +1358,7 @@ func continue_exchange():
 		dirty=true
 	if game.phase==MatchState.Phase.RESPONSE:
 		busy=false
-		tell("Ваш ответ")
+		tell(Lang.t("Ваш ответ"))
 		return
 	while game.phase==MatchState.Phase.RESOLVING and !game.ending:
 		var entry=game.stack.back()
@@ -1395,7 +1396,7 @@ func continue_exchange():
 		return
 	if game.phase!=MatchState.Phase.LOCKED:
 		busy=false
-		tell("Очередь разыграна")
+		tell(Lang.t("Очередь разыграна"))
 		schedule_turn()
 		return
 	var pairs=game.prepare_combat()
@@ -1528,7 +1529,7 @@ func handle(e):
 				update_focus()
 				return
 			if game.phase!=MatchState.Phase.ACTION or game.pending or game.group(0,true):
-				reject("Сначала завершите текущее действие")
+				reject(Lang.t("Сначала завершите текущее действие"))
 				return
 			drag=c
 			sounds.play("hand_grab")
@@ -1536,20 +1537,20 @@ func handle(e):
 			drag=focus
 		elif focus!=null and focus.side==0:
 			if game.phase==MatchState.Phase.RESPONSE:
-				reject("Расстановка уже подтверждена")
+				reject(Lang.t("Расстановка уже подтверждена"))
 				return
 			if game.pending and game.pending[0].speed=="Медленное":
-				reject("Сначала разыграйте или отмените медленное заклинание")
+				reject(Lang.t("Сначала разыграйте или отмените медленное заклинание"))
 				return
 			if focus.stunned:
-				reject("Боец оглушён до конца раунда")
+				reject(Lang.t("Боец оглушён до конца раунда"))
 				return
 			if focus.lane>=0 and !game.can_arrange(focus): return
 			if focus.lane<0 and !can_enter(focus):
 				if !game.defending and !game.can_attack(0):
-					reject("Жетон атаки недоступен")
+					reject(Lang.t("Жетон атаки недоступен"))
 					return
-				reject("Нет доступных позиций для блока" if game.defending else "Зона боя заполнена")
+				reject(Lang.t("Нет доступных позиций для блока" if game.defending else "Зона боя заполнена"))
 				return
 			drag=focus
 	else:
@@ -1645,7 +1646,7 @@ func deck(side):
 	for j in range(0,count,8): back(p+Vector2(j*.15,j*.20),.78)
 	box(Rect2(p.x-18,p.y+39,36,26),INK,GOLD)
 	txt(count,p.x,p.y+52,16)
-	if pointer.distance_to(p)<50: txt("В колоде",p.x,p.y-71,14,GOLD)
+	if pointer.distance_to(p)<50: txt(Lang.t("В колоде"),p.x,p.y-71,14,GOLD)
 
 func reserve_center(side,index):
 	return Vector2(BUTTON.x-2+index*19,400+(-127 if side else 127))
@@ -1673,8 +1674,8 @@ func resources(side):
 		var tint=SKY if change>0 else ROSE
 		box(Rect2(161,y-15,35,30),INK,tint,10)
 		txt("%+d"%change,178.5,y,17,tint)
-	txt("РЕПУТАЦИЯ",111,y+dir*70,13,WHITE)
-	txt("СОПЕРНИК" if side else "ВЫ",111,y+dir*91,12,color)
+	txt(Lang.t("РЕПУТАЦИЯ"),111,y+dir*70,13,WHITE)
+	txt(Lang.t("СОПЕРНИК" if side else "ВЫ"),111,y+dir*91,12,color)
 	var spend=0
 	var saved=0
 	var paying=drag if drag is Card else null
@@ -1697,7 +1698,7 @@ func resources(side):
 	for i in 10:
 		box(Rect2(BUTTON.x-33+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
 	for i in 3: ring(reserve_center(side,i),6,(WHITE if i>=reserve-saved else GOLD) if i<reserve else INK,GOLD,1)
-	txt("ЭНЕРГИЯ",BUTTON.x+16,y+dir*50,12,WHITE)
+	txt(Lang.t("ЭНЕРГИЯ"),BUTTON.x+16,y+dir*50,12,WHITE)
 	draw_set_transform(Vector2.ZERO)
 
 func stat_height(wide):
@@ -2149,8 +2150,8 @@ func draw_round_intro():
 		var p=Vector2(640+direction*177,y)
 		draw_line(p,p+Vector2(direction*88*alpha,0),Color(GOLD,alpha),2,true)
 		draw_colored_polygon(PackedVector2Array([p+Vector2(0,-8),p+Vector2(6,0),p+Vector2(0,8),p-Vector2(6,0)]),Color(GOLD,alpha))
-	txt("РАУНД "+str(game.turn),640,y-15,38,Color(GOLD,alpha),true)
-	txt("Атака соперника" if game.round_owner else "Ваша атака",640,y+26,20,Color(accent,alpha))
+	txt(Lang.t("РАУНД %d")%game.turn,640,y-15,38,Color(GOLD,alpha),true)
+	txt(Lang.t("Атака соперника" if game.round_owner else "Ваша атака"),640,y+26,20,Color(accent,alpha))
 
 func draw_initiative_light():
 	if active_side>=0:
@@ -2205,10 +2206,11 @@ func draw_action():
 	var label=action()
 	var color=WHITE if enabled else Color("a3b5c7")
 	if label in ["Без целей","Завершить раунд","Не блокировать","Ход соперника","В меню","Выбрать цель"]:
-		var lines=label.split(" ")
+		var lines=Lang.t(label).split(" ")
 		txt(lines[0],BUTTON.x,BUTTON.y-11,16,color,true)
 		txt(lines[1],BUTTON.x,BUTTON.y+10,15,color,true)
 	else:
+		label=Lang.t(label)
 		txt(label,BUTTON.x,BUTTON.y,15 if label.length()>9 else 18,color,true)
 
 # Во время выбора цели допустимые бойцы остаются яркими.
@@ -2238,7 +2240,7 @@ func _draw():
 		back(dest,.81,enemy_hand_angle(i,spread))
 	draw_line(Vector2(area.position.x,400),Vector2(area.end.x,400),Color(GOLD,.55),2)
 	box(Rect2(18,14,126,39),INK,GOLD)
-	txt("Раунд "+str(game.turn),81,33,17,GOLD,true)
+	txt(Lang.t("Раунд %d")%game.turn,81,33,17,GOLD,true)
 	draw_eye()
 	if (!game.ending or spells.resolving_spell!=null) and !intro and !swap.active() and !deployment.active() and !picker.active() and !spells.queue() and !spells.dragging() and !flights.charging_spell() and toss.entry==null:
 		box(Rect2(410,384,460,32),Color("101e30"),EDGE,14)
@@ -2251,7 +2253,7 @@ func _draw():
 			var center=Vector2(lane_x(attacker.lane),row.get_center().y)
 			var extent=Vector2(spacing(lane_count())-LANE_GAP,BATTLE_HEIGHT)
 			box(Rect2(center-extent*.5,extent),Color(INK,.5),Color(GOLD,.5),7)
-			txt("Блок",center.x,center.y,15,GOLD)
+			txt(Lang.t("Блок"),center.x,center.y,15,GOLD)
 	if spells.selected>=0 or picker.active():
 		for u in game.units:
 			if !highlighted(u): draw_unit(u)

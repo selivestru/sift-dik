@@ -1,6 +1,7 @@
 extends Node2D
 
 const Catalog = preload("res://cards/catalog.gd")
+const Lang=Catalog.Lang
 const GEMS = {"Обычная":Color("71d99e"),"Редкая":Color("42baff"),"Эпическая":Color("c07aff"),"Легендарная":Color("ffac37")}
 const GOLD=Color("f4cc84")
 const DARK=Color("101329")
@@ -101,7 +102,7 @@ func place_speed():
 	if !spell: return
 	var y=111-SKILL_HEIGHT*.5
 	if fleeting(): speed_rect=Rect2(-SKILL_HEIGHT-GAP*.5,y,SKILL_HEIGHT,SKILL_HEIGHT)
-	else: speed_rect=label_rect(data.speed.to_upper(),y)
+	else: speed_rect=label_rect(Lang.t(data.speed).to_upper(),y)
 
 # Мимолётная карта выглядит призраком: шейдер на самой карте и дымка позади неё.
 const VEIL=Rect2(-270,-350,540,700)
@@ -339,7 +340,7 @@ func draw_label_plate(rect,key,caption):
 
 func draw_speed():
 	if !fleeting():
-		draw_label_plate(speed_rect,data.speed,data.speed.to_upper())
+		draw_label_plate(speed_rect,data.speed,Lang.t(data.speed).to_upper())
 		return
 	for slot in [speed_rect,fleeting_rect()]: plate(slot.position.x,slot.position.y,slot.size.x,slot.size.y,8*SKILL_SCALE,GOLD,.935)
 	speed_icon(self,speed_rect.get_center(),data.speed,SKILL_HEIGHT-4)
@@ -387,7 +388,7 @@ func draw_copy(lines,line_height,n):
 	var keys=skill_keys()
 	var y=TEXT_BOTTOM
 	if spell:
-		text(data.name,0,speed_rect.position.y-BLOCK_GAP-title.get_descent(31),31,WHITE,title,278,3)
+		text(Catalog.title(data),0,speed_rect.position.y-BLOCK_GAP-title.get_descent(31),31,WHITE,title,278,3)
 		draw_speed()
 		y=speed_rect.end.y+BLOCK_GAP
 	else:
@@ -398,7 +399,7 @@ func draw_copy(lines,line_height,n):
 		var bottom=y-(BLOCK_GAP if lines else 0)
 		if keys:
 			draw_skills(keys,bottom)
-		text(data.name,0,name_bottom-title.get_descent(31),31,WHITE,title,278,3)
+		text(Catalog.title(data),0,name_bottom-title.get_descent(31),31,WHITE,title,278,3)
 	for line in lines:
 		draw_description_line(line,y,n)
 		y+=line_height
@@ -411,18 +412,41 @@ static func make_glossary_pattern():
 	pattern.compile("(?<![\\p{L}])("+"|".join(Skills.FORMS.keys()+Skills.TIPS.keys()).to_lower()+")(?![\\p{L}])")
 	return pattern
 
+# Термины описания на языке игрока. В переводе они пишутся с заглавной буквы, поэтому обычный глагол attack не подсвечивается.
+static var glossary={}
+
+static func terms():
+	if glossary.get("code")!=Lang.code:
+		var keys={}
+		for key in Skills.TIPS: keys[Lang.t(key)]=key
+		var pattern=RegEx.new()
+		pattern.compile("(?<![\\p{L}])("+"|".join(keys.keys())+")(?![\\p{L}])")
+		glossary={"code":Lang.code,"keys":keys,"pattern":pattern}
+	return glossary
+
+static func find_terms(line):
+	var found=[]
+	if Lang.code!=Lang.SOURCE:
+		var known=terms()
+		for item in known.pattern.search_all(line):
+			found.append({"key":known.keys[item.get_string()],"start":item.get_start(),"end":item.get_end()})
+		return found
+	for item in glossary_pattern.search_all(line.to_lower()):
+		var key=Skills.FORMS.get(item.get_string(),"")
+		for candidate in Skills.TIPS:
+			if candidate.to_lower()==item.get_string(): key=candidate
+		found.append({"key":key,"start":item.get_start(),"end":item.get_end()})
+	return found
+
 func description_parts(line,y,n=TEXT_SIZE):
 	var font=Fonts.body
 	while n>11 and font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>283: n-=1
 	var width=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
 	var parts=[]
-	for found in glossary_pattern.search_all(line.to_lower()):
-		var key=Skills.FORMS.get(found.get_string(),"")
-		for candidate in Skills.TIPS:
-			if candidate.to_lower()==found.get_string().to_lower(): key=candidate
-		var start=font.get_string_size(line.substr(0,found.get_start()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
-		var end=font.get_string_size(line.substr(0,found.get_end()),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
-		parts.append({"key":key,"start":found.get_start(),"end":found.get_end(),"rect":Rect2(-width*.5+start,y,end-start,font.get_height(n))})
+	for found in find_terms(line):
+		var start=font.get_string_size(line.substr(0,found.start),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+		var end=font.get_string_size(line.substr(0,found.end),HORIZONTAL_ALIGNMENT_LEFT,-1,n).x
+		parts.append({"key":found.key,"start":found.start,"end":found.end,"rect":Rect2(-width*.5+start,y,end-start,font.get_height(n))})
 	return {"parts":parts,"size":n,"width":width}
 
 func draw_description_line(line,y,size):
@@ -454,7 +478,7 @@ func _draw():
 	if face_down:
 		draw_back()
 		return
-	var lines=data.get("description","").split("\n",false)
+	var lines=Catalog.description(data).split("\n",false)
 	var text_size=description_size(lines.size())
 	var line_height=line_step(text_size)
 	name_bottom=TEXT_BOTTOM

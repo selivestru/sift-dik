@@ -1,0 +1,1177 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+# Карты. Цитаты — оригинальные реплики Being a DIK, их не переводим, а находим в скриптах игры.
+msgid "Лили"
+msgstr "Lily"
+
+msgid "Розыгрыш: даруйте сильнейшему\nврагу Уязвимость.\nАтака: дайте мне +1|+0\nв этом раунде."
+msgstr "Play: Grant the strongest enemy\nVulnerable.\nAttack: Give me +1|+0\nthis round."
+
+msgid "Люди будут осуждать тебя, что бы ты ни делал."
+msgstr "People will judge you no matter what you do."
+
+msgid "Кинуть снежком"
+msgstr "Snowball Throw"
+
+msgid "Нанесите 1 ед. урона любой цели."
+msgstr "Deal 1 damage to any target."
+
+msgid "Калеб прав. Нахуй ДИКов! Я не собираюсь отказываться и от этого. Я считаю, что СЕКСи должны нам и Новый год."
+msgstr "Caleb is right. Fuck the DIKs! I'm not planning on giving that one up either. I feel the HOTs owe us New Year's, too."
+
+msgid "Удар в пах"
+msgstr "Low Blow"
+
+msgid "Нанесите 2 ед. урона любому\nбойцу и Оглушите его."
+msgstr "Deal 2 damage to any unit\nand Stun it."
+
+msgid "Никогда больше не дерись с моими друзьями!"
+msgstr "Don't ever fight my friends again!"
+
+msgid "Дерек"
+msgstr "Derek"
+
+msgid "Поддержка: дайте союзнику\n+1|+1 до конца раунда. Майе\nвместо этого дайте Щит.\nКогда погибает союзная Майя,\nдаруйте мне +2|+1 и Стойкость."
+msgstr "Support: Give your ally +1|+1\nthis round. If it's Maya,\ngive her Barrier instead.\nWhen an allied Maya dies,\ngrant me +2|+1 and Tough."
+
+msgid "Куда бы Майя ни пошла, я последую за ней"
+msgstr "Wherever she goes, I will follow."
+
+msgid "Майя"
+msgstr "Maya"
+
+msgid "Розыгрыш: вытяните Дерека\nиз колоды и восстановите\n2 ед. вашей Репутации."
+msgstr "Play: Draw Derek from your\ndeck and restore 2\nto your Reputation."
+
+msgid "Моё будущее и возможности сейчас меняются — надеюсь, в лучшую сторону."
+msgstr "My future and possibilities are changing now - hopefully for something much better."
+
+msgid "Вместе и навсегда"
+msgstr "Always and Ever"
+
+msgid "Дайте двум союзникам +2|+2\nи Щит до конца раунда."
+msgstr "Give two allies +2|+2\nand Barrier this round."
+
+msgid "Я здесь, в колледже, на самом деле ради Майи. Куда бы она ни пошла, я пойду за ней."
+msgstr "But I'm really doing it for Maya. Wherever she goes, I will follow."
+
+msgid "Джози"
+msgstr "Josy"
+
+msgid "Начало раунда: даруйте\nсамому слабому союзнику +1|+1."
+msgstr "Round Start: Grant your\nWeakest ally +1|+1."
+
+msgid "Мы могли открыто говорить о наших отношениях и не бояться быть самими собой. Вот чего я хочу."
+msgstr "We could talk openly about our relationship and not be scared to be ourselves. That's what I want."
+
+msgid "Триада"
+msgstr "Throuple"
+
+msgid "Отсчитайте 3 раунда, и я погибаю."
+msgstr "Countdown 3: I die."
+
+msgid "Я не люблю тебя сильнее, чем Джози. И не люблю тебя сильнее, чем Майю. Я люблю нас."
+msgstr "I don't love you more than I love Josy... And I don't love you more than I love Maya... I love us."
+
+msgid "Ариет"
+msgstr "Arieth"
+
+msgid "Призыв: выберите до 2\nвражеских бойцов и примените\nк каждому Лобковые вши."
+msgstr "Summon: Pick up to 2 enemies\nand apply Crabs to each."
+
+msgid "Ты ведь отец моего ребенка, не так ли?"
+msgstr "You're the father of my baby, aren't you?"
+
+msgid "Лобковые вши"
+msgstr "Crabs"
+
+msgid "Отсчитайте 2 раунда\nи нанесите 2 ед. урона\nлюбому бойцу."
+msgstr "Countdown 2: Deal 2 damage\nto any unit."
+
+msgid "Мандавошки, чувак. Член не чешется? Тогда ты тоже подцепил их."
+msgstr "Crabs, dude. Scratchy cock? Then you caught it too."
+
+msgid "Ник"
+msgstr "Nick"
+
+msgid "Когда я погибаю: создайте\nв вашей руке Выложить\nвсе секреты."
+msgstr "When I die, create\nSpill All the Secrets\nin your hand."
+
+msgid "ДИКи заставили меня почувствовать, что я кто-то."
+msgstr "The DIKs made me feel like I was somebody."
+
+msgid "Выложить все секреты"
+msgstr "Spill All the Secrets"
+
+msgid "Нанесите 3 ед. урона\nВСЕМ бойцам на поле."
+msgstr "Deal 3 damage\nto ALL units in play."
+
+msgid "И меня легко обвинить! Как будто вы все такие охуенно идеальные?"
+msgstr "And I'm the easy one to blame! Like you're all so fucking perfect?"
+
+msgid "Томми"
+msgstr "Tommy"
+
+msgid "Атака: призовите в атаку\n2 карты Гости вечеринки."
+msgstr "Attack: summon 2 attacking\nParty Guests."
+
+msgid "ДИК — это звание, которое зарабатывается ценой жертв и верности."
+msgstr "DIK is the title you earn through sacrifice and loyalty."
+
+msgid "Удар в челюсть"
+msgstr "Jaw Punch"
+
+msgid "Нанесите 3 ед. урона\nлюбому бойцу."
+msgstr "Deal 3 damage\nto any unit."
+
+msgid "Ах ты, ублюдок!"
+msgstr "You motherfucker!"
+
+msgid "Прогулка позора"
+msgstr "Walk of Shame"
+
+msgid "Наложите Безмолвие\nна выбранного бойца."
+msgstr "Silence a unit."
+
+msgid "Она трахалась с ДИКом! Он кончил очень быстро! А теперь она совершает прогууулку! Какую прогулку? Прогулку позооора! Прогулку позооора!"
+msgstr "She fucked a DIK! He came real quick! And now she does the waaaalk! What walk? The walk of shaaaame! The walk of shaaaame!"
+
+msgid "Being A DIK"
+msgstr "Being A DIK"
+
+msgid "Даруйте +2|+2 всем вашим ДИКам\nна поле, в руке и в колоде.\nВытяните Тремоло и Дерека."
+msgstr "Grant +2|+2 to all your DIKs\nin play, in hand and in your deck.\nDraw Tremolo and Derek."
+
+msgid "Выживите вместе, как личинки, и вы оба станете ДИКами."
+msgstr "Survive your time as maggots together and you both will become DIKs."
+
+msgid "Джейми"
+msgstr "Jamie"
+
+msgid "Начало раунда: восстановите\n1 ед. вашей Репутации."
+msgstr "Round Start: Restore 1\nto your Reputation."
+
+msgid "Видишь ли, моя мама — ботаник, и в детстве я много дней проводил с ней в её саду."
+msgstr "You see, my mom's a botanist, and growing up, I spent many days with her in her garden."
+
+msgid "Полив"
+msgstr "Watering"
+
+msgid "Дайте союзнику +0|+3\nдо конца раунда."
+msgstr "Give an ally +0|+3\nthis round."
+
+msgid "Если почва сухая, полей её, но не переусердствуй."
+msgstr "If the soil is dry, give it a splash, but don't overdo it."
+
+msgid "Лимон с дерева"
+msgstr "Lemon off the Tree"
+
+msgid "Дайте союзнику +2|+2\nдо конца раунда."
+msgstr "Give an ally +2|+2\nthis round."
+
+msgid "Мне всё ещё это очень нравится, и это довольно успокаивает."
+msgstr "I still like it a lot, and it's pretty calming."
+
+msgid "Джейкоб"
+msgstr "Jacob"
+
+msgid "Поддержка: до конца раунда\nдайте Щит союзнику,\nкоторого я поддерживаю."
+msgstr "Support: Give my supported\nally Barrier this round."
+
+msgid "Чувак... Мы прикроем тебя... но не будь идиотом."
+msgstr "Dude... We got your back...but don't be an idiot."
+
+msgid "Встать на защиту"
+msgstr "Stand Up for Them"
+
+msgid "Поменяйте местами 2 союзников\nи дайте обоим Щит\nдо конца раунда."
+msgstr "Swap 2 allies and give\nboth of them Barrier\nthis round."
+
+msgid "Доверяй своим братьям так же, как они доверяют тебе"
+msgstr "Trust your brothers like they trust you."
+
+msgid "Расти"
+msgstr "Rusty"
+
+msgid "Когда вы вытягиваете карту ДИК,\nснизьте её стоимость на 1,\nно не ниже 0.\nАтака: дайте другим атакующим\nДИКам +1|+0 до конца раунда."
+msgstr "When you draw a DIK card,\nreduce its cost by 1,\nbut not below 0.\nAttack: Give other attacking\nDIKs +1|+0 this round."
+
+msgid "Быть президентом — значит принимать важные решения."
+msgstr "Being a president is all about making big decisions."
+
+msgid "План Б"
+msgstr "Plan B"
+
+msgid "Нанесите 3 ед. урона своей\nРепутации и дайте всем союзным\nДИКам +2|+0 до конца раунда."
+msgstr "Deal 3 damage to your own\nReputation and give all allied\nDIKs +2|+0 this round."
+
+msgid "Не нужен нам план Б. Просто поверь. Всё получится."
+msgstr "Well, we don't need a plan B... But have some faith. This will work."
+
+msgid "Джон Бой"
+msgstr "John Boy"
+
+msgid "Розыгрыш: полностью восстановите\nздоровье всех союзников.\nКогда вы призываете Елену,\nдаруйте нам обоим +1|+1."
+msgstr "Play: Fully heal all allies.\nWhen you summon Elena,\ngrant us both +1|+1."
+
+msgid "Елена тоже моя семья."
+msgstr "Elena's my family too."
+
+msgid "Елена"
+msgstr "Elena"
+
+msgid "Розыгрыш: восстановите 2 ед.\nздоровья союзнику. Если это\nДжон Бой, также дайте ему\nЩит до конца раунда."
+msgstr "Play: Heal an ally 2.\nIf it's John Boy, also give\nhim Barrier this round."
+
+msgid "Хочешь попробовать со мной?"
+msgstr "Wanna have a shot with me?"
+
+msgid "Завтрак"
+msgstr "Breakfast"
+
+msgid "Полностью восстановите\nздоровье всех союзников."
+msgstr "Fully heal\nall allies."
+
+msgid "Налетайте, ребята. После всей этой тяжёлой работы мы заслужили право вот так позавтракать вместе."
+msgstr "Dig in, boys. After all this hard work, we've earned to eat breakfast together like this."
+
+msgid "Ничья!"
+msgstr "It's a Draw!"
+
+msgid "Нанесите 1 ед. урона любой цели.\nЕсли она погибнет, нанесите\n1 ед. урона вражеской Репутации."
+msgstr "Deal 1 damage to any target.\nIf that kills it, deal 1 damage\nto the enemy Reputation."
+
+msgid "Блин! Прости. Я целилась тебе в рот."
+msgstr "Shit! Sorry. I was aiming for your mouth."
+
+msgid "Леон"
+msgstr "Leon"
+
+msgid "Розыгрыш: вытяните Джейми\nиз колоды.\nКогда вы восстанавливаете свою\nРепутацию, дайте мне +1|+0\nдо конца раунда."
+msgstr "Play: Draw Jamie\nfrom your deck.\nWhen you restore your\nReputation, give me +1|+0\nthis round."
+
+msgid "Дайте ему время. Однажды ты станешь одним из нас."
+msgstr "Give it time. You'll be one of us one day."
+
+msgid "Выручай, бро"
+msgstr "Help Me Out, Bro"
+
+msgid "Дайте двум союзникам +1|+1\nдо конца раунда."
+msgstr "Give two allies +1|+1\nthis round."
+
+msgid "Да ладно тебе! Я уверен, ты сможешь!"
+msgstr "Come on! I'm sure you can!"
+
+msgid "Сейдж"
+msgstr "Sage"
+
+msgid "Когда вы разыгрываете другого\nбойца СЕКСи, даруйте мне +1|+1.\nАтака: если я атакую одна,\nдайте мне Быструю атаку\nдо конца раунда."
+msgstr "When you play another HOT\nunit, grant me +1|+1.\nAttack: If I attack alone,\ngive me Quick Attack\nthis round."
+
+msgid "Впервые в жизни я почувствовала, что кто-то искренне желает меня больше, чем моё тело."
+msgstr "For the first time in my life, I felt that someone genuinely desired me for more than my body."
+
+msgid "Шквал ударов"
+msgstr "Barrage"
+
+msgid "Нанесите 3 ед. урона выбранному\nвражескому бойцу. Если он выжил,\nоглушите его до конца раунда."
+msgstr "Deal 3 damage to an enemy\nunit. If it survives,\nStun it this round."
+
+msgid "Я продолжала бить. Снова и снова."
+msgstr "I kept hitting him. Over and over."
+
+msgid "Квинн"
+msgstr "Quinn"
+
+msgid "Начало раунда: создайте в руке\nмимолётную карту «На двоих».\nУдар по Репутации: увеличьте\nстоимость следующей карты,\nкоторую разыграет противник,\nна 2 Энергии."
+msgstr "Round Start: Create a Fleeting\nFor Two in your hand.\nReputation Strike: The next card\nyour opponent plays costs\n2 more Energy."
+
+msgid "Шах и мат."
+msgstr "Checkmate."
+
+msgid "На двоих"
+msgstr "For Two"
+
+msgid "Нанесите по 1 ед. урона двум\nразным союзникам. Дайте каждому\nвыжившему +2|+0 до конца раунда."
+msgstr "Deal 1 damage to each of two\ndifferent allies. Give each\nsurvivor +2|+0 this round."
+
+msgid "Всего один укол… и все наши проблемы исчезнут."
+msgstr "With just a single prick... ...all of our troubles go- Poof!"
+
+msgid "нас."
+msgstr "us."
+
+msgid "Тремоло"
+msgstr "Tremolo"
+
+msgid "Тремоло CHICK"
+msgstr "Tremolo CHICK"
+
+msgid "Тремоло Neutral"
+msgstr "Tremolo Neutral"
+
+msgid "Тремоло DIK"
+msgstr "Tremolo DIK"
+
+msgid "Монета Томми"
+msgstr "Tommy's Coin"
+
+msgid "Олень"
+msgstr "Stag"
+
+msgid "Пчела"
+msgstr "Bee"
+
+msgid "Розыгрыш: выберите путь —\nТремоло CHICK, Тремоло Neutral\nили Тремоло DIK."
+msgstr "Play: Choose a path -\nTremolo CHICK, Tremolo Neutral\nor Tremolo DIK."
+
+msgid "Поддержка: дайте Щит\nподдерживаемому союзнику."
+msgstr "Support: Give my supported\nally Barrier."
+
+msgid "Атака: дайте мне +1|+0\nв этом раунде."
+msgstr "Attack: Give me +1|+0\nthis round."
+
+msgid "Выберите союзника и сторону\nмонеты. Угадали — дайте ему\n+3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона."
+msgstr "Pick an ally and a coin side.\nRight: give it +3|+2 this round.\nWrong: deal 2 damage to it."
+
+msgid "Если выпадет олень, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона."
+msgstr "If it lands on the stag, give\nan ally +3|+2 this round.\nOtherwise, deal 2 damage to it."
+
+msgid "Если выпадет пчела, дайте\nсоюзнику +3|+2 в этом раунде.\nИначе нанесите ему 2 ед. урона."
+msgstr "If it lands on the bee, give\nan ally +3|+2 this round.\nOtherwise, deal 2 damage to it."
+
+msgid "Если пойдёшь за своим сердцем… окажешься именно там, где должен быть"
+msgstr "Following your heart...will take you exactly where you're supposed to be."
+
+msgid "Гости вечеринки"
+msgstr "Party Guests"
+
+msgid "ДИКи! ДИКи! ДИКи! ДИКи!"
+msgstr "DIKs! DIKs! DIKs! DIKs!"
+
+msgid "Пчела или олень?"
+msgstr "Bee or stag?"
+
+msgid "Выпал олень"
+msgstr "It's the stag"
+
+msgid "Выпала пчела"
+msgstr "It's the bee"
+
+# Редкости, скорости и навыки. Термины — из Legends of Runeterra.
+msgid "Обычная"
+msgstr "Common"
+
+msgid "Редкая"
+msgstr "Rare"
+
+msgid "Эпическая"
+msgstr "Epic"
+
+msgid "Легендарная"
+msgstr "Legendary"
+
+msgid "Взрывное"
+msgstr "Burst"
+
+msgid "Быстрое"
+msgstr "Fast"
+
+msgid "Медленное"
+msgstr "Slow"
+
+msgid "Безмолвие"
+msgstr "Silence"
+
+msgid "Оглушение"
+msgstr "Stun"
+
+msgid "Пробивание"
+msgstr "Overwhelm"
+
+msgid "Эзотерика"
+msgstr "Attune"
+
+msgid "Изворотливость"
+msgstr "Elusive"
+
+msgid "Уязвимость"
+msgstr "Vulnerable"
+
+msgid "Вспыльчивость"
+msgstr "Brash"
+
+msgid "Эфемерность"
+msgstr "Ephemeral"
+
+msgid "Стойкость"
+msgstr "Tough"
+
+msgid "Быстрая атака"
+msgstr "Quick Attack"
+
+msgid "Восстановление"
+msgstr "Regeneration"
+
+msgid "Выбор противника"
+msgstr "Challenger"
+
+msgid "Щит"
+msgstr "Barrier"
+
+msgid "Ярость"
+msgstr "Fury"
+
+msgid "Мимолётность"
+msgstr "Fleeting"
+
+msgid "Отсчёт"
+msgstr "Countdown"
+
+msgid "Начало раунда"
+msgstr "Round Start"
+
+msgid "Самому слабому"
+msgstr "Weakest"
+
+msgid "Поддержка"
+msgstr "Support"
+
+msgid "Розыгрыш"
+msgstr "Play"
+
+msgid "Атака"
+msgstr "Attack"
+
+msgid "Призыв"
+msgstr "Summon"
+
+msgid "Удар по Репутации"
+msgstr "Reputation Strike"
+
+msgid "Можно разыграть в любой момент своего хода. Срабатывает мгновенно; потом можно продолжать разыгрывать карты."
+msgstr "Can be played any time you can act. Resolves instantly, and you can keep playing cards afterward."
+
+msgid "Можно разыграть в любой момент своего хода. Срабатывает после того, как вашему противнику дается возможность отреагировать."
+msgstr "Can be played any time you can act. Resolves after your opponent has a chance to respond."
+
+msgid "Можно разыграть, пока не начался бой и на поле боя не выложены другие заклинания или способности. Срабатывает после того, как вашему противнику дается возможность отреагировать."
+msgstr "Can only be played outside of combat and when no other spells or skills are pending. Resolves after your opponent has a chance to respond."
+
+msgid "Снимает с бойца навыки, способности и все действующие эффекты. Ранения остаются. Новые эффекты действуют как обычно."
+msgstr "Removes a unit's keywords, abilities and all ongoing effects. Damage stays. New effects work as usual."
+
+msgid "Выводит бойца из боя. До конца раунда владелец не может отправить его в атаку или защиту. Враг может заставить его блокировать."
+msgstr "Removes a unit from combat. For the rest of the round, its owner can't have it attack or block. An enemy can still force it to block."
+
+msgid "В атаке избыточный урон проходит в Репутацию противника. Если защитник погиб до удара, проходит весь урон."
+msgstr "When attacking, excess damage is dealt to the enemy Reputation. If the blocker died before the strike, all of the damage goes through."
+
+msgid "В начале каждого раунда счётчик уменьшается на 1. На нуле срабатывает эффект карты."
+msgstr "Counts down by 1 at the start of each round. At zero, the card's effect activates."
+
+msgid "При призыве восполняет 1 ед. Энергии заклинаний. В резерве помещается до 3 ед."
+msgstr "When summoned, refills 1 spell Energy. You can hold up to 3."
+
+msgid "Срабатывает в начале каждого раунда после добора карт."
+msgstr "Triggers at the start of each round, after cards are drawn."
+
+msgid "Сначала сравнивается атака, затем текущее здоровье, затем стоимость. Выбирается боец с меньшим значением."
+msgstr "Compares Power first, then current Health, then cost. The unit with the lowest value is chosen."
+
+msgid "Можно заблокировать только бойцом с навыком \"Изворотливость\"."
+msgstr "Can only be blocked by an Elusive unit."
+
+msgid "Атакующий враг может выбрать этого бойца, и тому придется блокировать."
+msgstr "An attacking enemy can choose this unit and force it to block."
+
+msgid "Можно заблокировать только бойцом с 3 или более ед. здоровья."
+msgstr "Can only be blocked by units with 3 or more Health."
+
+msgid "Этот боец умирает к концу раунда или когда наносит удар."
+msgstr "This unit dies when it strikes or when the round ends."
+
+msgid "Получает на 1 ед. урона меньше из всех источников."
+msgstr "Takes 1 less damage from all sources."
+
+msgid "Атакуя, наносит удар прежде блокирующего бойца."
+msgstr "While attacking, strikes before its blocker."
+
+msgid "В конце раунда полностью восполняет здоровье этого бойца."
+msgstr "Fully heals this unit at the end of the round."
+
+msgid "Может выбирать, какой вражеский боец блокирует."
+msgstr "Can choose which enemy unit blocks."
+
+msgid "Блокирует следующий урон, получаемый целью. Действует до конца раунда."
+msgstr "Negates the next damage the unit would take. Lasts one round."
+
+msgid "Если атакует боец поддержки, боец справа от него получает усиление."
+msgstr "When a support unit attacks, it buffs the unit to its right."
+
+msgid "Срабатывает при розыгрыше карты из руки."
+msgstr "Triggers when the card is played from hand."
+
+msgid "Этот эффект сработает, когда боец пойдет в атаку."
+msgstr "Triggers when the unit attacks."
+
+msgid "Срабатывает, когда боец появляется на поле любым способом, не только из руки."
+msgstr "Triggers when the unit enters play in any way, not only from hand."
+
+msgid "Когда этот боец убивает врага ударом, он навсегда получает +1|+1."
+msgstr "When this unit kills an enemy with a strike, it permanently gains +1|+1."
+
+msgid "Если карту не разыграть, она исчезнет из руки в конце раунда."
+msgstr "If not played, the card disappears from hand when the round ends."
+
+msgid "Срабатывает, когда удар этого бойца снижает Репутацию противника."
+msgstr "Triggers when this unit's strike lowers the enemy Reputation."
+
+# Фракции
+msgid "ДИКи"
+msgstr "DIKs"
+
+msgid "Качки"
+msgstr "Jocks"
+
+msgid "СЕКСи"
+msgstr "HOTs"
+
+msgid "Ботаны"
+msgstr "Nerds"
+
+msgid "Пурпурная роза"
+msgstr "The Pink Rose"
+
+msgid "Снобы"
+msgstr "Preps"
+
+msgid "Общажные"
+msgstr "Dormies"
+
+msgid "Феминистки"
+msgstr "Feminists"
+
+msgid "Другие"
+msgstr "Others"
+
+msgid "Братство, агрессия и безрассудство."
+msgstr "Brotherhood, aggression and recklessness."
+
+msgid "Физическое превосходство."
+msgstr "Physical superiority."
+
+msgid "Обаяние, влияние и поддержка."
+msgstr "Charm, influence and support."
+
+msgid "Интеллект и планирование."
+msgstr "Intellect and planning."
+
+msgid "Тайны, интриги и манипуляции."
+msgstr "Secrets, intrigue and manipulation."
+
+msgid "Богатство, статус и превосходство."
+msgstr "Wealth, status and superiority."
+
+msgid "Власть, дисциплина и порядок."
+msgstr "Power, discipline and order."
+
+msgid "Взаимовыручка и численность."
+msgstr "Mutual aid and strength in numbers."
+
+msgid "Солидарность и сопротивление."
+msgstr "Solidarity and resistance."
+
+msgid "Самостоятельность и индивидуальность."
+msgstr "Independence and individuality."
+
+msgid "B&R"
+msgstr "B&R"
+
+# Действующие эффекты и просмотр карты
+msgid "Действующие эффекты"
+msgstr "Active Effects"
+
+msgid "Эффект"
+msgstr "Effect"
+
+msgid "%d раунд"
+msgstr "%d round"
+
+msgid "%d раунда"
+msgstr "%d rounds"
+
+msgid "%d раундов"
+msgstr "%d rounds"
+
+msgid "Стоимость −%d"
+msgstr "Cost −%d"
+
+msgid "Стоимость +%d"
+msgstr "Cost +%d"
+
+msgid "погибнет"
+msgstr "dies"
+
+msgid "%d ед. урона"
+msgstr "%d damage"
+
+msgid "Через %s: %s"
+msgstr "In %s: %s"
+
+msgid "%s до конца раунда"
+msgstr "%s this round"
+
+msgid "Вернуть текущую"
+msgstr "Show Current"
+
+msgid "Исходная карта"
+msgstr "Original Card"
+
+msgid " и "
+msgstr " and "
+
+msgid " · ИСХОДНАЯ"
+msgstr " · ORIGINAL"
+
+# Матч. Подписи кнопки хода из двух слов рисуются в две строки.
+msgid "Победа"
+msgstr "Victory"
+
+msgid "Поражение"
+msgstr "Defeat"
+
+msgid "Ничья"
+msgstr "Draw"
+
+msgid "В меню"
+msgstr "To Menu"
+
+msgid "Ход соперника"
+msgstr "Enemy Turn"
+
+msgid "Подтвердить"
+msgstr "Confirm"
+
+msgid "Выбрать цель"
+msgstr "Select Target"
+
+msgid "Без целей"
+msgstr "No Targets"
+
+msgid "Играть"
+msgstr "Play"
+
+msgid "Начать бой"
+msgstr "Fight"
+
+msgid "Пропустить"
+msgstr "Skip"
+
+msgid "Блокировать"
+msgstr "Block"
+
+msgid "Не блокировать"
+msgstr "No Block"
+
+msgid "Атаковать"
+msgstr "Attack"
+
+msgid "Завершить раунд"
+msgstr "End Round"
+
+msgid "Пас"
+msgstr "Pass"
+
+msgid "Ваш ход"
+msgstr "Your turn"
+
+msgid "Соперник завершает раунд"
+msgstr "Opponent ends the round"
+
+msgid "Соперник пасует"
+msgstr "Opponent passes"
+
+msgid "Поставьте защитников напротив атакующих"
+msgstr "Place blockers opposite the attackers"
+
+msgid "Соперник выбрал %s"
+msgstr "Opponent chose %s"
+
+msgid "Выбран %s"
+msgstr "You chose %s"
+
+msgid "Соперник заменил бойца"
+msgstr "Opponent replaced a unit"
+
+msgid "Боец заменён"
+msgstr "Unit replaced"
+
+msgid "Ваш ответ"
+msgstr "Your response"
+
+msgid "Ваша защита"
+msgstr "Your defense"
+
+msgid "Очередь разыграна"
+msgstr "All spells resolved"
+
+msgid "Недостаточно энергии"
+msgstr "Not enough Energy"
+
+msgid "Недостаточно Энергии"
+msgstr "Not enough Energy"
+
+msgid "Нужна Уязвимость или Выбор противника"
+msgstr "Requires Vulnerable or Challenger"
+
+msgid "Этот боец не может занять выбранную позицию"
+msgstr "This unit can't take that position"
+
+msgid "Сначала завершите текущее действие"
+msgstr "Finish the current action first"
+
+msgid "Расстановка уже подтверждена"
+msgstr "Positions are already confirmed"
+
+msgid "Сначала разыграйте или отмените медленное заклинание"
+msgstr "Play or cancel the Slow spell first"
+
+msgid "Боец оглушён до конца раунда"
+msgstr "This unit is Stunned this round"
+
+msgid "Жетон атаки недоступен"
+msgstr "You don't have the attack token"
+
+msgid "Нет доступных позиций для блока"
+msgstr "No positions available to block"
+
+msgid "Зона боя заполнена"
+msgstr "The battlefield is full"
+
+msgid "Применение заклинания"
+msgstr "Resolving spell"
+
+msgid "Применение"
+msgstr "Resolving"
+
+msgid "Нет подходящих целей"
+msgstr "No valid targets"
+
+msgid "Можно ответить быстрым или взрывным заклинанием"
+msgstr "You can respond with a Fast or Burst spell"
+
+msgid "Верните врага на скамейку, чтобы снять блок"
+msgstr "Return the enemy to the bench to cancel the block"
+
+msgid "Поставьте уязвимого врага напротив любого атакующего"
+msgstr "Place the Vulnerable enemy opposite any attacker"
+
+msgid "Поставьте врага напротив бойца с выбором противника"
+msgstr "Place the enemy opposite a Challenger"
+
+msgid "Перетащите уязвимого врага напротив любого атакующего"
+msgstr "Drag a Vulnerable enemy opposite any attacker"
+
+msgid "Перетащите врага напротив бойца с выбором противника"
+msgstr "Drag an enemy opposite a Challenger"
+
+msgid "Этот блок недоступен"
+msgstr "This block isn't allowed"
+
+msgid "Поменять местами"
+msgstr "Swap"
+
+msgid "Позиция уже занята"
+msgstr "Position already taken"
+
+msgid "Блок против атакующего № %d"
+msgstr "Block attacker #%d"
+
+msgid "Скамейка заполнена • Отпустите карту, чтобы заменить бойца"
+msgstr "Bench is full • Release the card to replace a unit"
+
+msgid "Бой"
+msgstr "Combat"
+
+msgid "Атака соперника"
+msgstr "Enemy Attack"
+
+msgid "Ваша атака"
+msgstr "Your Attack"
+
+msgid "Ваша инициатива • Жетон атаки потрачен"
+msgstr "Your turn to act • Attack token spent"
+
+msgid "Ваша инициатива • Атакует соперник"
+msgstr "Your turn to act • Opponent attacks"
+
+msgid "Ваша инициатива • Ваша атака"
+msgstr "Your turn to act • You attack"
+
+msgid "В колоде"
+msgstr "In deck"
+
+msgid "РЕПУТАЦИЯ"
+msgstr "REPUTATION"
+
+msgid "СОПЕРНИК"
+msgstr "OPPONENT"
+
+msgid "ВЫ"
+msgstr "YOU"
+
+msgid "ЭНЕРГИЯ"
+msgstr "ENERGY"
+
+msgid "РАУНД %d"
+msgstr "ROUND %d"
+
+msgid "Раунд %d"
+msgstr "Round %d"
+
+msgid "Блок"
+msgstr "Block"
+
+msgid "Карта уже в очереди"
+msgstr "This card is already queued"
+
+msgid "Очередь заполнена"
+msgstr "The spell queue is full"
+
+msgid "Медленное заклинание должно идти первым вне боя"
+msgstr "A Slow spell must come first and outside of combat"
+
+msgid "Перемещать можно только быстрые заклинания"
+msgstr "Only Fast spells can be moved"
+
+msgid "Соперник\nзаменяет бойца"
+msgstr "Opponent is\nreplacing a unit"
+
+msgid "Выберите бойца\nдля замены"
+msgstr "Select a unit\nto replace"
+
+msgid "ПКМ — вернуть"
+msgstr "RMB: take back"
+
+msgid "ЛКМ — цель"
+msgstr "LMB: target"
+
+msgid "Выберите союзника"
+msgstr "Select an ally"
+
+msgid "Выберите врага"
+msgstr "Select an enemy"
+
+msgid "Выберите до %d врагов"
+msgstr "Select up to %d enemies"
+
+msgid "Выбрано %d из %d"
+msgstr "Selected %d of %d"
+
+msgid "Выберите бойца или Репутацию"
+msgstr "Select a unit or a Reputation"
+
+msgid "Выберите любого бойца"
+msgstr "Select any unit"
+
+msgid "%d из %d"
+msgstr "%d of %d"
+
+msgid "Соперник: %s"
+msgstr "Opponent: %s"
+
+msgid "%s — цели больше нет"
+msgstr "%s - target is gone"
+
+msgid "Стартовая рука"
+msgstr "Starting Hand"
+
+msgid "Первая атака — соперника"
+msgstr "Opponent attacks first"
+
+msgid "Первая атака — ваша"
+msgstr "You attack first"
+
+msgid "Отметьте карты, которые хотите заменить. Замена доступна один раз."
+msgstr "Mark the cards you want to replace. You can only do this once."
+
+msgid "Оставить"
+msgstr "Keep"
+
+msgid "Заменить"
+msgstr "Replace"
+
+msgid "Замена"
+msgstr "Replace"
+
+msgid "Заменить карты: %d"
+msgstr "Replace Cards: %d"
+
+msgid "Оставить все"
+msgstr "Keep All"
+
+msgid "Выберите сторону монеты"
+msgstr "Choose a Side of the Coin"
+
+msgid "Соперник выбирает путь"
+msgstr "Opponent Is Choosing a Path"
+
+msgid "Выберите путь"
+msgstr "Choose a Path"
+
+msgid "Отмена   ·   Esc"
+msgstr "Cancel   ·   Esc"
+
+msgid "Угадали!"
+msgstr "You called it!"
+
+msgid "Не угадали"
+msgstr "Wrong call"
+
+msgid "−1 к урону"
+msgstr "−1 damage"
+
+msgid "Нет треков"
+msgstr "No tracks"
+
+# Меню
+msgid "Главная"
+msgstr "Home"
+
+msgid "Коллекция"
+msgstr "Collection"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "Выйти"
+msgstr "Quit"
+
+msgid "Колоды"
+msgstr "Decks"
+
+msgid "Карты"
+msgstr "Cards"
+
+msgid "Назад"
+msgstr "Back"
+
+msgid "Против бота"
+msgstr "Versus Bot"
+
+msgid "Звук"
+msgstr "Sound"
+
+msgid "Язык"
+msgstr "Language"
+
+msgid "Громкость музыки"
+msgstr "Music Volume"
+
+msgid "Громкость эффектов"
+msgstr "Effects Volume"
+
+msgid "Не удалось сохранить громкость"
+msgstr "Couldn't save the volume"
+
+msgid "Не удалось сохранить язык"
+msgstr "Couldn't save the language"
+
+msgid "Отмена"
+msgstr "Cancel"
+
+msgid "Закрыть игру?"
+msgstr "Close the Game?"
+
+msgid "Несохранённые изменения в колоде будут потеряны."
+msgstr "Unsaved deck changes will be lost."
+
+msgid "Пауза"
+msgstr "Paused"
+
+msgid "Продолжить"
+msgstr "Resume"
+
+msgid "Сдаться"
+msgstr "Surrender"
+
+msgid "Выйти из игры"
+msgstr "Quit Game"
+
+msgid "Сдаться?"
+msgstr "Surrender?"
+
+msgid "Партия сразу закончится поражением."
+msgstr "The match will end in defeat."
+
+msgid "Выйти из игры?"
+msgstr "Quit the Game?"
+
+msgid "Текущая партия не сохранится."
+msgstr "The current match won't be saved."
+
+msgid "И Л Л Ю С Т Р А Ц И Я    К А Р Т Ы"
+msgstr "C A R D    A R T"
+
+# Колоды и коллекция
+msgctxt "deck"
+msgid "Сбросить"
+msgstr "Discard"
+
+msgid "Сбросить"
+msgstr "Reset"
+
+msgctxt "editor"
+msgid "Выйти"
+msgstr "Leave"
+
+msgid "Тестовая колода"
+msgstr "Test Deck"
+
+msgid "Новая колода"
+msgstr "New Deck"
+
+msgid "+   Новая колода"
+msgstr "+   New Deck"
+
+msgid "Выберите колоду"
+msgstr "Choose a Deck"
+
+msgid "Мои колоды"
+msgstr "My Decks"
+
+msgid "У вас пока нет колод"
+msgstr "You don't have any decks yet"
+
+msgid "Создать колоду"
+msgstr "Create Deck"
+
+msgid "Выбрано"
+msgstr "Selected"
+
+msgid "←   Колоды"
+msgstr "←   Decks"
+
+msgid "Удалить"
+msgstr "Delete"
+
+msgid "Готово"
+msgstr "Done"
+
+msgid "Сохранить"
+msgstr "Save"
+
+msgid "Выберите карты справа"
+msgstr "Pick cards on the right"
+
+msgid "До трёх фракций"
+msgstr "Up to three factions"
+
+msgid "Больше трёх фракций"
+msgstr "More than three factions"
+
+msgid "В колоде %d из 40 карт. Дополните её в коллекции."
+msgstr "This deck has %d of 40 cards. Complete it in your collection."
+
+msgid "Исправьте состав в редакторе. Допустимо до трёх фракций."
+msgstr "Fix this deck in the editor. Up to three factions allowed."
+
+msgid "Неполная колода"
+msgstr "Incomplete Deck"
+
+msgid "В колоде %d из 40 карт. Для игры нужны все 40.\n%s"
+msgstr "This deck has %d of 40 cards. You need all 40 to play.\n%s"
+
+msgid "«Сбросить» удалит сохранённую колоду."
+msgstr "“Discard” will delete the saved deck."
+
+msgid "«Сбросить» удалит черновик."
+msgstr "“Discard” will delete the draft."
+
+msgid "Удалить колоду?"
+msgstr "Delete the Deck?"
+
+msgid "Колода «%s» будет удалена."
+msgstr "The deck “%s” will be deleted."
+
+msgid "Выйти без сохранения?"
+msgstr "Leave Without Saving?"
+
+msgid "Изменения в колоде будут потеряны."
+msgstr "Changes to the deck will be lost."
+
+msgid "Оставьте в колоде не больше трёх фракций"
+msgstr "Keep no more than three factions in the deck"
+
+msgid "Не удалось сохранить колоду"
+msgstr "Couldn't save the deck"
+
+msgid "Не удалось удалить колоду"
+msgstr "Couldn't delete the deck"
+
+msgid "Не удалось прочитать колоды. Файл сохранён без изменений."
+msgstr "Couldn't read your decks. The file was left unchanged."
+
+msgid "Эта карта пока недоступна"
+msgstr "This card isn't available yet"
+
+msgid "Больше трёх копий одной карты добавить нельзя"
+msgstr "You can't add more than three copies of a card"
+
+msgid "Все доступные копии этой карты уже в колоде"
+msgstr "All your copies of this card are already in the deck"
+
+msgid "В колоде уже 40 карт"
+msgstr "The deck already has 40 cards"
+
+msgid "Для этих карт нужно больше трёх фракций"
+msgstr "These cards need more than three factions"
+
+msgid "Название или описание"
+msgstr "Name or description"
+
+msgid "Доступные"
+msgstr "Available"
+
+msgid "Все карты"
+msgstr "All Cards"
+
+msgid "Недоступные"
+msgstr "Locked"
+
+msgid "Любой тип"
+msgstr "Any Type"
+
+msgid "Бойцы"
+msgstr "Units"
+
+msgid "Заклинания"
+msgstr "Spells"
+
+msgid "Любая"
+msgstr "Any Rarity"
+
+msgid "Все навыки"
+msgstr "All Keywords"
+
+msgid "Энергия"
+msgstr "Energy"
+
+msgid "Фракции"
+msgstr "Factions"
+
+msgid "Все"
+msgstr "All"
+
+msgid "Найдено карт   %d"
+msgstr "Cards found   %d"
+
+msgid "Карты не найдены. Измените условия поиска."
+msgstr "No cards found. Try a different search."
+
+msgid "Закрытых карт пока нет"
+msgstr "No locked cards yet"

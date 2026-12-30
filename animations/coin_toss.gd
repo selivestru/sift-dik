@@ -278,9 +278,9 @@ func draw_over():
 	var x=spot.x+RADIUS+26
 	var pop=1+.35*pow(1-smoothstep(0,.18,shown),2)
 	over.draw_set_transform(Vector2(x,spot.y-4),0,Vector2.ONE*pop)
-	words("Угадали!" if won else "Не угадали",Vector2.ZERO,31,Color(tint,alpha),alpha)
+	words(Catalog.Lang.t("Угадали!" if won else "Не угадали"),Vector2.ZERO,31,Color(tint,alpha),alpha)
 	over.draw_set_transform(Vector2.ZERO)
-	words(Catalog.lookup(entry.landed).fell,Vector2(x+1,spot.y+22),17,Color(Color("fff5dc"),alpha),alpha)
+	words(Catalog.Lang.t(Catalog.lookup(entry.landed).fell),Vector2(x+1,spot.y+22),17,Color(Color("fff5dc"),alpha),alpha)
 
 func words(message,p,size,tint,alpha):
 	over.draw_string_outline(Fonts.display,p,message,HORIZONTAL_ALIGNMENT_LEFT,-1,size,8,Color(Color("0b1322"),.95*alpha))

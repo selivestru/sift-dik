@@ -6,12 +6,14 @@ const DESCRIPTIONS={
 	"Быстрое":"Можно разыграть в любой момент своего хода. Срабатывает после того, как вашему противнику дается возможность отреагировать.",
 	"Медленное":"Можно разыграть, пока не начался бой и на поле боя не выложены другие заклинания или способности. Срабатывает после того, как вашему противнику дается возможность отреагировать."
 }
+const Lang=Card.Lang
 const Factions=Card.Catalog.Factions
 const GOLD=Card.GOLD
 const WIDTH=356
 const MARGIN=8
 const OFFSET=21
 var keys=[]
+var code=""
 var extent=Vector2.ZERO
 var available=Vector2.ZERO
 var entries=[]
@@ -25,9 +27,10 @@ func _ready():
 	hide()
 
 func display(items,point,screen):
-	var changed=keys!=items or available!=screen.size
+	var changed=keys!=items or available!=screen.size or code!=Lang.code
 	if changed:
 		keys=items.duplicate()
+		code=Lang.code
 		available=screen.size
 		layout()
 	var bounds=screen.grow(-MARGIN)
@@ -50,8 +53,8 @@ func layout():
 	var n=17 if multi else 19
 	var total=0.0
 	for key in keys:
-		var title=Factions.NAMES.get(key,key)
-		var info=Factions.STYLES.get(key,DESCRIPTIONS.get(key,Card.Skills.TIPS.get(key,"")))
+		var title=Lang.t(Factions.NAMES.get(key,key))
+		var info=Lang.t(Factions.STYLES.get(key,DESCRIPTIONS.get(key,Card.Skills.TIPS.get(key,""))))
 		var height=ceilf(body.get_multiline_string_size(info,HORIZONTAL_ALIGNMENT_CENTER,WIDTH-36,n).y)
 		entries.append({"key":key,"title":title,"info":info,"pos":Vector2.ZERO,"size":n,"height":height+(62 if multi else 74)})
 		total+=entries.back().height

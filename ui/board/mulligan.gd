@@ -5,6 +5,7 @@ signal confirmed(indices)
 signal finished
 enum Stage { DEAL, CHOOSE, RETURN, DRAW, HOLD }
 const Card=preload("res://ui/cards/card.gd")
+const Lang=Card.Lang
 const Controls=preload("res://ui/menus/menu_controls.gd")
 const GOLD=Color("f4cc84")
 const ROSE=Color("ff818b")
@@ -183,19 +184,19 @@ func draw_button(canvas,rect,value,fill,edge,size,color=Card.WHITE):
 func _draw():
 	var field=get_parent()
 	draw_rect(field.area,Color("050b17e4"))
-	caption(self,"Стартовая рука",Vector2(640,66),36,GOLD)
+	caption(self,Lang.t("Стартовая рука"),Vector2(640,66),36,GOLD)
 	var enemy=field.game.round_owner==1
-	caption(self,"Первая атака — соперника" if enemy else "Первая атака — ваша",Vector2(640,108),19,ROSE if enemy else SKY)
+	caption(self,Lang.t("Первая атака — соперника" if enemy else "Первая атака — ваша"),Vector2(640,108),19,ROSE if enemy else SKY)
 	if stage!=Stage.CHOOSE: return
-	caption(self,"Отметьте карты, которые хотите заменить. Замена доступна один раз.",Vector2(640,140),17,Card.WHITE,Card.Fonts.body)
+	caption(self,Lang.t("Отметьте карты, которые хотите заменить. Замена доступна один раз."),Vector2(640,140),17,Card.WHITE,Card.Fonts.body)
 	for i in marked.size():
 		var edge=ROSE if marked[i] else (SKY if i==hovered else field.EDGE)
-		draw_button(self,button_rect(i),"Оставить" if marked[i] else "Заменить",Color("300f1a") if marked[i] else Color("142235"),edge,17)
+		draw_button(self,button_rect(i),Lang.t("Оставить" if marked[i] else "Заменить"),Color("300f1a") if marked[i] else Color("142235"),edge,17)
 	var count=chosen().size()
 	var over=CONFIRM.has_point(pointer)
-	draw_button(self,CONFIRM,"Заменить карты: "+str(count) if count else "Оставить все",Color("206184") if over else Color("154162"),SKY,21)
+	draw_button(self,CONFIRM,Lang.t("Заменить карты: %d")%count if count else Lang.t("Оставить все"),Color("206184") if over else Color("154162"),SKY,21)
 
 func draw_marks():
 	if stage!=Stage.CHOOSE: return
 	for i in chosen():
-		draw_button(marks,Rect2(center(i)-Vector2(75,110),Vector2(150,48)),"Замена",Color("300f1af0"),ROSE,22,ROSE)
+		draw_button(marks,Rect2(center(i)-Vector2(75,110),Vector2(150,48)),Lang.t("Замена"),Color("300f1af0"),ROSE,22,ROSE)

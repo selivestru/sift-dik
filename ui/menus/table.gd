@@ -7,6 +7,10 @@ const Field=preload("res://ui/board/field.gd")
 var field
 var menu=preload("res://ui/menus/main_menu.gd").new()
 const CardView = preload("res://ui/cards/card.gd")
+const Lang=CardView.Lang
+const LanguageScreen=preload("res://ui/menus/language_screen.gd")
+# Экран первого запуска. Пока он открыт, остальное не реагирует.
+var language_screen=null
 var close_rect:Rect2
 var screen:Rect2
 var fan=preload("res://ui/menus/card_fan.gd").new()
@@ -29,6 +33,9 @@ var pause=preload("res://ui/menus/pause_menu.gd").new()
 var player=preload("res://ui/board/music_player.gd").new()
 
 func _ready():
+	# Тесты и замеры создают стол сами: язык у них исходный и не зависит от настроек игрока.
+	var main=get_tree().current_scene==self
+	var known=!main or Lang.restore()
 	get_tree().auto_accept_quit=false
 	get_window().close_requested.connect(request_close)
 	background.width=512
@@ -80,6 +87,17 @@ func _ready():
 	resize_table()
 	viewer.draw.connect(draw_viewer)
 	add_child(tooltip)
+	if !known: ask_language()
+
+func ask_language():
+	language_screen=LanguageScreen.new()
+	language_screen.z_index=300
+	add_child(language_screen)
+	language_screen.resize(screen)
+	language_screen.chosen.connect(func(code):
+		language_screen.queue_free()
+		language_screen=null
+		menu.set_language(code))
 
 func request_close():
 	if !menu.dirty():
@@ -88,7 +106,7 @@ func request_close():
 	if menu.modal: menu.dismiss()
 	if full_art: close_viewer()
 	if viewing>=0: close_viewer()
-	menu.confirm("Закрыть игру?","Несохранённые изменения в колоде будут потеряны.","Выйти",get_tree().quit)
+	menu.confirm(Lang.t("Закрыть игру?"),Lang.t("Несохранённые изменения в колоде будут потеряны."),Lang.t("Выйти"),get_tree().quit)
 
 func start_match(deck,shuffle_cards=true):
 	tooltip.hide()
@@ -158,7 +176,7 @@ func over_player(point):
 	return player.visible and player.has_card_point(to_local(point))
 
 func update_tips(point):
-	if menu.modal or pause.opened or (menu.browser and menu.browser.popup_open()):
+	if language_screen or menu.modal or pause.opened or (menu.browser and menu.browser.popup_open()):
 		tooltip.hide()
 		return
 	if viewing<0 and over_player(point):
@@ -289,6 +307,7 @@ func resize_table():
 	position=(size-Vector2(1280,800))*.5
 	screen=Rect2(-position,size)
 	menu.resize_menu(screen)
+	if language_screen: language_screen.resize(screen)
 	pause.resize(screen)
 	player.place(screen)
 	if field:
@@ -329,7 +348,7 @@ func draw_full_art():
 	shade_edge(screen.position.y,170)
 	shade_edge(screen.end.y,-185)
 	var heading=Vector2(center.x-550,screen.position.y+74)
-	var caption=view.data.name.to_upper()
+	var caption=CardView.Catalog.title(view.data).to_upper()
 	viewer.draw_string_outline(view.title,heading,caption,HORIZONTAL_ALIGNMENT_CENTER,1100,44,5,Color("99020913"))
 	viewer.draw_string(view.title,heading,caption,HORIZONTAL_ALIGNMENT_CENTER,1100,44,MILK)
 	var mark=Vector2(center.x,screen.position.y+96)
@@ -337,7 +356,7 @@ func draw_full_art():
 		viewer.draw_line(mark+Vector2(14*side,0),mark+Vector2(157*side,0),GOLD,1.4,true)
 	viewer.draw_colored_polygon([mark+Vector2.UP*6,mark+Vector2.RIGHT*6,mark+Vector2.DOWN*6,mark+Vector2.LEFT*6],GOLD)
 	var font=CardView.Fonts.body
-	var quote="«"+view.data.quote+"»"
+	var quote=Lang.quoted(CardView.Catalog.quote(view.data))
 	var width=clampf(font.get_string_size(quote,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+6,390,650)
 	var height=font.get_multiline_string_size(quote,HORIZONTAL_ALIGNMENT_CENTER,width,23).y
 	var box=Rect2(center.x-width/2-34,screen.end.y-height-69,width+68,height+40)
@@ -354,10 +373,10 @@ func draw_full_art():
 		var paragraph=TextParagraph.new()
 		paragraph.width=width
 		paragraph.alignment=HORIZONTAL_ALIGNMENT_CENTER
-		var suffix=view.data.bold_suffix
+		var suffix=Lang.t(view.data.bold_suffix)
 		paragraph.add_string(quote.left(-suffix.length()-1),font,23)
 		paragraph.add_string(suffix,CardView.Fonts.display,23)
-		paragraph.add_string("»",font,23)
+		paragraph.add_string(quote.right(1),font,23)
 		paragraph.draw(viewer.get_canvas_item(),box.get_center()-Vector2(width,paragraph.get_size().y)*.5,MILK)
 	else:
 		viewer.draw_multiline_string(font,origin,quote,HORIZONTAL_ALIGNMENT_CENTER,width,23,-1,MILK)
@@ -376,6 +395,7 @@ func _input(e):
 		window.mode=Window.MODE_WINDOWED if window.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		get_viewport().set_input_as_handled()
 		return
+	if language_screen: return
 	if menu.modal:
 		if e.is_action_pressed("ui_cancel"):
 			menu.dismiss()

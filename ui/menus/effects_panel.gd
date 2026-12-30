@@ -45,7 +45,7 @@ func clear():
 # Слова переносим сами, чтобы названия навыков остались золотыми.
 func wrap_words(row,width):
 	var font=Card.Fonts.body
-	var gold=" ".join(row.skills).split(" ",false)
+	var gold=" ".join(row.skills.map(func(key): return Card.Lang.t(key))).split(" ",false)
 	var lines=[[]]
 	var used=0.0
 	for word in row.text.split(" "):
@@ -85,11 +85,11 @@ func _draw():
 	draw_polyline(path,GOLD,2,true)
 	var head=Card.Fonts.display
 	var body=Card.Fonts.body
-	draw_string(head,Vector2(0,29),"Действующие эффекты",HORIZONTAL_ALIGNMENT_CENTER,WIDTH,20,GOLD)
+	draw_string(head,Vector2(0,29),Card.Lang.t("Действующие эффекты"),HORIZONTAL_ALIGNMENT_CENTER,WIDTH,20,GOLD)
 	if !entries.is_empty() and entries[0].row.turns>0:
 		draw_line(Vector2(PAD,HEADER),Vector2(WIDTH-PAD,HEADER),Color(GOLD,.4),1)
 		Skills.draw_countdown(self,Vector2(PAD+ICON*.5,HEADER+17),10.0,null,false)
-		draw_string(head,Vector2(PAD+ICON+8,HEADER+23),Skills.COUNTDOWN,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE,GOLD)
+		draw_string(head,Vector2(PAD+ICON+8,HEADER+23),Card.Lang.t(Skills.COUNTDOWN),HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE,GOLD)
 	for entry in entries:
 		var row=entry.row
 		var y=entry.y

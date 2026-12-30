@@ -1,6 +1,7 @@
 extends Node2D
 
 const Card=preload("res://ui/cards/card.gd")
+const Lang=Card.Lang
 const SKY=Color("65ddf1")
 const ROSE=Color("ff818b")
 const GOLD=Color("dbba7b")
@@ -158,12 +159,12 @@ func accepts(unit):
 func can_pick(index):
 	var data=field.hand[index].data
 	if game.reserved(index):
-		field.reject("Карта уже в очереди")
+		field.reject(Lang.t("Карта уже в очереди"))
 	elif game.can_play(data): return true
-	elif !game.affordable(data): field.reject("Недостаточно Энергии")
-	elif !game.enough_targets(data,0): field.reject("Нет подходящих целей")
-	elif game.stack.size()+game.pending.size()>=game.MAX_STACK: field.reject("Очередь заполнена")
-	else: field.reject("Медленное заклинание должно идти первым вне боя")
+	elif !game.affordable(data): field.reject(Lang.t("Недостаточно Энергии"))
+	elif !game.enough_targets(data,0): field.reject(Lang.t("Нет подходящих целей"))
+	elif game.stack.size()+game.pending.size()>=game.MAX_STACK: field.reject(Lang.t("Очередь заполнена"))
+	else: field.reject(Lang.t("Медленное заклинание должно идти первым вне боя"))
 	return false
 
 func select_card(index,edit=-1):
@@ -347,7 +348,7 @@ func handle(e):
 			if local==source:
 				select_card(game.pending[source].index,source)
 			elif local>=0 and !game.move_spell(source,local):
-				field.reject("Перемещать можно только быстрые заклинания")
+				field.reject(Lang.t("Перемещать можно только быстрые заклинания"))
 			elif index<0 and point.y>=field.BENCH.position.y:
 				game.cancel_spell(source)
 			field.dirty=true
@@ -450,11 +451,11 @@ func draw_swap():
 			if a.distance_to(b)>4: draw_colored_polygon([a,middle+side*layer[0]*.5,b,middle-side*layer[0]*.5],layer[1])
 	if swap.falling: return
 	var edge=swap.CENTER.x-165*swap.ZOOM-26
-	var message="Соперник\nзаменяет бойца" if swap.side else "Выберите бойца\nдля замены"
+	var message=Lang.t("Соперник\nзаменяет бойца" if swap.side else "Выберите бойца\nдля замены")
 	var font=Card.Fonts.display
 	var rect=Rect2(edge-300,400-6,300,60)
 	write(font,message,rect,27,Card.WHITE)
-	if !swap.side: label_at("ПКМ — вернуть",Vector2(swap.CENTER.x+165*swap.ZOOM+110,400))
+	if !swap.side: label_at(Lang.t("ПКМ — вернуть"),Vector2(swap.CENTER.x+165*swap.ZOOM+110,400))
 
 # Лучи от карты бойца к выбранным целям и к курсору.
 func draw_picker_beams():
@@ -481,9 +482,9 @@ func draw_picker():
 		outline(picker.targets[i],SKY)
 	var count=game.Abilities.chosen_rule(picker.card.data).count
 	var edge=picker.CENTER.x-165*picker.ZOOM-26
-	write(Card.Fonts.display,"Выберите союзника" if picker.ally else "Выберите до %d врагов" % count,Rect2(edge-330,397,330,34),27,Card.WHITE)
-	write(Card.Fonts.body,"Выбрано %d из %d" % [picker.targets.size(),picker.limit],Rect2(edge-330,424,330,20),15,SKY)
-	label_at("ПКМ — вернуть",Vector2(picker.CENTER.x+165*picker.ZOOM+110,400))
+	write(Card.Fonts.display,Lang.t("Выберите союзника") if picker.ally else Lang.t("Выберите до %d врагов") % count,Rect2(edge-330,397,330,34),27,Card.WHITE)
+	write(Card.Fonts.body,Lang.t("Выбрано %d из %d") % [picker.targets.size(),picker.limit],Rect2(edge-330,424,330,20),15,SKY)
+	label_at(Lang.t("ПКМ — вернуть"),Vector2(picker.CENTER.x+165*picker.ZOOM+110,400))
 
 func draw_beams():
 	if field.picker.active():
@@ -562,17 +563,17 @@ func write(font,message,rect,size,tint):
 func draw_caption(entry,edge):
 	var data=game.card_data(shown_kind(entry))
 	var width=minf(330,edge-field.FIGHT.position.x-8)
-	var note=data.name
+	var note=Card.Catalog.title(data)
 	if selected>=0:
-		note="Выберите врага" if selected_side()==1 else "Выберите союзника"
-		if selected_side()==game.ANY_TARGET: note="Выберите бойца или Репутацию"
-		elif selected_side()==game.ANY_FIGHTER: note="Выберите любого бойца"
-		if data.targets>1: note+=" %d из %d"%[targets.size()+1,data.targets]
-	elif entry.side: note="Соперник: "+data.name
-	if field.fizzle.holds(entry): note+=" — цели больше нет"
+		note=Lang.t("Выберите врага" if selected_side()==1 else "Выберите союзника")
+		if selected_side()==game.ANY_TARGET: note=Lang.t("Выберите бойца или Репутацию")
+		elif selected_side()==game.ANY_FIGHTER: note=Lang.t("Выберите любого бойца")
+		if data.targets>1: note+=" "+Lang.t("%d из %d")%[targets.size()+1,data.targets]
+	elif entry.side: note=Lang.t("Соперник: %s")%Card.Catalog.title(data)
+	if field.fizzle.holds(entry): note=Lang.t("%s — цели больше нет")%note
 	if width<150: return
 	var body=Card.Fonts.display
-	var text=data.description.replace("\n"," ")
+	var text=Card.Catalog.description(data).replace("\n"," ")
 	var size=19
 	var height=body.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_RIGHT,width,size).y
 	var left=edge-width
@@ -623,15 +624,15 @@ func _draw():
 	if focus!=null: draw_caption(focus,640-maxf(extent,field.toss.extent(focus))-18)
 	if selected>=0:
 		# Длинная очередь подходит вплотную к центральной кнопке.
-		if extent<270: label_at("ПКМ — вернуть",right)
+		if extent<270: label_at(Lang.t("ПКМ — вернуть"),right)
 	elif entries and !field.busy:
 		if game.pending:
 			if extent<270:
-				if game.pending.any(func(e): return game.card_data(e.kind).targets>0): label_at("ЛКМ — цель",left)
-				label_at("ПКМ — вернуть",right)
+				if game.pending.any(func(e): return game.card_data(e.kind).targets>0): label_at(Lang.t("ЛКМ — цель"),left)
+				label_at(Lang.t("ПКМ — вернуть"),right)
 		elif game.phase==game.Phase.RESPONSE:
-			label_at("Ваш ответ",left)
+			label_at(Lang.t("Ваш ответ"),left)
 		elif game.phase==game.Phase.BLOCK:
-			label_at("Ваша защита",left)
+			label_at(Lang.t("Ваша защита"),left)
 	elif entries and focus==null:
-		label_at("Применение" if resolving_spell!=null else "Ход соперника",left)
+		label_at(Lang.t("Применение" if resolving_spell!=null else "Ход соперника"),left)

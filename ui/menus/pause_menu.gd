@@ -96,18 +96,18 @@ func show_page(next,smooth=true):
 	var goal=0
 	match page:
 		Page.MAIN:
-			heading("Пауза")
-			goal=options([["Продолжить",resume,true],["Настройки",show_page.bind(Page.SETTINGS)],
-				["Сдаться",show_page.bind(Page.SURRENDER)],["Выйти из игры",show_page.bind(Page.QUIT)]])
+			heading(Lang.t("Пауза"))
+			goal=options([[Lang.t("Продолжить"),resume,true],[Lang.t("Настройки"),show_page.bind(Page.SETTINGS)],
+				[Lang.t("Сдаться"),show_page.bind(Page.SURRENDER)],[Lang.t("Выйти из игры"),show_page.bind(Page.QUIT)]])
 		Page.SETTINGS:
-			heading("Настройки")
+			heading(Lang.t("Настройки"))
 			menu.volume_controls(content,Rect2(34,98,WIDTH-68,menu.VOLUME_HEIGHT))
-			button(content,Rect2(34,338,WIDTH-68,52),"Назад",back,false,20)
+			button(content,Rect2(34,338,WIDTH-68,52),Lang.t("Назад"),back,false,20)
 			goal=424
 		Page.SURRENDER:
-			goal=question("Сдаться?","Партия сразу закончится поражением.","Сдаться",surrender)
+			goal=question(Lang.t("Сдаться?"),Lang.t("Партия сразу закончится поражением."),Lang.t("Сдаться"),surrender)
 		Page.QUIT:
-			goal=question("Выйти из игры?","Текущая партия не сохранится.","Выйти",get_tree().quit)
+			goal=question(Lang.t("Выйти из игры?"),Lang.t("Текущая партия не сохранится."),Lang.t("Выйти"),get_tree().quit)
 	if !smooth:
 		height=goal
 		return
@@ -135,7 +135,7 @@ func question(caption,message,accept,action):
 	heading(caption)
 	label(content,Rect2(30,94,WIDTH-60,56),message,19,IVORY,false,HORIZONTAL_ALIGNMENT_CENTER)
 	var half=(WIDTH-68-16)*.5
-	button(content,Rect2(34,166,half,52),"Отмена",back,false,20)
+	button(content,Rect2(34,166,half,52),Lang.t("Отмена"),back,false,20)
 	var b=button(content,Rect2(34+half+16,166,half,52),accept,action,false,20)
 	b.add_theme_color_override("font_color",RED)
 	b.add_theme_stylebox_override("normal",box(Color("3a1620"),Color("b9505a")))

@@ -1,6 +1,6 @@
 # SiftDIK
 
-Карточная дуэль для ПК по миру Being a DIK. Godot 4.8, GDScript, `table.tscn` → `ui/menus/table.gd`. Общайся с автором по-русски, объясняй просто. Интерфейс и документация тоже на русском.
+Карточная дуэль для ПК по миру Being a DIK. Godot 4.8, GDScript, `table.tscn` → `ui/menus/table.gd`. Общайся с автором по-русски, объясняй просто. Документация тоже на русском. Интерфейс на русском и английском: русский текст в коде служит ключом, на экран он выводится через `Lang.t`, перевод лежит в `i18n/en.po`.
 
 **Сейчас** идёт этап 9. Добавляем карты по материалам автора и полируем игру. Этапы 1–8 завершены. Механики и читаемость поля сверяем с Legends of Runeterra. Сохраняй согласованные отличия, спорные правила уточняй у автора. Чемпионов и повышения уровня нет. Заклинания изображают реалистичные действия. Иллюстрации — только рендеры автора.
 
@@ -19,6 +19,7 @@
 | Поле, ввод, цели | UI_DESIGN.md | `ui/board/` | drag, spell_input, mulligan |
 | Карта, подсказки, ПКМ | UI_DESIGN.md | `ui/cards/`, `ui/menus/card_fan.gd`, `effects_panel.gd` | card_layout, card_fan, live_view |
 | Экраны, настройки, плеер | MENUS.md | `ui/menus/`, `ui/board/music_player.gd`, `audio/playlist.gd` | menu, pause, music_player, playlist |
+| Язык, перевод, цитаты | MENUS.md, ADDING_CARDS.md | `i18n/`, `ui/menus/language_screen.gd` | language |
 | Анимации, звук, шейдеры | ANIMATIONS.md | `animations/`, `shaders/`, `ui/board/skill_effects.gd`, `audio/hit_sounds.gd` | card_draw, *_flight, hit_sounds |
 
 Перед новым или переделанным эффектом прочитай «Какими должны быть эффекты» в `docs/ANIMATIONS.md`.

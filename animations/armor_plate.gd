@@ -283,7 +283,7 @@ func draw_top():
 			var place=center-toward(u)*(field.unit_height(u)*.5-27)-Vector2(0,5*e.age)
 			# Надпись видна с толчка, а подпрыгивает на разрыве.
 			var pop=.4*exp(-(e.age-BURST)*13) if e.age>=BURST else 0.0
-			write(top,"−1 к урону",place,15,Color("ffd465"),6,smoothstep(0,.05,e.age)*(1.0-smoothstep(BLOCK_TIME-.2,BLOCK_TIME,e.age)),1+pop)
+			write(top,preload("res://i18n/lang.gd").t("−1 к урону"),place,15,Color("ffd465"),6,smoothstep(0,.05,e.age)*(1.0-smoothstep(BLOCK_TIME-.2,BLOCK_TIME,e.age)),1+pop)
 
 func draw_spark(center,s,t):
 	if t<0 or t>=s.life: return

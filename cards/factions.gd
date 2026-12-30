@@ -19,6 +19,9 @@ const STYLES={
 	"feminists":"Солидарность и сопротивление.",
 	"others":"Самостоятельность и индивидуальность."
 }
+static func title(id):
+	return preload("res://i18n/lang.gd").t(NAMES[id])
+
 # Сколько фракций можно выбрать для колоды.
 const DECK_LIMIT=3
 static var icons={}

@@ -2,6 +2,7 @@ extends Control
 
 const Card=preload("res://ui/cards/card.gd")
 const C=Card.Catalog
+const Lang=C.Lang
 const Decks=preload("res://cards/decks.gd")
 const Fonts=Card.Fonts
 const GOLD=Color("ebc68a")

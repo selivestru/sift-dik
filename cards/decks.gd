@@ -1,6 +1,8 @@
 extends RefCounted
 
 const C=preload("res://cards/catalog.gd")
+const Lang=C.Lang
+const STARTER="Тестовая колода"
 const SIZE=40
 const COPIES=3
 const PATH="user://siftdik_decks.cfg"
@@ -30,8 +32,12 @@ static func opponent_starter():
 		C.JOSY,C.JAMIE,C.MAYA,C.TOMMY,C.ARIET,C.JAMIE,C.TRIAD,C.SECRETS]
 
 static func starter(side=0):
-	return {"name":"Тестовая колода","cards":opponent_starter() if side else player_starter(),
+	return {"name":STARTER,"cards":opponent_starter() if side else player_starter(),
 		"factions":["diks","hots","jocks"]}
+
+# Переводим только название готовой колоды. Названия игрока остаются как есть.
+static func title(deck):
+	return Lang.t(deck.name) if deck.name==STARTER else deck.name
 
 # Лимит копий одинаков для игрока и соперника.
 static func within_copies(cards):
@@ -57,12 +63,12 @@ func owned_count(id):
 
 func issue(cards,id):
 	var owned=owned_count(id)
-	if !owned or id not in C.collection_ids(): return "Эта карта пока недоступна"
+	if !owned or id not in C.collection_ids(): return Lang.t("Эта карта пока недоступна")
 	if cards.count(id)>=owned:
-		if owned==COPIES: return "Больше трёх копий одной карты добавить нельзя"
-		return "Все доступные копии этой карты уже в колоде"
-	if cards.size()>=SIZE: return "В колоде уже 40 карт"
-	if !factions(cards+[id]): return "Для этих карт нужно больше трёх фракций"
+		if owned==COPIES: return Lang.t("Больше трёх копий одной карты добавить нельзя")
+		return Lang.t("Все доступные копии этой карты уже в колоде")
+	if cards.size()>=SIZE: return Lang.t("В колоде уже 40 карт")
+	if !factions(cards+[id]): return Lang.t("Для этих карт нужно больше трёх фракций")
 	return ""
 
 func valid(cards):
@@ -115,7 +121,7 @@ func commit(next):
 func store_deck(index,title,cards):
 	if !valid(cards): return false
 	var next=items.duplicate()
-	var deck={"name":title.strip_edges() if title.strip_edges() else "Новая колода","cards":cards.duplicate()}
+	var deck={"name":title.strip_edges() if title.strip_edges() else Lang.t("Новая колода"),"cards":cards.duplicate()}
 	if index<0: next.append(deck)
 	else: next[index]=deck
 	return commit(next)

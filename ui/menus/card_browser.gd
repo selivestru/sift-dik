@@ -51,25 +51,25 @@ func build(store,editing,state={}):
 	draft=editing
 	grey.shader=preload("res://shaders/unavailable.gdshader")
 	var w=size.x-16
-	search=entry(self,Rect2(0,0,w-694,41),"Название или описание")
+	search=entry(self,Rect2(0,0,w-694,41),Lang.t("Название или описание"))
 	search.text_changed.connect(func(_text): refresh())
 	availability=options(w-684,151,["Доступные","Все карты","Недоступные"])
 	kind=options(w-523,143,["Любой тип","Бойцы","Заклинания"])
 	rarity=options(w-370,150,["Любая"]+Card.GEMS.keys(),"rarity")
 	skill=options(w-210,210,["Все навыки"]+SKILLS.keys(),"skill")
-	label(self,Rect2(0,49,86,38),"Энергия",17,DIM)
+	label(self,Rect2(0,49,86,38),Lang.t("Энергия"),17,DIM)
 	for i in range(1,9):
 		var b=button(self,Rect2(83+44*(i-1),51,38,34),"8+" if i==8 else str(i),toggle_cost.bind(i))
 		cost_buttons.append(b)
 	total=label(self,Rect2(448,49,w-590,38),"",16,DIM)
-	button(self,Rect2(w-130,51,130,34),"Сбросить",clear_filters,false,16)
-	label(self,Rect2(0,95,82,40),"Фракции",17,DIM)
-	all_factions=button(self,Rect2(83,96,56,38),"Все",clear_factions,true,16)
+	button(self,Rect2(w-130,51,130,34),Lang.t("Сбросить"),clear_filters,false,16)
+	label(self,Rect2(0,95,82,40),Lang.t("Фракции"),17,DIM)
+	all_factions=button(self,Rect2(83,96,56,38),Lang.t("Все"),clear_factions,true,16)
 	var x=148
 	for id in C.Factions.NAMES:
 		var b=button(self,Rect2(x,95,42,40),"",toggle_faction.bind(id))
 		picture(b,Rect2(5,4,32,32),C.Factions.icon(id))
-		b.accessibility_name=C.Factions.NAMES[id]
+		b.accessibility_name=C.Factions.title(id)
 		faction_buttons[id]=b
 		x+=49
 	grid=scroll(self,Rect2(0,149,size.x,size.y-149),4,10)
@@ -104,11 +104,12 @@ func options(x,w,entries,icon_kind=""):
 	for item in entries:
 		if icon_kind=="rarity" and Card.GEMS.has(item):
 			if !icons.has(item): icons[item]=gem_icon(Card.GEMS[item])
-			opt.add_icon_item(icons[item],item)
+			opt.add_icon_item(icons[item],Lang.t(item))
 		elif icon_kind=="skill" and item in SKILLS:
 			if !icons.has(item): icons[item]=skill_icon(item)
-			opt.add_icon_item(icons[item],item)
-		else: opt.add_item(item)
+			opt.add_icon_item(icons[item],Lang.t(item))
+		else: opt.add_item(Lang.t(item))
+		opt.set_item_metadata(-1,item)
 	opt.item_selected.connect(func(_index):
 		fit_option_text(opt)
 		refresh())
@@ -206,16 +207,16 @@ func matches(id):
 	if (availability.selected==0 and locked) or (availability.selected==2 and !locked): return false
 	if factions and !C.Factions.matches(data.factions,factions): return false
 	if kind.selected and (kind.selected==2)!=data.has("speed"): return false
-	if rarity.selected and rarity.text!=data.rarity: return false
+	if rarity.selected and rarity.get_selected_metadata()!=data.rarity: return false
 	if costs and mini(8,data.energy) not in costs: return false
-	if skill.selected and !has_skill(data,skill.text): return false
+	if skill.selected and !has_skill(data,skill.get_selected_metadata()): return false
 	var query=normal(search.text)
-	return query.is_empty() or query in normal(data.name) or query in normal(data.get("description",""))
+	return query.is_empty() or query in normal(C.title(data)) or query in normal(C.description(data))
 
 static func before(a,b):
 	var x=C.lookup(a)
 	var y=C.lookup(b)
-	return x.name.naturalnocasecmp_to(y.name)<0 if x.energy==y.energy else x.energy<y.energy
+	return C.title(x).naturalnocasecmp_to(C.title(y))<0 if x.energy==y.energy else x.energy<y.energy
 
 func refresh():
 	cards.clear()
@@ -227,12 +228,12 @@ func refresh():
 		if cell.visible:
 			cards[id]=cell.card
 			copies[id]=cell.dots
-	total.text="Найдено карт   %d" % cards.size()
+	total.text=Lang.t("Найдено карт   %d") % cards.size()
 	no_matches.visible=cards.is_empty()
 	if !cards:
-		var msg="Карты не найдены. Измените условия поиска."
+		var msg=Lang.t("Карты не найдены. Измените условия поиска.")
 		if availability.selected==2 and !C.collection_ids().any(func(id): return library.owned_count(id)==0):
-			msg="Закрытых карт пока нет"
+			msg=Lang.t("Закрытых карт пока нет")
 		no_matches.text=msg
 	update_counts()
 
