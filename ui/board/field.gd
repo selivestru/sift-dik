@@ -128,11 +128,15 @@ var recalls=preload("res://animations/recall_throw.gd").new()
 # Если рука полна, боец без удара складывается в карту и сгорает (hand_burn.gd).
 const LEAVE_PAUSE=.35
 const LEAVE_FOLD=.16
+# Бойцы поединка на миг замирают друг напротив друга.
+const DUEL_PAUSE=.30
 var departing=[]
 var crowd=preload("res://animations/crowded_row.gd").new()
 var striker=null
 var victim=null
 var strike_offset=Vector2.ZERO
+# Поединок от заклинания: эти двое стоят в боевых рядах, хотя для модели они на скамейке.
+var duelists=[]
 var strike_direction=Vector2.ZERO
 var contact=Vector2.ZERO
 var impact_age=1.0
@@ -366,6 +370,7 @@ func stop_combat_motion():
 	victim=null
 	strike_offset=Vector2.ZERO
 	trail=0.0
+	duelists.clear()
 
 func clear_board():
 	surrendered=false
@@ -786,10 +791,14 @@ func nearest_lane():
 	return lane if lane>=0 and lane<n and absf(pointer.x-lane_x(lane))<spacing(n)*.5 else -1
 
 func destination(u):
+	if in_duel(u): return Vector2(640,(FOE_FIGHT if u.side else FIGHT).get_center().y)
 	if u.lane>=0:
 		return Vector2(lane_x(u.lane),(FOE_FIGHT if u.side else FIGHT).get_center().y)
 	var row=game.group(u.side)
 	var index=game.bench_index(u)
+	if duelists:
+		row=row.filter(func(v): return !in_duel(v))
+		index=row.find_custom(func(v): return is_same(u,v))
 	var count=row.size()
 	if !u.side and bench_slot>=0:
 		count+=1
@@ -1076,7 +1085,7 @@ func _process(delta):
 		if (crumble.blocking() or unit_cut.blocking()) and !is_same(drag,u): continue
 		if places.move(u): continue
 		var dest=pointer if is_same(drag,u) else destination(u)
-		var wide=1.0 if u.lane>=0 or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
+		var wide=1.0 if u.lane>=0 or in_duel(u) or (is_same(drag,u) and DROP_ZONE.has_point(pointer)) else 0.0
 		if u.pos.distance_squared_to(dest)>.001 or absf(u.wide-wide)>.0001: dirty=true
 		u.pos=u.pos.lerp(dest,k)
 		u.wide=lerpf(u.wide,wide,k)
@@ -1326,6 +1335,13 @@ func recoil():
 func apply_hit():
 	impact_age=0.0
 	trail=0
+	dirty=true
+	# В поединке заклинание срабатывает в момент касания.
+	if duelists:
+		overflow_hit=0
+		sounds.play("unit")
+		game.resolve_next()
+		return
 	var target_side=1-striker.side
 	var before=game.displayed_hp(target_side)
 	game.Combat.impact(game,striker,victim,mutual)
@@ -1333,6 +1349,29 @@ func apply_hit():
 	# Удар с излишком Пробивания звучит одной записью: и по бойцу, и по Репутации.
 	sounds.play("nexus" if victim==null else "overwhelm" if overflow_hit>0 else "unit")
 	struck.emit(striker.lane,target_side,victim==null)
+	dirty=true
+
+func in_duel(u):
+	return duelists.any(func(v): return is_same(u,v))
+
+# Тот же бой, но один на один: бойцы по очереди выходят в ряды и бьют друг друга.
+func duel(ally,enemy):
+	# Скамейка смыкается, только когда её боец уже выходит.
+	for unit in [ally,enemy]:
+		duelists.append(unit)
+		formation_motion=create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		queue_formation_move(formation_motion,unit)
+		await formation_motion.finished
+	formation_motion=null
+	formation_units.clear()
+	await get_tree().create_timer(DUEL_PAUSE,false).timeout
+	if surrendered or !in_duel(ally): return
+	if ally.power>0 or enemy.power>0: await strike(ally,enemy)
+	else: game.resolve_next()
+
+# Выжившие возвращаются на скамейку, как после обычного боя.
+func end_duel():
+	duelists.clear()
 	dirty=true
 
 # Дальний край ряда соперника напротив бойца: сюда приходит удар по Репутации.
@@ -1469,10 +1508,18 @@ func continue_exchange():
 		while flights.has_effects_from(entry):
 			await flights.damage_arrived
 			if !is_same(spells.resolving_spell,entry): return
-		game.resolve_next()
+		var pair=game.affected(entry) if game.card_data(entry.kind).has("duel") else []
+		if pair:
+			await duel(pair[0],pair[1])
+			if !is_same(spells.resolving_spell,entry): return
+		else: game.resolve_next()
 		dirty=true
 		while flights.has_effects_from(entry) or impact_pending() or places.blocking() or unit_cut.blocking():
 			await get_tree().process_frame
+			if !is_same(spells.resolving_spell,entry): return
+		if duelists:
+			end_duel()
+			await get_tree().create_timer(.36,false).timeout
 			if !is_same(spells.resolving_spell,entry): return
 		spells.resolving_spell=null
 		dirty=true
@@ -2364,6 +2411,9 @@ func _draw():
 	# Убитые заклинанием или концом раунда уже ушли из модели.
 	for entry in crumble.entries:
 		if crumble.holding(entry.unit) and !game.units.any(func(u): return is_same(u,entry.unit)): draw_unit(entry.unit)
+	# Погибшего в поединке модель уже убрала. Его место видно до конца боя, как в обычном ряду.
+	for u in duelists:
+		if u.life<=0 and !crumble.holding(u) and !is_same(u,striker): draw_unit(u)
 	crowd.draw_units()
 	crumble.draw()
 	if drag is Dictionary: draw_unit(drag)

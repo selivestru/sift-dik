@@ -51,6 +51,8 @@ const ACCEPT = 46
 const REFUSE = 47
 const STANLEY = 48
 const STANLEY_CALL = 49
+const CALEB = 50
+const WHO_FIRST = 51
 const PATHS = [CHICK, NEUTRAL, DIK]
 const COIN_SIDES = [DEER, BEE]
 const ANSWERS = [ACCEPT, REFUSE]
@@ -63,7 +65,7 @@ const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEU
 	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW],
 	[LEON, HELP_BRO], [LEON, JAMIE], [HELP_BRO, JAMIE],
 	[TOMMY, COIN], [COIN, DEER], [COIN, BEE],
-	[SAGE, BARRAGE], [QUINN, FOR_TWO], [SARAH, DEAL]]
+	[SAGE, BARRAGE], [QUINN, FOR_TWO], [SARAH, DEAL], [CALEB, WHO_FIRST]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -259,7 +261,15 @@ static var _cards = {
 	STANLEY_CALL: {"name":"Стэнли!","art":"stanley_call","energy":3,"factions":["purple_rose"],"rarity":"Редкая",
 	"quote":"Поздравляю, сосунок. Ты первый, кто уйдёт сегодня.",
 	"speed":"Быстрое","targets":1,"blocker":true,"call":STANLEY,"health_bonus":3,
-	"description":"Поменяйте местами блокирующего\nсоюзника и Стэнли со скамейки.\nЕсли Стэнли там нет, дайте\nсоюзнику +0|+3 до конца раунда."}
+	"description":"Поменяйте местами блокирующего\nсоюзника и Стэнли со скамейки.\nЕсли Стэнли там нет, дайте\nсоюзнику +0|+3 до конца раунда."},
+	CALEB: {"name":"Калеб","portrait_x":0.53,"art":"caleb","energy":6,"factions":["jocks"],"rarity":"Эпическая",
+	"quote":"Хочешь подраться?! Так давай же, сука!",
+	"attack":6,"health":7,"keywords":["Устрашение","Таран"],"last_stand":true,
+	"description":"Когда я впервые должен погибнуть\nот урона, я выживаю\nс 1 ед. здоровья."},
+	WHO_FIRST: {"name":"Кто хочет первым?","art":"who_first","energy":3,"factions":["jocks"],"rarity":"Редкая",
+	"quote":"Похоже, у них объявился один крутой парень.",
+	"speed":"Медленное","targets":2,"require_all":true,"duel":{"power":2,"health":0},
+	"description":"Союзник и враг наносят друг другу\nудар. Если выжил только союзник,\nдайте ему +2|+0 до конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.

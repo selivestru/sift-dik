@@ -328,6 +328,27 @@ msgstr "Swap a blocking ally with\nStanley from your bench.\nIf he isn't there, 
 msgid "Поздравляю, сосунок. Ты первый, кто уйдёт сегодня."
 msgstr "Congrats, sucka. You're the first one to leave tonight."
 
+msgid "Калеб"
+msgstr "Caleb"
+
+msgid "Когда я впервые должен погибнуть\nот урона, я выживаю\nс 1 ед. здоровья."
+msgstr "The first time I would die\nfrom damage, I survive\nwith 1 Health."
+
+msgid "Хочешь подраться?! Так давай же, сука!"
+msgstr "You want a fight!? Let's go, bitch!"
+
+msgid "Кто хочет первым?"
+msgstr "Who Wants It First?"
+
+msgid "Союзник и враг наносят друг другу\nудар. Если выжил только союзник,\nдайте ему +2|+0 до конца раунда."
+msgstr "An ally and an enemy strike each\nother. If only the ally survives,\ngive it +2|+0 this round."
+
+msgid "Похоже, у них объявился один крутой парень."
+msgstr "Looks like they have one tough guy."
+
+msgid "Уже пережил смертельный урон"
+msgstr "Already survived lethal damage"
+
 msgid "Выберите блокирующего союзника"
 msgstr "Choose a blocking ally"
 
@@ -476,6 +497,12 @@ msgstr "Challenger"
 msgid "Щит"
 msgstr "Barrier"
 
+msgid "Устрашение"
+msgstr "Fearsome"
+
+msgid "Таран"
+msgstr "Impact"
+
 msgid "Ярость"
 msgstr "Fury"
 
@@ -547,6 +574,12 @@ msgstr "Can only be blocked by an Elusive unit."
 
 msgid "Атакующий враг может выбрать этого бойца, и тому придется блокировать."
 msgstr "An attacking enemy can choose this unit and force it to block."
+
+msgid "Можно заблокировать только бойцом с 3 или более ед. атаки."
+msgstr "Can only be blocked by units with 3 or more Power."
+
+msgid "Когда этот боец наносит удар в атаке, Репутация противника дополнительно теряет 1 ед. Заряды складываются."
+msgstr "When this unit strikes while attacking, it deals 1 extra damage to the enemy's Reputation. Stacks."
 
 msgid "Можно заблокировать только бойцом с 3 или более ед. здоровья."
 msgstr "Can only be blocked by units with 3 or more Health."

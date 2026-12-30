@@ -443,6 +443,7 @@ func can_block(u,lane):
 	var attacker_unit=unit_at_lane(round_owner,lane)
 	if u.stunned or attacker_unit==null or attacker_unit.life<=0: return false
 	if Abilities.has_skill(attacker_unit,"Вспыльчивость") and u.life<Abilities.BRASH_HEALTH: return false
+	if Abilities.has_skill(attacker_unit,"Устрашение") and u.power<Abilities.FEARSOME_POWER: return false
 	return !Abilities.has_skill(attacker_unit,"Изворотливость") or Abilities.has_skill(u,"Изворотливость")
 
 func valid_block_slot(u,lane):
@@ -487,13 +488,16 @@ func card_data(kind):
 const ANY_TARGET=-1
 const ANY_FIGHTER=-2
 
-func target_side(data,side):
+# index — номер цели: в поединке первым выбирают союзника, вторым врага.
+func target_side(data,side,index=0):
+	if data.has("duel"): return side if index==0 else 1-side
 	if data.get("target_side")=="any": return ANY_TARGET
 	if data.get("target_side")=="fighter": return ANY_FIGHTER
 	return 1-side if data.get("target_side","ally")=="enemy" else side
 
 func enough_targets(data,side):
 	if data.targets==0: return true
+	if data.has("duel"): return range(2).all(func(i): return units.any(func(u): return suits_spell(u,data,target_side(data,side,i))))
 	var team=target_side(data,side)
 	if team==ANY_TARGET: return true
 	var missing=data.targets
@@ -540,9 +544,8 @@ func suits_spell(unit,data,side):
 
 func valid_targets(targets,data,caster):
 	if targets.size()!=data.targets: return false
-	var side=target_side(data,caster)
 	for i in data.targets:
-		if !suits_spell(targets[i],data,side): return false
+		if !suits_spell(targets[i],data,target_side(data,caster,i)): return false
 		for j in i:
 			if is_same(targets[i],targets[j]): return false
 	return true
@@ -709,8 +712,10 @@ func affected(entry):
 	if data.get("everyone",false): return units.filter(func(u): return u.life>0)
 	if data.has("allies"):
 		return units.filter(func(u): return u.side==entry.side and u.life>0 and (data.allies=="all" or data.allies in card_data(u.card_id).factions))
-	var team=target_side(data,entry.side)
-	return entry.targets.filter(func(u): return suits_spell(u,data,team))
+	var live=[]
+	for i in entry.targets.size():
+		if suits_spell(entry.targets[i],data,target_side(data,entry.side,i)): live.append(entry.targets[i])
+	return live
 
 # Цели исчезли, заклинание сработает впустую.
 func fizzles(entry):
@@ -749,6 +754,13 @@ func on_call(side,card_id):
 		if u.card_id==card_id and u.life>0 and !u.stunned: return u
 	return null
 
+# Прибавка положена, только если из двоих выжил один союзник.
+func resolve_duel(entry,ally,enemy,bonus):
+	Combat.duel(self,ally,enemy)
+	# Прогноз оставляет погибших на местах, чтобы показать результат.
+	if !preview_only: units=units.filter(func(u): return u.life>0 or !(is_same(u,ally) or is_same(u,enemy)))
+	if ally.life>0 and enemy.life<=0: Abilities.boost(self,entry,ally,bonus.power,bonus.health)
+
 func apply_spell(entry):
 	if fizzles(entry): return
 	var data=card_data(entry.kind)
@@ -769,6 +781,9 @@ func apply_spell(entry):
 		if caller!=null:
 			swap_places(caller,live[0])
 			return
+	if data.has("duel"):
+		resolve_duel(entry,live[0],live[1],data.duel)
+		return
 	# Урон получают все сразу. Гибели обрабатываем, когда ранения уже нанесены.
 	if data.has("target_damage"):
 		for u in live:

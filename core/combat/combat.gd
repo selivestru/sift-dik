@@ -38,11 +38,10 @@ static func impact(game,source,target,mutual):
 	if target==null:
 		game.damage_reputation(1-source.side,source.power)
 		Abilities.trigger(game,"reputation_strike",source)
+		ram(game,source)
 		spend(source)
 		if source.life<=0: Abilities.on_death(game,source)
 		return [source.power]
-	var victim_alive=target.life>0
-	var striker_alive=source.life>0
 	var counter=target.power
 	var damage=source.power
 	if source.side==game.attacker() and Abilities.has_skill(source,"Пробивание"):
@@ -51,6 +50,22 @@ static func impact(game,source,target,mutual):
 			game.damage_reputation(target.side,damage-required)
 			Abilities.trigger(game,"reputation_strike",source)
 			damage=required
+	ram(game,source)
+	return exchange(game,source,target,damage,counter,mutual)
+
+# Таран: каждый заряд отдельно от удара снимает 1 Репутацию. Щит защитника не мешает.
+static func ram(game,source):
+	if source.side!=game.attacker() or source.power<=0: return
+	var charges=Abilities.charges(source,"Таран")
+	if charges: game.damage_reputation(1-source.side,charges)
+
+# Поединок вне боя: оба бьют одновременно, навыки атакующего не действуют.
+static func duel(game,source,target):
+	if source.power>0 or target.power>0: exchange(game,source,target,source.power,target.power,true)
+
+static func exchange(game,source,target,damage,counter,mutual):
+	var victim_alive=target.life>0
+	var striker_alive=source.life>0
 	var amounts=[Abilities.damage(target,damage,game)]
 	if mutual: amounts.append(Abilities.damage(source,counter,game))
 	# Ярость засчитывает только гибель от самого удара, не от Эфемерности.

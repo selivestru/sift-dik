@@ -24,7 +24,7 @@ static func prey(game,power,life,attacker=null):
 	for foe in game.group(0):
 		if attacker!=null and !game.can_force(attacker,foe): continue
 		var damage=power-int(Abilities.has_skill(foe,"Стойкость"))
-		if foe.barrier or foe.life>damage or foe.power>=life: continue
+		if foe.barrier or Abilities.endures(foe) or foe.life>damage or foe.power>=life: continue
 		if best==null or foe.power>best.power: best=foe
 	return best
 
@@ -72,7 +72,7 @@ static func block(game):
 	for lane in game.combat_width:
 		var attacker=game.unit_at_lane(0,lane)
 		if attacker==null or attacker.life<=0 or game.unit_at_lane(1,lane)!=null: continue
-		if Abilities.has_skill(attacker,"Изворотливость") or Abilities.has_skill(attacker,"Вспыльчивость"):
+		if ["Изворотливость","Вспыльчивость","Устрашение"].any(func(skill): return Abilities.has_skill(attacker,skill)):
 			special.append(lane)
 		else: ordinary.append(lane)
 		candidates[lane]=[]
@@ -116,8 +116,10 @@ static func _lethal(game,traitor):
 		for i in blockers.size():
 			if Abilities.has_skill(unit,"Изворотливость") and !Abilities.has_skill(blockers[i],"Изворотливость"): continue
 			if Abilities.has_skill(unit,"Вспыльчивость") and blockers[i].life<Abilities.BRASH_HEALTH: continue
+			if Abilities.has_skill(unit,"Устрашение") and blockers[i].power<Abilities.FEARSOME_POWER: continue
 			fit=i
 			break
+		damage+=Abilities.charges(unit,"Таран")
 		if fit<0: damage+=unit.power
 		else: blockers.remove_at(fit)
 	return damage>=game.hp[1]

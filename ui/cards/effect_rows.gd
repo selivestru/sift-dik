@@ -39,6 +39,9 @@ static func build(unit):
 	for item in waiting:
 		add(rows,item.card,Lang.t("Через %s: %s") % [rounds(item.turns),item.text],[],item.turns)
 	for effect in unit.effects:
+		if effect.get("endured",false):
+			add(rows,effect.source,Lang.t("Уже пережил смертельный урон"))
+			continue
 		var parts=[]
 		var skills=[]
 		if effect.power or effect.health: parts.append("+%d|+%d" % [effect.power,effect.health])

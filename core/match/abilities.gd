@@ -4,6 +4,10 @@ const Catalog=preload("res://cards/catalog.gd")
 
 # Сколько здоровья нужно бойцу, чтобы блокировать Вспыльчивость.
 const BRASH_HEALTH=3
+# Сколько атаки нужно бойцу, чтобы блокировать Устрашение.
+const FEARSOME_POWER=3
+# Навыки, заряды которых складываются. Остальные повторно не выдаются.
+const STACKING=["Таран"]
 
 static func has_skill(unit,skill):
 	return skill in unit.get("granted",[]) or skill in unit.get("round_granted",[]) or skill in innate(unit)
@@ -11,6 +15,14 @@ static func has_skill(unit,skill):
 # Навыки самой карты. Безмолвие отключает их до ухода бойца с поля.
 static func innate(unit):
 	return [] if unit.get("silenced",false) else Catalog.lookup(unit.card_id).get("keywords",[])
+
+# Сколько раз навык действует на бойца: важно только для складывающихся.
+static func charges(unit,skill):
+	return innate(unit).count(skill)+unit.granted.count(skill)+unit.round_granted.count(skill)
+
+# Боец ещё может пережить смертельный урон. Действует один раз, пока он на поле.
+static func endures(unit):
+	return !unit.silenced and !unit.get("endured",false) and Catalog.lookup(unit.card_id).get("last_stand",false)
 
 static func choices(data):
 	return data.get("play",{}).get("choices",[])
@@ -29,7 +41,7 @@ static func record(unit,source,details):
 
 static func drop_barrier(unit):
 	for effect in unit.effects: effect.barrier=false
-	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun or e.silence or e.get("stolen",false))
+	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun or e.silence or e.get("stolen",false) or e.get("endured",false))
 
 static func stun(game,source,target):
 	if target.life<=0: return
@@ -76,7 +88,7 @@ static func weaken(game,unit,loss):
 
 static func grant_skill(game,source,target,skill):
 	var present=has_skill(target,skill)
-	if !present:
+	if !present or skill in STACKING:
 		target.granted.append(skill)
 		record(target,source,{"skill":skill})
 		if skill=="Стойкость": game.toughness_gained.emit(target)
@@ -84,7 +96,7 @@ static func grant_skill(game,source,target,skill):
 
 # Навык до конца раунда. Снимает его _next_round, действующий навык не повторяется.
 static func lend_skill(unit,source,skill):
-	if has_skill(unit,skill): return
+	if has_skill(unit,skill) and skill not in STACKING: return
 	unit.round_granted.append(skill)
 	record(unit,source,{"skill":skill,"temporary":true})
 
@@ -331,6 +343,11 @@ static func damage(unit,amount,game=null):
 	if has_skill(unit,"Стойкость"):
 		amount-=1
 		if game!=null: game.toughness_blocked.emit(unit)
+	var before=unit.life
 	unit.life=maxi(0,unit.life-amount)
+	if unit.life==0 and before>0 and endures(unit):
+		unit.life=1
+		unit.endured=true
+		record(unit,unit,{"endured":true})
 	if game!=null and amount>0: game.damage_dealt.emit(unit,amount)
-	return amount
+	return before-unit.life if unit.life==1 else amount

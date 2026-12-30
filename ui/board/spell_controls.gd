@@ -138,7 +138,7 @@ func escape():
 	return true
 
 func selected_side():
-	return game.target_side(field.hand[selected].data,0)
+	return game.target_side(field.hand[selected].data,0,targets.size())
 
 func target_at(point):
 	if selected_side()==game.ANY_TARGET:
@@ -380,6 +380,8 @@ func active_index():
 
 # Заклинание, о котором сейчас нужно рассказать игроку.
 func spotlight():
+	# Во время поединка смотрим на бойцов.
+	if field.duelists: return null
 	if selected>=0: return queue()[active_index()]
 	if casting!=null: return casting
 	return resolving_spell if game.stack.any(func(e): return is_same(e,resolving_spell)) else null
@@ -611,7 +613,7 @@ func _draw():
 	var focus=spotlight()
 	for i in entries.size():
 		var entry=entries[i]
-		if field.flights.styles.moves_icon(entry) or field.fizzle.holds(entry) or field.toss.holds(entry): continue
+		if (field.striker!=null and is_same(entry,resolving_spell)) or field.flights.styles.moves_icon(entry) or field.fizzle.holds(entry) or field.toss.holds(entry): continue
 		draw_icon(shown_pos(entry),entry,i>=game.stack.size() and !is_same(entry,casting),is_same(entry,focus) or i==hovered,radius)
 	if dragging():
 		draw_landing()

@@ -223,7 +223,9 @@ func damage(source,victim,origin):
 func impact(target,amount):
 	if target is int and styles.water.hold_reputation(target,amount): return
 	var p=field.reputation_pos(target) if target is int else field.unit_center(target)
-	impacts.append({"target":target,"amount":amount,"pos":p,"age":0.0,"seed":randf(),
+	# Удар и Таран снимают Репутацию одновременно: числа встают друг над другом.
+	var row=impacts.filter(func(h): return target is int and is_same(h.target,target) and h.age==0).size()
+	impacts.append({"target":target,"amount":amount,"row":row,"pos":p,"age":0.0,"seed":randf(),
 		"style":styles.fresh_style(target)})
 	# Погибшего от воды бойца смывает water_shot.gd.
 	if impacts.back().style==styles.WATER: impacts.back().ghost=false
@@ -584,7 +586,7 @@ func draw_damage(h):
 	var t=h.age/IMPACT_END
 	var p=h.pos
 	# Удалённый из модели боец на мгновение остаётся в точке попадания.
-	if h.get("ghost",true) and field.crumble.find(h.target)==null and h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
+	if h.get("ghost",true) and !field.in_duel(h.target) and field.crumble.find(h.target)==null and h.target is Dictionary and h.target.life<=0 and h.age<.32 and !field.game.units.any(func(u): return is_same(u,h.target)):
 		var u=h.target
 		var size=Vector2(field.card_width(u),field.unit_height(u))
 		var fade_out=smoothstep(0,.32,h.age)
