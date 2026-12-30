@@ -555,8 +555,8 @@ msgstr "Dormies"
 msgid "Феминистки"
 msgstr "Feminists"
 
-msgid "Другие"
-msgstr "Others"
+msgid "Вселенная Being A DIK"
+msgstr "Being A DIK Universe"
 
 msgid "Братство, агрессия и безрассудство."
 msgstr "Brotherhood, aggression and recklessness."

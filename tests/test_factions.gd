@@ -64,7 +64,7 @@ func run():
 		tip(f.to_global(f.deck_badge_center(side,2)),"Качки")
 		tip(f.to_global(f.DECK_POS[side]),"")
 	game.deck_factions[0]=["others"]
-	tip(f.to_global(f.deck_badge_center(0,0)),"Другие")
+	tip(f.to_global(f.deck_badge_center(0,0)),"Вселенная Being A DIK")
 	tip(f.to_global(f.deck_badge_center(0,0)+Vector2(0,24)),"")
 	game.deck_factions[0]=["diks","hots"]
 	for i in [2,3]:

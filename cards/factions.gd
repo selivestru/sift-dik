@@ -4,7 +4,7 @@ extends RefCounted
 const NAMES = {
 	"diks":"ДИКи", "jocks":"Качки", "hots":"СЕКСи", "nerds":"Ботаны",
 	"purple_rose":"Пурпурная роза", "snobs":"Снобы", "br":"B&R",
-	"dorm":"Общажные", "feminists":"Феминистки", "others":"Другие"
+	"dorm":"Общажные", "feminists":"Феминистки", "others":"Вселенная Being A DIK"
 }
 # Стили игры из правил 97–106. Не дают автоматических бонусов.
 const STYLES={
