@@ -42,7 +42,7 @@ func start(side,kind,grants,source,from_field):
 	if from_field:
 		f.from=field.unit_center(source)
 		f.ignite=FIELD_IGNITE
-		f.wait=field.flights.CREATE_WAIT
+		f.wait=field.departure_wait(source)
 	else:
 		f.wait=field.RoundIntro.DRAW_START[side] if source==null else field.flights.burn_wait(source)
 	active.append(f)

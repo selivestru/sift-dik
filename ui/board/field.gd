@@ -123,6 +123,12 @@ var busy=false
 const PartyEntrance=preload("res://animations/party_entrance.gd")
 var entrance=PartyEntrance.new()
 var places=preload("res://animations/place_swap.gd").new()
+var recalls=preload("res://animations/recall_throw.gd").new()
+# Бойцы, которых возвращают в руку: модель их уже убрала, на поле они ждут удара блокирующего.
+# Если рука полна, боец без удара складывается в карту и сгорает (hand_burn.gd).
+const LEAVE_PAUSE=.35
+const LEAVE_FOLD=.16
+var departing=[]
 var crowd=preload("res://animations/crowded_row.gd").new()
 var striker=null
 var victim=null
@@ -247,6 +253,11 @@ func _ready():
 	add_child(unit_cut)
 	places.field=self
 	game.places_swapped.connect(places.add)
+	game.returning.connect(on_returning)
+	recalls.field=self
+	# Над картами руки: летящая карта ложится поверх них.
+	recalls.z_index=101
+	add_child(recalls)
 	entrance.field=self
 	entrance.z_index=flights.z_index
 	add_child(entrance)
@@ -381,6 +392,8 @@ func clear_board():
 	entrance.clear()
 	places.clear()
 	crowd.clear()
+	departing.clear()
+	recalls.clear()
 	deployment.clear()
 	if choice.visible: choice.finish(-1)
 	mulligan.close()
@@ -407,6 +420,33 @@ func on_perished(unit):
 func dismiss(unit,rate=1.0):
 	if game.Abilities.has_skill(unit,"Эфемерность"): crumble.start(unit,rate)
 	else: unit_cut.start(unit,rate)
+	dirty=true
+
+# Короткая пауза, чтобы было видно, до какой пары дошла очередь.
+func on_returning(unit):
+	departing.append({"unit":unit,"wait":LEAVE_PAUSE})
+	dirty=true
+
+func departure(unit):
+	for item in departing:
+		if is_same(item.unit,unit): return item
+	return null
+
+# Сколько карте ждать, пока боец ещё стоит на поле.
+func departure_wait(unit):
+	var item=departure(unit)
+	return flights.CREATE_WAIT if item==null else item.wait
+
+func fold(unit):
+	var item=departure(unit)
+	return 1.0 if item==null else lerpf(1.0,.35,smoothstep(0,LEAVE_FOLD,-item.wait))
+
+func advance_departing(delta):
+	if !departing: return
+	for item in departing:
+		item.wait-=delta
+	# Отлетающего дальше рисует recalls.
+	departing=departing.filter(func(item): return item.wait>(-LEAVE_FOLD if hand_burn.running(item.unit) else 0.0))
 	dirty=true
 
 func start_intro(snapshot):
@@ -761,10 +801,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-LANE_GAP,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)*fold(u)
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)*fold(u)
 
 func can_enter(u):
 	return !busy and u.side==0 and game.can_enter(u)
@@ -853,6 +893,15 @@ func inspect_at(p):
 	if icon>=0:
 		inspect.emit(spells.shown_kind(spells.queue()[icon]),null,spells.queue()[icon].get("grants",[]))
 		return
+	var flung=recalls.unit_at(p)
+	if flung!=null:
+		inspect_unit.emit(flung)
+		return
+	for item in departing:
+		var d=(p-item.unit.pos).abs()
+		if d.x<card_width(item.unit)*.5 and d.y<unit_height(item.unit)*.5:
+			inspect_unit.emit(item.unit)
+			return
 	var leaving=unit_cut.unit_at(p)
 	if leaving!=null:
 		inspect_unit.emit(leaving)
@@ -917,6 +966,8 @@ func _process(delta):
 	prices.advance(delta)
 	entrance.advance(delta)
 	places.advance(delta)
+	recalls.advance(delta)
+	advance_departing(delta)
 	crowd.advance(delta)
 	chains.advance(delta)
 	crumble.advance(delta)
@@ -1072,6 +1123,8 @@ func surrender():
 	entrance.clear()
 	places.clear()
 	crowd.clear()
+	departing.clear()
+	recalls.clear()
 	swap.clear()
 	deployment.clear()
 	choice.hide()
@@ -1436,6 +1489,11 @@ func continue_exchange():
 		busy=true
 		await get_tree().create_timer(.30,false).timeout
 		for pair in pairs:
+			if surrendered: return
+			if !game.engage(pair[0],pair[1]):
+				# Атакующего вернули в руку: следующая пара ждёт конца полёта.
+				while flights.creating() and !surrendered: await get_tree().process_frame
+				continue
 			for step in game.Combat.steps(pair[0],pair[1]):
 				if surrendered: return
 				if game.Combat.can_strike(step): await strike(step[0],step[1],step[2])
@@ -1925,6 +1983,8 @@ func draw_badges():
 		var result=prediction.units[i] if prediction!=null else u
 		if result.life<=0 or entrance.hidden(u): continue
 		draw_skill_badge(u,unit_center(u),skill_icons(result),countdown_mark(result))
+	for item in departing:
+		if item.wait>0: draw_skill_badge(item.unit,unit_center(item.unit),skill_icons(item.unit),countdown_mark(item.unit))
 	for u in crowd.badge_units(): draw_skill_badge(u,unit_center(u),skill_icons(u),countdown_mark(u))
 	for entry in crumble.entries:
 		if entry.age<crumble.SPLIT: draw_skill_badge(entry.unit,unit_center(entry.unit),skill_icons(entry.unit),countdown_mark(entry.unit))
@@ -2012,7 +2072,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+recalls.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null
@@ -2080,6 +2140,9 @@ func draw_unit(u):
 			for sign_x in [-1,1]:
 				var d=Vector2(sign_x*16,16)
 				draw_line(art.get_center()-d,art.get_center()+d,ROSE,5,true)
+		elif result.get("recalled",false):
+			draw_rect(art,Color("0b1322b8"))
+			txt(Lang.t("В руку"),art.get_center().x,art.get_center().y,17,GOLD,true)
 		if result.life!=u.life or result.power!=u.power:
 			box(frame.grow(2),Color.TRANSPARENT,ROSE if result.life<u.life else SKY,6,3)
 	if result.stunned and result.life>0 and !stun_fx.applying(result): draw_rect(art,Color("100d284f"))
@@ -2145,7 +2208,7 @@ func enemy_hand_count():
 
 # Ширина веера соперника: пока новая карта в пути, остальные постепенно раздвигаются.
 func enemy_hand_spread():
-	if !intro: return float(enemy_hand_count())
+	if !intro: return enemy_hand_count()+recalls.opening(1)
 	return lerpf(intro.hands[1],enemy_hand_count(),smoothstep(0.0,1.0,intro.draw_progress(1)))
 
 func enemy_hand_angle(i,spread):
@@ -2293,6 +2356,7 @@ func _draw():
 		for u in game.units:
 			if highlighted(u): draw_unit(u)
 	else:
+		for item in departing: draw_unit(item.unit)
 		for u in game.units:
 			if !is_same(u,drag) and !is_same(u,striker) and !places.leading(u): draw_unit(u)
 		for step in places.steps: draw_stepping(step.source)

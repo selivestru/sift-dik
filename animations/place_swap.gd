@@ -2,7 +2,7 @@ extends RefCounted
 
 # Два союзника меняются местами: первый выступает вперёд и проходит перед вторым, тот отступает.
 # Модель уже поменяла позиции, здесь карты только доезжают до новых мест, в бою или на скамейке.
-# Сначала обмен ждёт, пока до бойцов долетят Щиты.
+# Если к бойцам летят Щиты, обмен сначала ждёт их.
 const DELAY=.55
 const DURATION=.46
 const STEP=30.0
@@ -13,7 +13,7 @@ var steps=[]
 
 func add(source,ally):
 	steps=steps.filter(func(s): return ![source,ally].any(func(u): return is_same(s.source,u) or is_same(s.ally,u)))
-	steps.append({"source":source,"ally":ally,"age":-DELAY,
+	steps.append({"source":source,"ally":ally,"age":-DELAY if field.flights.active else 0.0,
 		"from":[source.pos,ally.pos],"wide":[source.wide,ally.wide]})
 
 # Боец в одиночку переходит на другую сторону поля поверх остальных карт.

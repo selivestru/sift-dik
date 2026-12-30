@@ -154,7 +154,7 @@ func live_targets(entry):
 	return entry.targets.filter(func(u): return game.valid_target(u,game.ANY_TARGET))
 
 func accepts(unit):
-	return game.valid_target(unit,selected_side())
+	return game.suits_spell(unit,field.hand[selected].data,selected_side())
 
 func can_pick(index):
 	var data=field.hand[index].data
@@ -568,14 +568,20 @@ func draw_caption(entry,edge):
 		note=Lang.t("Выберите врага" if selected_side()==1 else "Выберите союзника")
 		if selected_side()==game.ANY_TARGET: note=Lang.t("Выберите бойца или Репутацию")
 		elif selected_side()==game.ANY_FIGHTER: note=Lang.t("Выберите любого бойца")
+		elif data.get("blocker",false): note=Lang.t("Выберите блокирующего союзника")
 		if data.targets>1: note+=" "+Lang.t("%d из %d")%[targets.size()+1,data.targets]
 	elif entry.side: note=Lang.t("Соперник: %s")%Card.Catalog.title(data)
 	if field.fizzle.holds(entry): note=Lang.t("%s — цели больше нет")%note
 	if width<150: return
 	var body=Card.Fonts.display
-	var text=Card.Catalog.description(data).replace("\n"," ")
+	# Прибавка вида +0|+3 не разрывается переносом.
+	var text=Card.Catalog.description(data).replace("\n"," ").replace("|","\u2060|\u2060")
 	var size=19
 	var height=body.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_RIGHT,width,size).y
+	# Длинный текст мельче, иначе он закрывает числа бойцов.
+	if height>body.get_height(size)*3.5:
+		size=16
+		height=body.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_RIGHT,width,size).y
 	var left=edge-width
 	var top=400-(height+19)*.5
 	write(body,text,Rect2(left,top+body.get_ascent(size),width,height),size,Card.WHITE)

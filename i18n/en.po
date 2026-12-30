@@ -310,6 +310,30 @@ msgstr "Summon: Create The Deal\nin your hand.\nWhenever you Steal an enemy,\ngr
 msgid "Да ладно, как будто для тебя это новость."
 msgstr "Come on, like that's news to you."
 
+msgid "Стэнли"
+msgstr "Stanley"
+
+msgid "Когда я впервые за раунд\nблокирую врага с силой 4\nили меньше, верните его в руку\nи увеличьте стоимость\nна 2 Энергии."
+msgstr "The first time I block an enemy\nwith 4 or less Power each round,\nreturn it to hand and increase\nits cost by 2."
+
+msgid "Я буду внимательно следить за тобой, говнюк."
+msgstr "I'll be watching your ass closely."
+
+msgid "Стэнли!"
+msgstr "Stanley!"
+
+msgid "Поменяйте местами блокирующего\nсоюзника и Стэнли со скамейки.\nЕсли Стэнли там нет, дайте\nсоюзнику +0|+3 до конца раунда."
+msgstr "Swap a blocking ally with\nStanley from your bench.\nIf he isn't there, give the ally\n+0|+3 this round."
+
+msgid "Поздравляю, сосунок. Ты первый, кто уйдёт сегодня."
+msgstr "Congrats, sucka. You're the first one to leave tonight."
+
+msgid "Выберите блокирующего союзника"
+msgstr "Choose a blocking ally"
+
+msgid "В руку"
+msgstr "To Hand"
+
 msgid "Сделка"
 msgstr "The Deal"
 

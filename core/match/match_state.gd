@@ -32,12 +32,14 @@ signal drawn(kind)
 signal card_fetched(source)
 # Карта не поместилась в руку. source пуст при обычном доборе. from_field — карта создана или возвращена бойцом source.
 signal card_burned(side,kind,grants,source,from_field)
-# Карту создал эффект бойца: в колоде её не было.
+# Карта пришла в руку не из колоды: её создал боец или вернули с поля вместо самого бойца.
 signal card_created(source)
 # Сторона постоянно усилила своих бойцов на поле, в руке и в колоде.
 signal strengthened(side)
 # Постоянные прибавки получили карты в колоде: там есть подходящие бойцы.
 signal deck_strengthened(source,grant)
+# Способность возвращает бойца в руку. Приходит до card_created или card_burned.
+signal returning(unit)
 signal card_removed(index)
 # Мимолётная карта игрока не сыграна и исчезает из руки в конце раунда.
 signal card_expired(index)
@@ -386,12 +388,18 @@ func add_to_hand(side,kind,event,grants=[],source=null):
 	if !side: drawn.emit(kind)
 	return true
 
-func recall(unit):
+# Карта возвращается хозяину без ранений и эффектов. Способность source достаёт бойца и из боя,
+# surcharge удорожает карту до её розыгрыша.
+func recall(unit,source=null,surcharge=0):
 	for i in units.size():
 		if !is_same(units[i],unit): continue
-		if unit.lane>=0: return false
+		if unit.lane>=0 and source==null: return false
 		units.remove_at(i)
-		add_to_hand(unit.get("home",unit.side),unit.card_id,"recall",[],unit)
+		# Отметка нужна прогнозу: он показывает бойца на прежнем месте.
+		unit.recalled=true
+		var grants=[{"kind":source.card_id,"discount":-surcharge,"power":0,"health":0}] if surcharge else []
+		if source!=null: returning.emit(unit)
+		if add_to_hand(unit.get("home",unit.side),unit.card_id,"recall",grants,unit) and source!=null: card_created.emit(unit)
 		return true
 	return false
 
@@ -449,6 +457,10 @@ func can_enter(u):
 		return group(round_owner,true).any(func(a): return valid_block_slot(u,a.lane))
 	return group(u.side,true).size()<MAX_UNITS
 
+# Боец стоит в защите: назначен сам или вызван принудительно.
+func blocking(u):
+	return u.lane>=0 and u.side!=round_owner
+
 func unit_at_lane(side,lane):
 	for unit in units:
 		if unit.side==side and unit.lane==lane: return unit
@@ -486,7 +498,7 @@ func enough_targets(data,side):
 	if team==ANY_TARGET: return true
 	var missing=data.targets
 	for u in units:
-		if u.life<=0 or (team!=ANY_FIGHTER and u.side!=team): continue
+		if !suits_spell(u,data,team): continue
 		missing-=1
 		if missing==0: return true
 	return false
@@ -522,11 +534,15 @@ func valid_target(unit,side):
 	if unit is int: return side==ANY_TARGET and unit in [0,1]
 	return units.any(func(u): return is_same(u,unit) and (side in [ANY_TARGET,ANY_FIGHTER] or u.side==side) and u.life>0)
 
+# Цель заклинания с учётом его условий: «Стэнли!» действует только на блокирующего.
+func suits_spell(unit,data,side):
+	return valid_target(unit,side) and (!data.get("blocker",false) or blocking(unit))
+
 func valid_targets(targets,data,caster):
 	if targets.size()!=data.targets: return false
 	var side=target_side(data,caster)
 	for i in data.targets:
-		if !valid_target(targets[i],side): return false
+		if !suits_spell(targets[i],data,side): return false
 		for j in i:
 			if is_same(targets[i],targets[j]): return false
 	return true
@@ -694,7 +710,7 @@ func affected(entry):
 	if data.has("allies"):
 		return units.filter(func(u): return u.side==entry.side and u.life>0 and (data.allies=="all" or data.allies in card_data(u.card_id).factions))
 	var team=target_side(data,entry.side)
-	return entry.targets.filter(func(u): return valid_target(u,team))
+	return entry.targets.filter(func(u): return suits_spell(u,data,team))
 
 # Цели исчезли, заклинание сработает впустую.
 func fizzles(entry):
@@ -727,6 +743,12 @@ func resolve_offer(entry,unit):
 		Abilities.stun(self,entry,unit)
 		heal_reputation(entry.side,offer.heal,entry)
 
+# Боец с этой картой, готовый выйти со скамейки: первый слева. Оглушённый войти в бой не может.
+func on_call(side,card_id):
+	for u in group(side):
+		if u.card_id==card_id and u.life>0 and !u.stunned: return u
+	return null
+
 func apply_spell(entry):
 	if fizzles(entry): return
 	var data=card_data(entry.kind)
@@ -742,6 +764,11 @@ func apply_spell(entry):
 		if preview_only and !entry.has("accepted"): live[0].uncertain=true
 		else: resolve_offer(entry,live[0])
 		return
+	if data.has("call"):
+		var caller=on_call(entry.side,data.call)
+		if caller!=null:
+			swap_places(caller,live[0])
+			return
 	# Урон получают все сразу. Гибели обрабатываем, когда ранения уже нанесены.
 	if data.has("target_damage"):
 		for u in live:
@@ -803,6 +830,8 @@ func forecast():
 	sim.hp=hp.duplicate()
 	sim.excess_damage=excess_damage.duplicate()
 	sim.units=units.duplicate(true)
+	# Обмен местами и возврат в руку меняют список, а поле сверяет бойцов по прежнему порядку.
+	var shown=sim.units.duplicate()
 	sim.hand=hand.duplicate()
 	sim.enemy_hand=enemy_hand.duplicate()
 	sim.decks=decks.duplicate(true)
@@ -844,7 +873,7 @@ func forecast():
 		sim.check_result()
 	# Оставляем погибших на местах для показа результата.
 	return {"hp":sim.hp,"displayed_hp":[sim.displayed_hp(0),sim.displayed_hp(1)],
-		"units":sim.units,"ending":sim.ending}
+		"units":shown+sim.units.filter(func(u): return !shown.any(func(v): return is_same(u,v))),"ending":sim.ending}
 
 func can_challenge(u):
 	return u!=null and u.lane>=0 and can_attack(u.side) and can_arrange(u) and Abilities.has_skill(u,"Выбор противника")
@@ -881,7 +910,11 @@ func challenge(u,enemy):
 func return_to_bench(u):
 	if u.lane<0 or !can_arrange(u): return false
 	if phase==Phase.ACTION: withdraw_attacker(u)
-	else: u.lane=-1
+	else:
+		u.lane=-1
+		# Заклинание, которому нужен блокирующий, возвращается в руку вместе со снятым блоком.
+		for i in range(pending.size()-1,-1,-1):
+			if card_data(pending[i].kind).get("blocker",false) and pending[i].targets.any(func(v): return is_same(u,v)): cancel_spell(i)
 	return true
 
 func withdraw_attacker(u):
@@ -946,6 +979,11 @@ func prepare_combat():
 	if ending or stack or phase!=Phase.LOCKED: return []
 	phase=Phase.STRIKES
 	return Combat.prepare(self)
+
+# До пары дошла очередь: сначала срабатывает способность блокирующего. false, если атакующий ушёл и удара не будет.
+func engage(striker,victim):
+	if victim!=null and striker.life>0 and victim.life>0: Abilities.trigger(self,"block",victim)
+	return units.any(func(u): return is_same(u,striker))
 
 func hit(striker,victim):
 	Combat.hit(self,striker,victim)
@@ -1015,6 +1053,7 @@ func _next_round():
 		var before=Vector2i(u.power,u.life)
 		u.barrier=false
 		u.stunned=false
+		u.erase("block_spent")
 		var data=card_data(u.card_id)
 		u.power=data.attack+u.granted_power
 		if u.round_health: u.life=mini(u.life,data.health+u.granted_health)

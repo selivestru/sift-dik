@@ -66,5 +66,6 @@ static func impact(game,source,target,mutual):
 	return amounts
 
 static func hit(game,striker,victim):
+	if !game.engage(striker,victim): return
 	for step in steps(striker,victim):
 		if can_strike(step): impact(game,step[0],step[1],step[2])

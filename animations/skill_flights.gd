@@ -122,19 +122,22 @@ func burn_wait(source):
 
 func create(source):
 	var card=null if source.side else field.hand.back()
+	if field.departure(source)!=null:
+		field.recalls.start(source,card,field.departure_wait(source))
+		return
 	if card!=null: card.hide()
 	fetches.append({"side":source.side,"card":card,"from":field.unit_center(source),"wait":CREATE_WAIT,"age":0.0,"time":CREATE,"cheaper":false})
 	field.dirty=true
 
 func creating():
-	return fetches.any(func(f): return f.has("from")) or field.hand_burn.creating()
+	return field.recalls.blocking() or fetches.any(func(f): return f.has("from")) or field.hand_burn.creating()
 
 # Карта ещё в колоде или не создана: в руке для неё пока нет места.
 func undrawn(card):
-	return fetches.any(func(f): return f.wait>0 and is_same(f.card,card))
+	return field.recalls.hiding(card) or fetches.any(func(f): return f.wait>0 and is_same(f.card,card))
 
 func undrawn_count(side):
-	return fetches.filter(func(f): return f.wait>0 and f.side==side).size()
+	return fetches.filter(func(f): return f.wait>0 and f.side==side).size()+field.recalls.waiting(side)
 
 # Созданные карты не меняют число карт в колоде.
 func leaving_deck(side):

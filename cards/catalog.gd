@@ -49,13 +49,15 @@ const SARAH = 44
 const DEAL = 45
 const ACCEPT = 46
 const REFUSE = 47
+const STANLEY = 48
+const STANLEY_CALL = 49
 const PATHS = [CHICK, NEUTRAL, DIK]
 const COIN_SIDES = [DEER, BEE]
 const ANSWERS = [ACCEPT, REFUSE]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
-	[TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
+	[STANLEY, STANLEY_CALL], [TRIAD, TREMOLO], [TRIAD, MAYA], [TRIAD, JOSY], [ARIET, LICE], [NICK, SECRETS],
 	[TOMMY, GUESTS], [TOMMY, GUESTS_ALT], [TOMMY, JAW_PUNCH],
 	[BEING_A_DIK, TREMOLO], [BEING_A_DIK, DEREK], [JAMIE, WATERING], [JAMIE, LEMON], [JACOB, DEFEND],
 	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW],
@@ -248,7 +250,16 @@ static var _cards = {
 		"reputation_strike":[{"target":"self","effect":"create_card","card":DEAL}]}},
 	DEAL: deal("Сделка","Противник может взять 3 Энергии,\nчтобы вы переманили его бойца\nв этом раунде. Иначе Оглушите\nбойца и восстановите 3 Репутации.",{"offer":{"energy":3,"heal":3}}),
 	ACCEPT: deal("Согласиться","Получите 3 Энергии и позвольте\nпротивнику переманить бойца\nдо конца раунда.",{"base":DEAL}),
-	REFUSE: deal("Отказаться","Боец получает Оглушение,\nа противник восстанавливает\n3 ед. своей Репутации.",{"base":DEAL})
+	REFUSE: deal("Отказаться","Боец получает Оглушение,\nа противник восстанавливает\n3 ед. своей Репутации.",{"base":DEAL}),
+	STANLEY: {"name":"Стэнли","portrait_x":0.56,"art":"stanley","energy":5,"factions":["purple_rose"],"rarity":"Эпическая",
+	"quote":"Я буду внимательно следить за тобой, говнюк.",
+	"attack":4,"health":6,"keywords":["Стойкость"],
+	"description":"Когда я впервые за раунд\nблокирую врага с силой 4\nили меньше, верните его в руку\nи увеличьте стоимость\nна 2 Энергии.",
+	"triggers":{"block":[{"target":"blocked_enemy","max_power":4,"once":true,"effect":"recall","surcharge":2}]}},
+	STANLEY_CALL: {"name":"Стэнли!","art":"stanley_call","energy":3,"factions":["purple_rose"],"rarity":"Редкая",
+	"quote":"Поздравляю, сосунок. Ты первый, кто уйдёт сегодня.",
+	"speed":"Быстрое","targets":1,"blocker":true,"call":STANLEY,"health_bonus":3,
+	"description":"Поменяйте местами блокирующего\nсоюзника и Стэнли со скамейки.\nЕсли Стэнли там нет, дайте\nсоюзнику +0|+3 до конца раунда."}
 }
 
 # Два варианта отличаются только иллюстрацией.

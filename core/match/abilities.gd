@@ -244,6 +244,17 @@ static func trigger(game,event,source,data=null,other=null,chosen=[]):
 		if rule.has("summoned") and (other==null or other.card_id!=rule.summoned): continue
 		if event=="ally_play" and rule.has("faction") and rule.faction not in Catalog.lookup(other.card_id).factions: continue
 		if rule.get("alone",false) and game.group(source.side,true).size()!=1: continue
+		# Способность «впервые за раунд» тратится только на подходящего врага. Отметку снимает _next_round.
+		if rule.target=="blocked_enemy":
+			var enemy=game.unit_at_lane(1-source.side,source.lane)
+			if enemy==null or enemy.life<=0 or enemy.power>rule.max_power: continue
+			if rule.get("once",false):
+				if source.get("block_spent",false): continue
+				source.block_spent=true
+			match rule.effect:
+				"recall": game.recall(enemy,source,rule.get("surcharge",0))
+				_: assert(false,"Неизвестный эффект")
+			continue
 		if event in ["ally_summon","ally_play"]: game.responded.emit(source)
 		if event=="reputation_heal": game.healing_answered.emit(source)
 		# Целей, выбранных игроком, может быть несколько или ни одной.
