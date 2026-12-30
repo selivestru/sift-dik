@@ -289,8 +289,16 @@ func ui():
 		f.confirm()
 		var rows=[]
 		var again=false
+		var waited=false
+		var heard=[]
+		var listen=func(kind): heard.append(kind)
+		f.sounds.played.connect(listen)
 		for i in 900:
 			await process_frame
+			# Пока трещина бежит, число Тарана ещё не вычтено.
+			if f.ram.pending(1):
+				waited=true
+				check(f.reputation_look(1).value==g.hp[1]+1 and f.overflow_hit==0)
 			for h in f.flights.impacts:
 				if h.target is int and h.row not in rows: rows.append(h.row)
 			if !f.busy:
@@ -298,6 +306,9 @@ func ui():
 				again=true
 				f.confirm()
 		check(g.hp[1]==(19 if wall else 13) and rows==([0] if wall else [0,1]))
+		check(waited and f.ram.pending(1)==0 and f.reputation_look(1).value==g.hp[1])
+		check(heard.count("ram")==1 and heard.count("nexus")==(0 if wall else 1) and !heard.has("overwhelm"))
+		f.sounds.played.disconnect(listen)
 	table.queue_free()
 	await process_frame
 

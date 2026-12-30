@@ -17,6 +17,8 @@ signal damage_dealt(target,amount)
 signal stun_applied(source,target,previous_lane)
 signal toughness_blocked(unit)
 signal barrier_broken(unit)
+# Сразу после сигнала придёт урон Репутации от Тарана.
+signal rammed(source,charges)
 signal perished(unit)
 signal unit_boosted(source,target,bonus,barrier,had_barrier)
 # Боец потерял часть атаки или здоровья не от урона: спали усиления.

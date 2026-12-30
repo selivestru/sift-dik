@@ -26,6 +26,7 @@ const PRICK=preload("res://audio/sfx/prick.wav")
 const FLURRY=preload("res://audio/sfx/flurry.wav")
 const BUFF=preload("res://audio/sfx/buff.wav")
 const FURY=preload("res://audio/sfx/fury.wav")
+const RAM=preload("res://audio/sfx/ram.wav")
 const DEBUFF=preload("res://audio/sfx/debuff.wav")
 const TOUGHNESS_GAIN=preload("res://audio/sfx/toughness_gain.wav")
 const TOUGHNESS_BLOCK=preload("res://audio/sfx/toughness_block.wav")
@@ -35,7 +36,7 @@ const SPELL_PLAY=preload("res://audio/sfx/spell_play.wav")
 const UNIT_LAND=preload("res://audio/sfx/unit_land.wav")
 const STREAMS={"unit":UNIT,"nexus":NEXUS,"overwhelm":OVERWHELM,"snow":SNOW,"low_blow":LOW_BLOW,"shockwave":SHOCKWAVE,"being_a_dik":BEING_A_DIK,"ephemeral_death":EPHEMERAL_DEATH,
 	"draw_player":DRAW_PLAYER,"draw_opponent":DRAW_OPPONENT,"card_grab":CARD_GRAB,"attune":ATTUNE,"countdown":COUNTDOWN,"spell_fizzle":SPELL_FIZZLE,"reputation":REPUTATION,"heal":HEAL,
-	"water_shot":WATER_SHOT,"water_ricochet":WATER_RICOCHET,"coin_toss":COIN_TOSS,"prick":PRICK,"flurry":FLURRY,"buff":BUFF,"debuff":DEBUFF,"fury":FURY,
+	"water_shot":WATER_SHOT,"water_ricochet":WATER_RICOCHET,"coin_toss":COIN_TOSS,"prick":PRICK,"flurry":FLURRY,"buff":BUFF,"debuff":DEBUFF,"fury":FURY,"ram":RAM,
 	"toughness_gain":TOUGHNESS_GAIN,"toughness_block":TOUGHNESS_BLOCK,
 	"hand_grab":HAND_GRAB,"card_play":CARD_PLAY,"spell_play":SPELL_PLAY,"unit_land":UNIT_LAND}
 # Эти записи тише остальных. Пики файлов 0,45 и 0,38, у being_a_dik 0,41, у добора 0,17 и 0,06, у захвата 0,43, у Эзотерики 0,24, у раскола заклинания 0,50, поэтому усиление не даёт искажений. Щелчок Отсчёта слышен каждый раунд, поэтому приглушён. У усиления пик 0,79, его приглушаем, снятие с пиком 0,41 чуть поднимаем. Ярость с пиком 0,80 приглушена: она звучит поверх удара. Получение Стойкости приглушено, а отклик на удар громче: его не должен перекрывать сам удар.

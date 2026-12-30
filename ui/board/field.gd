@@ -101,6 +101,8 @@ var unit_cut=preload("res://animations/unit_cut.gd").new()
 var fizzle=preload("res://animations/spell_fizzle.gd").new()
 var heals=preload("res://animations/unit_heal.gd").new()
 var fury=preload("res://animations/fury.gd").new()
+# Таран: трещина от удара до круга Репутации.
+var ram=preload("res://animations/ram.gd").new()
 var toss=preload("res://animations/coin_toss.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
@@ -253,6 +255,10 @@ func _ready():
 	add_child(heals)
 	fury.field=self
 	add_child(fury)
+	ram.field=self
+	add_child(ram)
+	add_child(ram.ground)
+	move_child(ram.ground,0)
 	add_child(wave.ground)
 	move_child(wave.ground,0)
 	unit_cut.field=self
@@ -274,6 +280,7 @@ func _ready():
 	badges.z_index=flights.z_index+2
 	game.unit_boosted.connect(flights.boost)
 	game.enraged.connect(fury.start)
+	game.rammed.connect(ram.start)
 	game.reputation_restored.connect(flights.heal)
 	game.unit_restored.connect(heals.start)
 	game.responded.connect(flights.respond)
@@ -396,6 +403,7 @@ func clear_board():
 	flights.clear()
 	heals.clear()
 	fury.clear()
+	ram.clear()
 	deck_boost.clear()
 	hand_burn.clear()
 	prices.clear()
@@ -976,6 +984,7 @@ func _process(delta):
 	flights.coin.advance()
 	heals.advance(delta)
 	fury.advance(delta)
+	ram.advance(delta)
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	prices.advance(delta)
@@ -1130,6 +1139,7 @@ func surrender():
 	flights.clear()
 	heals.clear()
 	fury.clear()
+	ram.clear()
 	deck_boost.clear()
 	hand_burn.clear()
 	prices.clear()
@@ -1352,7 +1362,7 @@ func apply_hit():
 	var target_side=1-striker.side
 	var before=game.displayed_hp(target_side)
 	game.Combat.impact(game,striker,victim,mutual)
-	overflow_hit=before-game.displayed_hp(target_side) if victim!=null else 0
+	overflow_hit=before-game.displayed_hp(target_side)-ram.fresh() if victim!=null else 0
 	# Удар с излишком Пробивания звучит одной записью: и по бойцу, и по Репутации.
 	sounds.play("nexus" if victim==null else "overwhelm" if overflow_hit>0 else "unit")
 	struck.emit(striker.lane,target_side,victim==null)
@@ -1430,7 +1440,7 @@ func draw_burst(point,direct):
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or parts.plate.blocking() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or fury.blocking() or flights.styles.silencing() or flights.styles.blocking()
+	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or parts.plate.blocking() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or fury.blocking() or ram.blocking() or flights.styles.silencing() or flights.styles.blocking()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1551,7 +1561,7 @@ func continue_exchange():
 			for step in game.Combat.steps(pair[0],pair[1]):
 				if surrendered: return
 				if game.Combat.can_strike(step): await strike(step[0],step[1],step[2])
-				while fury.blocking() and !surrendered: await get_tree().process_frame
+				while (fury.blocking() or ram.blocking()) and !surrendered: await get_tree().process_frame
 				while flights.creating() and !game.ending: await get_tree().process_frame
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
@@ -1804,7 +1814,7 @@ func resources(side):
 	var dir=-1 if side else 1
 	var y=400+dir*100
 	var color=ROSE if side else SKY
-	var p=reputation_pos(side)+flights.shake(side)+flights.coin.jolt(side)
+	var p=reputation_pos(side)+flights.shake(side)+flights.coin.jolt(side)+ram.jolt(side)
 	if striker!=null and (victim==null or overflow_hit>0) and side!=striker.side and impact_age<IMPACT_TIME:
 		ring(p,52+impact_age*60,Color(ROSE,.4*(1-impact_age/IMPACT_TIME)),Color(ROSE,1-impact_age/IMPACT_TIME))
 	ring(p,49,Color("122235"),color if active_side==side else EDGE,2)
@@ -2127,7 +2137,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+fury.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+recalls.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+fury.push(u)+ram.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+recalls.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null

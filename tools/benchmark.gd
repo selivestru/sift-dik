@@ -153,6 +153,22 @@ func run():
 	for unit in game.units: game.Abilities.enrage(game,unit)
 	while field.fury.active: await frame()
 	report("fury")
+	# Трещины Тарана подряд через полное поле, соседние накладываются.
+	field.clear_board()
+	game.clear_match(0)
+	for side in 2:
+		for i in 6: game.spawn(side,C.CALEB if side==0 else C.STANLEY)
+	for unit in game.group(0): game.enter_combat(unit)
+	await create_timer(.8).timeout
+	begin()
+	field.strike_direction=Vector2.UP
+	for i in 3:
+		field.ram.start(game.group(0,true)[i*2],1)
+		game.damage_reputation(1,1)
+		var began=Time.get_ticks_msec()
+		while Time.get_ticks_msec()-began<900: await frame()
+	while field.ram.active: await frame()
+	report("ram")
 	# Жетоны Репутации у обеих сторон, по два подряд.
 	field.clear_board()
 	game.clear_match(0)

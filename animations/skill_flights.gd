@@ -220,11 +220,12 @@ func damage(source,victim,origin):
 	flight.age=LAUNCH
 	flight.duration_scale=styles.PACE[style]
 
-func impact(target,amount):
-	if target is int and styles.water.hold_reputation(target,amount): return
+# above — число встаёт над теми, что ещё видны у той же цели.
+func impact(target,amount,above=false):
+	if target is int and (styles.water.hold_reputation(target,amount) or (!above and field.ram.hold(target,amount))): return
 	var p=field.reputation_pos(target) if target is int else field.unit_center(target)
-	# Удар и Таран снимают Репутацию одновременно: числа встают друг над другом.
-	var row=impacts.filter(func(h): return target is int and is_same(h.target,target) and h.age==0).size()
+	# Числа одного момента встают друг над другом. Таран приходит позже удара, но его число ещё на месте.
+	var row=impacts.filter(func(h): return target is int and is_same(h.target,target) and (above or h.age==0)).size()
 	impacts.append({"target":target,"amount":amount,"row":row,"pos":p,"age":0.0,"seed":randf(),
 		"style":styles.fresh_style(target)})
 	# Погибшего от воды бойца смывает water_shot.gd.
@@ -348,7 +349,7 @@ func visible_reputation(side,current):
 	for f in active:
 		if f.kind==Kind.HEAL and f.source.side==side and f.age<Coin.HIT:
 			return f.previous
-	return current+styles.water.pending(side)
+	return current+styles.water.pending(side)+field.ram.pending(side)
 
 func charging_spell():
 	for f in active:

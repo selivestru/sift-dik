@@ -57,7 +57,9 @@ static func impact(game,source,target,mutual):
 static func ram(game,source):
 	if source.side!=game.attacker() or source.power<=0: return
 	var charges=Abilities.charges(source,"Таран")
-	if charges: game.damage_reputation(1-source.side,charges)
+	if !charges: return
+	game.rammed.emit(source,charges)
+	game.damage_reputation(1-source.side,charges)
 
 # Поединок вне боя: оба бьют одновременно, навыки атакующего не действуют.
 static func duel(game,source,target):
