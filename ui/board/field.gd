@@ -532,14 +532,17 @@ func opponent_action():
 			var options=game.Abilities.choices(game.card_data(game.enemy_hand[index]))
 			if options:
 				busy=true
+				sounds.play("card_play")
 				choice.open(index,target,1,options,Opponent.choose(game,options))
 				return
 			if target!=null:
 				busy=true
+				sounds.play("card_play")
 				swap.open(index,1,target)
 				swap.chosen=Opponent.choose_allies(game,game.card_data(game.enemy_hand[index]),target)
 				return
 		if game.play(index,target,1,-1,Opponent.choose_allies(game,game.card_data(game.enemy_hand[index]) if index>=0 else {})):
+			sounds.play("unit_land")
 			enemy_summon_round=game.turn
 			tell("Ваш ход")
 			schedule_turn()
@@ -1092,17 +1095,23 @@ func can_play(c):
 func play(c):
 	if !DROP_ZONE.has_point(pointer): return
 	if c.spell:
-		spells.select_card(hand.find(c))
+		var slot=hand.find(c)
+		if !spells.can_pick(slot): return
+		sounds.play("spell_play")
+		spells.select_card(slot)
 		return
 	if !game.affordable(c.data):
 		tell("Недостаточно энергии")
 		return
 	if game.needs_replacement(0) and can_play(c):
 		replacement=c
+		sounds.play("card_play")
 		swap.open(hand.find(c))
 		dirty=true
 		return
-	if bench_slot>=0: commit_card(c,null)
+	if bench_slot>=0 and can_play(c):
+		sounds.play("card_play")
+		commit_card(c,null)
 
 func finish_choice(index,target,side,form):
 	busy=false
@@ -1165,7 +1174,9 @@ func finish_pick(index,target,chosen):
 	swap.landing=picker.CENTER
 	var played=game.play(index,null,0,-1,chosen)
 	swap.landing=null
-	if played: schedule_turn()
+	if played:
+		sounds.play("unit_land")
+		schedule_turn()
 
 func place(u):
 	if u.side:
@@ -1332,7 +1343,7 @@ func enemy_spell_response():
 	var targets=game.group(0,true)+game.group(0)
 	for target in targets:
 		if target.life>0 and !target.stunned:
-			game.play(game.enemy_hand.find(Card.Catalog.LOW_BLOW),target,1)
+			if game.play(game.enemy_hand.find(Card.Catalog.LOW_BLOW),target,1): sounds.play("spell_play")
 			return
 
 func continue_exchange():
@@ -1513,12 +1524,14 @@ func handle(e):
 			if c.spell:
 				if !spells.can_pick(hover): return
 				drag=c
+				sounds.play("hand_grab")
 				update_focus()
 				return
 			if game.phase!=MatchState.Phase.ACTION or game.pending or game.group(0,true):
 				reject("Сначала завершите текущее действие")
 				return
 			drag=c
+			sounds.play("hand_grab")
 		elif focus!=null and focus.side==1 and game.can_attack(0) and (focus.forced or game.group(0,true).any(func(a): return game.can_force(a,focus))):
 			drag=focus
 		elif focus!=null and focus.side==0:

@@ -126,6 +126,7 @@ func land():
 
 # Вспышка скрывает превращение карты в бойца. Её же даёт выбор формы.
 func flash(spot):
+	field.sounds.play("unit_land")
 	flash_rect=Rect2(spot-seat_size()*.5,seat_size())
 	flash_age=0.0
 	light.queue_redraw()

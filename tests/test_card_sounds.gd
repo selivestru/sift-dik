@@ -173,8 +173,52 @@ func counting():
 	await new_round()
 	check(heard==[FOE,OWN,"ephemeral_death","countdown"])
 
+func mouse(point,pressed=null):
+	var e
+	if pressed==null: e=InputEventMouseMotion.new()
+	else:
+		e=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_LEFT
+		e.pressed=pressed
+	e.position=f.to_global(point)
+	f.handle(e)
+
+# Берёт карту из руки мышью и отпускает в указанной точке.
+func drag_card(kind,drop):
+	var index=f.game.hand.find(kind)
+	await create_timer(.6).timeout
+	f.pointer=Vector2(f.hand_x(index,false),f.area.end.y-20)
+	f.update_focus()
+	f.hover=index
+	mouse(f.pointer,true)
+	mouse(drop)
+	mouse(drop,false)
+
+# Взятие из руки, розыгрыш и приземление. Возвращённая в руку карта не разыгрывается.
+func playing():
+	await board()
+	await drag_card(C.LILY,Vector2(640,f.area.end.y-20))
+	check(heard==["hand_grab"])
+	heard.clear()
+	await drag_card(C.LILY,f.DROP_ZONE.get_center())
+	check(heard==["hand_grab","card_play"])
+	await until(func(): return !f.deployment.active())
+	check(heard==["hand_grab","card_play","unit_land"])
+	# Заклинание звучит короче бойца.
+	await board()
+	await drag_card(C.SNOW,f.DROP_ZONE.get_center())
+	check(heard==["hand_grab","spell_play"])
+	f.spells.clear_selection()
+	# Боец соперника без перелёта карты только приземляется.
+	await board()
+	f.game.priority=1
+	f.game.enemy_hand[0]=C.LILY
+	f.enemy_summon_round=-1
+	f.opponent_action()
+	check(heard==["unit_land"])
+
 func run():
-	Engine.time_scale=3
+	Engine.time_scale=4
 	var table=load("res://table.tscn").instantiate()
 	root.add_child(table)
 	table.set_process_input(false)
@@ -187,5 +231,6 @@ func run():
 	await grabbing()
 	await attuning()
 	await counting()
+	await playing()
 	if !failed: print("PASS card_sounds")
 	quit(int(failed))

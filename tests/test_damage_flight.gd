@@ -118,6 +118,6 @@ func run():
 	while f.busy: await process_frame
 	check(g.ending=="Поражение" and !fx.active and !fx.impacts)
 	# Бросок соперника по Репутации звучит так же.
-	check(heard==["snow"])
+	check(heard==["spell_play","snow"])
 	if !failed: print("PASS damage_flight")
 	quit(int(failed))

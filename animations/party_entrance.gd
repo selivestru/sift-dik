@@ -30,7 +30,9 @@ func advance(delta):
 	if !entries: return
 	for i in range(entries.size()-1,-1,-1):
 		var e=entries[i]
+		var flying=e.age-e.delay<LAND
 		e.age+=delta
+		if flying and e.age-e.delay>=LAND: field.sounds.play("unit_land")
 		if e.age-e.delay>=DURATION or !field.game.units.any(func(u): return is_same(u,e.unit)):
 			entries.remove_at(i)
 		# Пока карта не видна, она уже стоит на своей позиции в ряду.

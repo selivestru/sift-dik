@@ -251,7 +251,9 @@ func cast_burst(index,victims,side,entry=null):
 	casting=entry
 	field.busy=true
 	field.dirty=true
-	if side: show_preview(entry.kind,Vector2(930,390))
+	if side:
+		field.sounds.play("spell_play")
+		show_preview(entry.kind,Vector2(930,390))
 	await get_tree().create_timer(OPPONENT_HOLD if side else PLAYER_HOLD,false).timeout
 	if !is_same(casting,entry): return
 	preview.hide()
