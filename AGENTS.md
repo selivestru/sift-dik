@@ -20,6 +20,7 @@
 | Карта, подсказки, ПКМ | UI_DESIGN.md | `ui/cards/`, `ui/menus/card_fan.gd`, `effects_panel.gd` | card_layout, card_fan, live_view |
 | Экраны, настройки, плеер | MENUS.md | `ui/menus/`, `ui/board/music_player.gd`, `audio/playlist.gd` | menu, pause, music_player, playlist |
 | Язык, перевод, цитаты | MENUS.md, ADDING_CARDS.md | `i18n/`, `ui/menus/language_screen.gd` | language |
+| Загрузчик, обновления, релиз | RELEASE.md | `launcher/`, `tools/release.py`, `export_presets.cfg` | launcher, playlist |
 | Анимации, звук, шейдеры | ANIMATIONS.md | `animations/`, `shaders/`, `ui/board/skill_effects.gd`, `audio/hit_sounds.gd` | card_draw, *_flight, hit_sounds |
 
 Перед новым или переделанным эффектом прочитай «Какими должны быть эффекты» в `docs/ANIMATIONS.md`.
@@ -75,5 +76,5 @@ if (-not (Test-Path -LiteralPath $godot)) { $godot = "D:\Godot_v4.8\Godot_v4.8-s
 
 - При изменении правил, интерфейса или карт обнови профильный документ. В конце этапа обнови строку «Сейчас» выше.
 - UTF-8, табуляция в GDScript, четыре пробела в Python. Имена `snake_case`, константы `UPPER_SNAKE_CASE`.
-- Включай в Git `.uid`, `.import` и `audio/sfx/`. Исключай `.godot/`, `SiftDIK.exe` и песни `audio/playlist/`.
+- Включай в Git `.uid`, `.import` и `audio/sfx/`. Исключай `.godot/`, `SiftDIK.exe`, `release/` и песни `audio/playlist/`.
 - Коммиты по Conventional Commits на английском (`feat(cards): add a new fighter`). Не отправляй без явной просьбы. В PR укажи изменения, связанные задачи и проверки. Для визуальных правок приложи скриншот или видео.

@@ -5,6 +5,7 @@ signal play(deck)
 signal changed
 signal volume_changed(percent)
 signal effects_changed(percent)
+signal update_accepted
 
 const Browser=preload("res://ui/menus/card_browser.gd")
 const VolumeSlider=preload("res://ui/volume_slider.gd")
@@ -53,6 +54,9 @@ var faction_caption
 var preview
 var preview_id=-1
 var deck_scroll
+# Что вышло: "update" — новая версия игры, "launcher" — новый SiftDIK.exe. Сообщает загрузчик.
+var news=""
+var notice
 
 func _ready():
 	library.load_local()
@@ -286,6 +290,25 @@ func home():
 	artwork.changed.connect(func(id): hero=id)
 	artwork.start(hero)
 	navigation(true)
+	show_notice()
+
+func set_news(kind):
+	news=kind
+	if page==Page.HOME and is_node_ready(): show_notice()
+
+# Стоит только на главной, чтобы не мешать матчу и редактору колод. Внизу справа подпись карты.
+func show_notice():
+	if is_instance_valid(notice): notice.queue_free()
+	notice=null
+	if news=="": return
+	var exe=news=="launcher"
+	var extent=Vector2(440,132)
+	notice=panel(body,Rect2(Vector2(size.x-extent.x-28,28),extent),Color("0a1220f2"),GOLD,10)
+	notice.name="UpdateNotice"
+	notice.mouse_filter=MOUSE_FILTER_STOP
+	label(notice,Rect2(20,12,400,32),Lang.t("Вышло обновление"),22,GOLD,true)
+	label(notice,Rect2(20,42,400,26),Lang.t("Скачайте новый SiftDIK.exe." if exe else "Перезапустите игру, чтобы установить его."),17)
+	button(notice,Rect2(20,78,400,40),Lang.t("Открыть страницу" if exe else "Перезапустить игру"),update_accepted.emit,true)
 
 func navigation(large=false):
 	var w=SIDEBAR
