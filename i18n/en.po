@@ -1241,18 +1241,3 @@ msgstr "No cards found. Try a different search."
 
 msgid "Закрытых карт пока нет"
 msgstr "No locked cards yet"
-
-msgid "Вышло обновление"
-msgstr "Update available"
-
-msgid "Перезапустите игру, чтобы установить его."
-msgstr "Restart the game to install it."
-
-msgid "Перезапустить игру"
-msgstr "Restart Game"
-
-msgid "Скачайте новый SiftDIK.exe."
-msgstr "Download the new SiftDIK.exe."
-
-msgid "Открыть страницу"
-msgstr "Open Page"

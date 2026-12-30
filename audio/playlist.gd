@@ -4,8 +4,7 @@ extends AudioStreamPlayer
 
 signal changed
 
-# Песни из исходников, скачанные загрузчиком и добавленные игроком.
-const FOLDERS=["res://audio/playlist/","user://content/songs/","user://music/"]
+const FOLDER="res://audio/playlist/"
 const FADE=.8
 const RESTART_AFTER=3.0
 
@@ -35,24 +34,13 @@ var broken={}
 func _init():
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	finished.connect(track_ended)
-
-# Зовём перед матчем: песни могли докачаться, пока игрок был в меню.
-func scan(folders=FOLDERS):
-	var found={}
-	for folder in folders:
-		if !DirAccess.dir_exists_absolute(folder): continue
-		for file in ResourceLoader.list_directory(folder) if inside(folder) else DirAccess.get_files_at(folder):
-			if file.get_extension().to_lower()=="ogg" and !found.has(file): found[file]=folder+file
-	tracks=found.values()
-
-static func inside(path):
-	return path.begins_with("res://")
+	if !DirAccess.dir_exists_absolute(FOLDER): return
+	for file in ResourceLoader.list_directory(FOLDER):
+		if file.ends_with(".ogg"): tracks.append(FOLDER+file)
 
 func _exit_tree():
 	# Начатые загрузки нужно забрать, иначе движок сообщит об утечке.
-	for path in pending:
-		if pending[path]: WorkerThreadPool.wait_for_task_completion(pending[path].task)
-		else: ResourceLoader.load_threaded_get(path)
+	for path in pending: ResourceLoader.load_threaded_get(path)
 	pending.clear()
 	cache.clear()
 	stop()
@@ -163,31 +151,19 @@ func skip():
 
 func request(path):
 	if cache.has(path) or pending.has(path) or broken.has(path): return
-	# Файлы вне игры не импортированы, их читает AudioStreamOggVorbis.
-	if !inside(path) and path.get_extension().to_lower()=="ogg":
-		var result=[]
-		var task=WorkerThreadPool.add_task(func(): result.append(AudioStreamOggVorbis.load_from_file(path)))
-		pending[path]={"task":task,"result":result}
-		return
 	if !ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path)!=OK:
 		broken[path]=true
 		return
-	pending[path]=null
+	pending[path]=true
 
 func _process(_delta):
 	for path in pending.keys():
-		var loaded=null
-		var outside=pending[path]
-		if outside:
-			if !WorkerThreadPool.is_task_completed(outside.task): continue
-			WorkerThreadPool.wait_for_task_completion(outside.task)
-			loaded=outside.result[0]
-		else:
-			var status=ResourceLoader.load_threaded_get_status(path)
-			if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
-			if status!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-				loaded=ResourceLoader.load_threaded_get(path)
+		var status=ResourceLoader.load_threaded_get_status(path)
+		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
 		pending.erase(path)
+		var loaded=null
+		if status!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			loaded=ResourceLoader.load_threaded_get(path)
 		if loaded is AudioStream:
 			if loaded is AudioStreamWAV: loaded.loop_mode=AudioStreamWAV.LOOP_DISABLED
 			elif "loop" in loaded: loaded.loop=false

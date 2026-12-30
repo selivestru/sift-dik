@@ -88,12 +88,6 @@ func _ready():
 	viewer.draw.connect(draw_viewer)
 	add_child(tooltip)
 	if !known: ask_language()
-	# Узел загрузчика есть только в маленьком SiftDIK.exe.
-	var updates=get_tree().root.get_node_or_null("Updates")
-	if updates:
-		menu.set_news(updates.news)
-		updates.announced.connect(menu.set_news)
-		menu.update_accepted.connect(updates.act)
 
 func ask_language():
 	language_screen=LanguageScreen.new()
@@ -131,9 +125,7 @@ func start_match(deck,shuffle_cards=true):
 	field.reset()
 	playlist.volume=menu.music_percent/100.0
 	# Без окна музыка не нужна: звучащий поток при выходе из теста считается утечкой.
-	if DisplayServer.get_name()!="headless":
-		playlist.scan()
-		playlist.begin()
+	if DisplayServer.get_name()!="headless": playlist.begin()
 	player.volume=menu.music_percent
 	player.close_now()
 	player.show()
