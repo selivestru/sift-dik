@@ -131,7 +131,9 @@ static func carry(unit,grants):
 
 # «Ярость»: выживший боец навсегда растёт за каждого врага, убитого его ударом.
 static func enrage(game,unit):
-	if unit.life>0 and has_skill(unit,"Ярость"): boost(game,unit,unit,1,1,true)
+	if unit.life<=0 or !has_skill(unit,"Ярость"): return
+	boost(game,unit,unit,1,1,true)
+	game.enraged.emit(unit)
 
 # Снижение стоимости вытянутой карты. Каждый живой источник действует отдельно, цена не опускается ниже 0.
 static func discounts(game,side,kind):

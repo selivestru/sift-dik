@@ -6,6 +6,8 @@ const Combat = preload("res://core/combat/combat.gd")
 signal spawned(unit)
 # Бойца призвали сразу в атаку. Сигнал приходит после spawned.
 signal reinforced(source,unit)
+# Сработала Ярость. Сигнал приходит сразу после unit_boosted.
+signal enraged(unit)
 # Заклинание поменяло местами двух союзников.
 signal places_swapped(first,second)
 # Боевой ряд полон: этот боец на поле не вышел, его только показывают.

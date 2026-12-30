@@ -100,6 +100,7 @@ var crumble=preload("res://animations/ephemeral_break.gd").new()
 var unit_cut=preload("res://animations/unit_cut.gd").new()
 var fizzle=preload("res://animations/spell_fizzle.gd").new()
 var heals=preload("res://animations/unit_heal.gd").new()
+var fury=preload("res://animations/fury.gd").new()
 var toss=preload("res://animations/coin_toss.gd").new()
 var parts=preload("res://ui/board/skill_effects.gd").new()
 var chains=preload("res://animations/chain_grab.gd").new()
@@ -250,6 +251,8 @@ func _ready():
 	move_child(coin.ground,0)
 	heals.field=self
 	add_child(heals)
+	fury.field=self
+	add_child(fury)
 	add_child(wave.ground)
 	move_child(wave.ground,0)
 	unit_cut.field=self
@@ -270,6 +273,7 @@ func _ready():
 	add_child(crowd)
 	badges.z_index=flights.z_index+2
 	game.unit_boosted.connect(flights.boost)
+	game.enraged.connect(fury.start)
 	game.reputation_restored.connect(flights.heal)
 	game.unit_restored.connect(heals.start)
 	game.responded.connect(flights.respond)
@@ -391,6 +395,7 @@ func clear_board():
 	parts.plate.clear()
 	flights.clear()
 	heals.clear()
+	fury.clear()
 	deck_boost.clear()
 	hand_burn.clear()
 	prices.clear()
@@ -810,10 +815,10 @@ func destination(u):
 
 func card_width(u):
 	var width=lerpf(95,spacing(lane_count())-LANE_GAP,u.wide) if u.wide>0.0 else 95.0
-	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)*fold(u)
+	return width*flights.styles.squash(u).x*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*fury.squash(u)*entrance.scale_of(u).x*places.scale_of(u)*crowd.scale_of(u).x*shield.squash(u)*parts.plate.squash(u)*fold(u)
 
 func unit_height(u):
-	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)*fold(u)
+	return lerpf(BENCH_HEIGHT,BATTLE_HEIGHT,u.wide)*flights.styles.squash(u).y*flights.crystal.squash(u)*flights.coin.squash(u)*heals.squash(u)*fury.squash(u)*entrance.scale_of(u).y*places.scale_of(u)*crowd.scale_of(u).y*shield.squash(u)*parts.plate.squash(u)*fold(u)
 
 func can_enter(u):
 	return !busy and u.side==0 and game.can_enter(u)
@@ -970,6 +975,7 @@ func _process(delta):
 	flights.crystal.advance()
 	flights.coin.advance()
 	heals.advance(delta)
+	fury.advance(delta)
 	deck_boost.advance(delta)
 	hand_burn.advance(delta)
 	prices.advance(delta)
@@ -1123,6 +1129,7 @@ func surrender():
 	spells.clear()
 	flights.clear()
 	heals.clear()
+	fury.clear()
 	deck_boost.clear()
 	hand_burn.clear()
 	prices.clear()
@@ -1423,7 +1430,7 @@ func draw_burst(point,direct):
 		draw_line(pos,pos+axis*fade*(9+i%4*5),Color(WHITE if i%3==0 else light,fade),2.6*fade,true)
 
 func impact_pending():
-	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or parts.plate.blocking() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or flights.styles.silencing() or flights.styles.blocking()
+	return flights.creating() or !flights.impacts.is_empty() or shield.blocking() or crumble.active() or parts.plate.blocking() or !stun_fx.hits.is_empty() or !heals.active.is_empty() or fury.blocking() or flights.styles.silencing() or flights.styles.blocking()
 
 func confirm():
 	if busy or replacement!=null or spells.selected>=0: return
@@ -1544,6 +1551,7 @@ func continue_exchange():
 			for step in game.Combat.steps(pair[0],pair[1]):
 				if surrendered: return
 				if game.Combat.can_strike(step): await strike(step[0],step[1],step[2])
+				while fury.blocking() and !surrendered: await get_tree().process_frame
 				while flights.creating() and !game.ending: await get_tree().process_frame
 		# Keep lane indices stable even when an earlier pair was defeated.
 		if game.units.any(func(u): return u.life<=0):
@@ -2119,7 +2127,7 @@ func unit_center(u):
 	var base=u.pos+crumble.shake(u)
 	if is_same(u,striker): return base+strike_offset-recoil()
 	if is_same(u,victim): return base+recoil()-(strike_offset if mutual else Vector2.ZERO)
-	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+recalls.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
+	return base+flights.shake(u)+chains.tug(u)+flights.crystal.push(u)+flights.coin.push(u)+heals.push(u)+fury.push(u)+toss.push(u)+entrance.offset(u)+places.offset(u)+recalls.offset(u)+crowd.push(u)+shield.push(u)+parts.plate.push(u)
 
 func status_layer(unit):
 	if unit.life<=0: return null

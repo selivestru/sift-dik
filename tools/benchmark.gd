@@ -144,6 +144,15 @@ func run():
 		for i in 2: game.spawn(side,C.JOSY)
 	while field.flights.active: await frame()
 	report("attune")
+	# Ярость у обеих сторон сразу.
+	field.clear_board()
+	game.clear_match(0)
+	for side in 2: game.spawn(side,C.SAGE)
+	await create_timer(.8).timeout
+	begin()
+	for unit in game.units: game.Abilities.enrage(game,unit)
+	while field.fury.active: await frame()
+	report("fury")
 	# Жетоны Репутации у обеих сторон, по два подряд.
 	field.clear_board()
 	game.clear_match(0)

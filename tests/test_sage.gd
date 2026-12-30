@@ -197,12 +197,56 @@ func shown():
 	table.queue_free()
 	await process_frame
 
+# Числа меняются на взрыве морды, следующая пара ждёт.
+func rage():
+	for side in 2:
+		var table=load("res://table.tscn").instantiate()
+		table.menu.library.path="user://test_sage_%d.cfg" % OS.get_process_id()
+		table.menu.audio_path=table.menu.library.path+".audio"
+		root.add_child(table)
+		Fixture.start(table)
+		var f=table.field
+		var g=f.game
+		g.units=[]
+		var sage=g.spawn(side,C.SAGE)
+		var prey=g.spawn(1-side,C.MAYA)
+		var next=[g.spawn(0,C.TRIAD),g.spawn(1,C.TRIAD)]
+		check(g.enter_combat(sage if side==0 else prey) and g.enter_combat(next[0]) and g.declare_attack(0))
+		check(g.enter_combat(prey if side==0 else sage,0) and g.enter_combat(next[1],1))
+		var heard=[]
+		f.sounds.played.connect(func(kind): heard.append(kind))
+		check(g.confirm_blocks(1))
+		if g.phase==g.Phase.RESPONSE: check(g.skip_response(0))
+		f.continue_exchange()
+		for i in 300:
+			if f.fury.active: break
+			await process_frame
+		check(f.fury.active.size()==1 and stats(sage)==[7,4])
+		if f.fury.active.is_empty(): return
+		var rage=f.fury.active[0]
+		var shaken=false
+		while f.fury.blocking():
+			var seen=f.flights.visible_stats(sage,Vector2i(sage.power,sage.life))
+			if rage.time<f.fury.SOUND-.03: check(!heard.has("fury"))
+			if rage.time<f.fury.HIT-.03: check(seen==Vector2i(6,3))
+			if rage.time>f.fury.HIT+.03: check(seen==Vector2i(7,4))
+			if f.fury.push(sage).length()>1: shaken=true
+			check(f.fury.push(prey)==Vector2.ZERO and next[1].life==6)
+			await process_frame
+		check(shaken and heard.count("fury")==1 and !heard.has("buff"))
+		# Сдача сразу убирает эффект.
+		f.surrender()
+		check(f.fury.active.is_empty())
+		table.queue_free()
+		await process_frame
+
 func run():
 	growth()
 	alone()
 	fury()
 	barrage()
 	await shown()
+	await rage()
 	if !failed: print("PASS sage")
 	quit(int(failed))
 
