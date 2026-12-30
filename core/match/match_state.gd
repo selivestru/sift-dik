@@ -46,6 +46,10 @@ signal surcharged(side,source)
 signal card_swapped(index,kind)
 signal delayed_applied(source,target,effect)
 signal delayed_struck(unit,amount)
+# Боец сменил сторону: его переманили или он вернулся к хозяину.
+signal defected(unit)
+# На новой стороне нет места: боец уходит с поля без гибели.
+signal turned_away(unit)
 
 const MAX_HAND=10
 const OPENING_HAND=4
@@ -216,6 +220,41 @@ func swap_places(first,second):
 	units[j]=first
 	places_swapped.emit(first,second)
 
+# Переманенный боец до конца раунда служит стороне side. Ранения и эффекты остаются при нём.
+# Призывом это не считается. При полной скамейке боец исчезает, но сделка всё равно состоялась.
+func steal(source,unit,side):
+	var room=units.filter(func(u): return u.side==side).size()<MAX_UNITS
+	units=units.filter(func(u): return !is_same(u,unit))
+	unit.effects=unit.effects.filter(func(e): return !e.get("stolen",false))
+	if room:
+		var home=unit.get("home",unit.side)
+		unit.side=side
+		unit.lane=-1
+		unit.forced=false
+		# Хозяин вернул своего бойца: в конце раунда тот никуда не уйдёт.
+		if home==side: unit.erase("home")
+		else:
+			unit.home=home
+			Abilities.record(unit,source,{"stolen":true,"temporary":true})
+		units.append(unit)
+		defected.emit(unit)
+	else: turned_away.emit(unit)
+	for ally in units:
+		if ally.side==side and ally.life>0 and !is_same(ally,unit): Abilities.trigger(self,"steal",ally,null,unit)
+
+# Сначала уходят все переманенные, поэтому встречный обмен на полных скамейках никого не вытесняет.
+func return_stolen():
+	var guests=units.filter(func(u): return u.has("home"))
+	units=units.filter(func(u): return !u.has("home"))
+	for unit in guests:
+		if units.filter(func(u): return u.side==unit.home).size()>=MAX_UNITS:
+			turned_away.emit(unit)
+			continue
+		unit.side=unit.home
+		unit.erase("home")
+		units.append(unit)
+		defected.emit(unit)
+
 func finish(result):
 	ending=result
 	record(result)
@@ -352,7 +391,7 @@ func recall(unit):
 		if !is_same(units[i],unit): continue
 		if unit.lane>=0: return false
 		units.remove_at(i)
-		add_to_hand(unit.side,unit.card_id,"recall",[],unit)
+		add_to_hand(unit.get("home",unit.side),unit.card_id,"recall",[],unit)
 		return true
 	return false
 
@@ -550,11 +589,12 @@ func play(index,target=null,side=0,choice=-1,chosen=[]):
 			if slot<0: return false
 		elif target!=null:
 			return false
-		var unit=spawn(side,choice if options else kind,slot,chosen,-1,grants_at(index,side))
-		# Разыгранный боец освобождает место в руке до добора.
+		# Разыгранный боец освобождает место в руке до своих способностей.
+		var grants=grants_at(index,side)
 		mana[side]-=cost
 		surcharges[side]=[]
 		remove_card(index,side)
+		var unit=spawn(side,choice if options else kind,slot,chosen,-1,grants)
 		Abilities.trigger(self,"play",unit,data,null,chosen)
 		for ally in units:
 			if ally.side==side and ally.life>0 and !is_same(ally,unit): Abilities.trigger(self,"ally_play",ally,null,unit)
@@ -667,6 +707,26 @@ func flip_coin(entry):
 	if !entry.has("landed"): entry.landed=Abilities.choices(card_data(entry.kind)).pick_random()
 	return entry.landed==entry.choice
 
+# Заклинание ждёт, согласится ли противник. Если цель исчезла, спрашивать не о чем.
+func awaiting_offer(entry):
+	return card_data(entry.kind).has("offer") and !entry.has("accepted") and !fizzles(entry)
+
+func answer_offer(entry,accepted):
+	if ending or phase!=Phase.RESOLVING or !stack or !is_same(stack.back(),entry) or !awaiting_offer(entry): return false
+	entry.accepted=accepted
+	record("offer",1-entry.side)
+	history.back().accepted=accepted
+	return true
+
+func resolve_offer(entry,unit):
+	var offer=card_data(entry.kind).offer
+	if entry.accepted:
+		mana[1-entry.side]+=offer.energy
+		steal(entry,unit,entry.side)
+	else:
+		Abilities.stun(self,entry,unit)
+		heal_reputation(entry.side,offer.heal,entry)
+
 func apply_spell(entry):
 	if fizzles(entry): return
 	var data=card_data(entry.kind)
@@ -677,6 +737,11 @@ func apply_spell(entry):
 			for u in live: u.uncertain=true
 			return
 		data=data.merged(data.coin.win if flip_coin(entry) else data.coin.lose)
+	if data.has("offer"):
+		# Ответ противника заранее неизвестен.
+		if preview_only and !entry.has("accepted"): live[0].uncertain=true
+		else: resolve_offer(entry,live[0])
+		return
 	# Урон получают все сразу. Гибели обрабатываем, когда ранения уже нанесены.
 	if data.has("target_damage"):
 		for u in live:
@@ -716,7 +781,7 @@ func apply_spell(entry):
 		if ending: return
 
 func resolve_next():
-	if ending or phase!=Phase.RESOLVING or !stack: return false
+	if ending or phase!=Phase.RESOLVING or !stack or (!preview_only and awaiting_offer(stack.back())): return false
 	var entry=stack.pop_back()
 	record("resolve",entry.side)
 	history.back().kind=entry.kind
@@ -944,6 +1009,7 @@ func expire_fleeting():
 func _next_round():
 	Abilities.expire_ephemeral(self)
 	expire_fleeting()
+	return_stolen()
 	var losses=[]
 	for u in units:
 		var before=Vector2i(u.power,u.life)

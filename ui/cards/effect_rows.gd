@@ -46,6 +46,7 @@ static func build(unit):
 		if effect.silence: skills.append("Безмолвие")
 		if effect.stun: skills.append("Оглушение")
 		if effect.skill!="": skills.append(effect.skill)
+		if effect.get("stolen",false): skills.append("Переманивание")
 		parts.append_array(skills.map(func(key): return Lang.t(key)))
 		var text=Lang.t(" и ").join(parts)
 		add(rows,effect.source,Lang.t("%s до конца раунда")%text if effect.temporary else text,skills)

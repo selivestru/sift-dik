@@ -309,6 +309,8 @@ func _ready():
 	add_child(toss)
 	add_child(swap)
 	add_child(picker)
+	game.defected.connect(on_defected)
+	game.turned_away.connect(dismiss)
 	add_child(deployment)
 	game.delayed_applied.connect(flights.delayed)
 	game.delayed_struck.connect(func(unit,amount): round_hits.append({"unit":unit,"amount":amount}))
@@ -511,6 +513,11 @@ func opponent_action():
 	if snow>=0 and snow_goal!=null and game.can_play(game.hand_data(snow,1),1):
 		spells.cast_burst(snow,[snow_goal],1)
 		return
+	var deal=game.enemy_hand.find(Card.Catalog.DEAL)
+	var partner=Opponent.deal_target(game)
+	if deal>=0 and partner!=null and game.play(deal,partner,1):
+		await open_opponent_spell()
+		return
 	if game.can_attack(1) and enemies.any(game.can_enter):
 		Opponent.arrange(game)
 		await animate_opponent_formation(enemies)
@@ -549,6 +556,24 @@ func opponent_action():
 			schedule_turn()
 			return
 	pass_side(1)
+
+# Соперник начинает очередь сам: карту показываем так же, как его взрывное, затем игрок может ответить.
+func open_opponent_spell():
+	busy=true
+	var entry=game.pending.back()
+	game.confirm_spells(1)
+	sounds.play("spell_play")
+	spells.show_preview(entry.kind,Vector2(930,390),entry.grants)
+	dirty=true
+	await get_tree().create_timer(spells.OPPONENT_HOLD,false).timeout
+	if surrendered or !game.stack.any(func(e): return is_same(e,entry)): return
+	spells.preview.hide()
+	await continue_exchange()
+
+func on_defected(unit):
+	places.cross(unit)
+	sounds.play("card_grab")
+	dirty=true
 
 func animate_opponent_formation(previous_bench):
 	var entering=previous_bench.filter(func(u): return u.lane>=0)
@@ -1380,13 +1405,20 @@ func continue_exchange():
 			while toss.blocking():
 				await get_tree().process_frame
 				if !is_same(spells.resolving_spell,entry): return
+		if game.awaiting_offer(entry):
+			var decision=-1
+			if !entry.side: decision=Card.Catalog.ACCEPT if Opponent.accepts(game,entry,enemy_summon_round==game.turn) else Card.Catalog.REFUSE
+			choice.open_offer(entry,decision)
+			while choice.visible:
+				await get_tree().process_frame
+				if !is_same(spells.resolving_spell,entry): return
 		spells.launch_damage(entry)
 		while flights.has_effects_from(entry):
 			await flights.damage_arrived
 			if !is_same(spells.resolving_spell,entry): return
 		game.resolve_next()
 		dirty=true
-		while flights.has_effects_from(entry) or impact_pending():
+		while flights.has_effects_from(entry) or impact_pending() or places.blocking() or unit_cut.blocking():
 			await get_tree().process_frame
 			if !is_same(spells.resolving_spell,entry): return
 		spells.resolving_spell=null

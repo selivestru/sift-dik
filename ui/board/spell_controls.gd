@@ -77,7 +77,7 @@ func holds(index):
 	return casting!=null and casting.side==0 and casting.index==index
 
 func hidden_enemy_cards():
-	return int(casting!=null and casting.side==1)+int(field.choice.visible and field.choice.side==1)+int(field.swap.active() and field.swap.side==1)
+	return int(casting!=null and casting.side==1)+int(field.choice.visible and field.choice.side==1 and field.choice.offer==null)+int(field.swap.active() and field.swap.side==1)
 
 func hand_origin(entry):
 	if entry.side:
@@ -621,7 +621,8 @@ func _draw():
 		if aimed!=null and accepts(aimed): marked.append(aimed)
 		for target in marked: outline(target,ROSE if focus.side else SKY)
 	draw_kicks()
-	if focus!=null: draw_caption(focus,640-maxf(extent,field.toss.extent(focus))-18)
+	# Карты ответа на «Сделку» сами объясняют, чего ждёт игра.
+	if focus!=null and (!field.choice.visible or field.choice.offer==null): draw_caption(focus,640-maxf(extent,field.toss.extent(focus))-18)
 	if selected>=0:
 		# Длинная очередь подходит вплотную к центральной кнопке.
 		if extent<270: label_at(Lang.t("ПКМ — вернуть"),right)

@@ -301,6 +301,36 @@ msgstr "Deal 1 damage to each of two\ndifferent allies. Give each\nsurvivor +2|+
 msgid "Всего один укол… и все наши проблемы исчезнут."
 msgstr "With just a single prick... ...all of our troubles go- Poof!"
 
+msgid "Сара"
+msgstr "Sarah"
+
+msgid "Призыв: создайте в руке\nкарту «Сделка». Каждый раз,\nкогда вы переманиваете врага,\nдаруйте мне +1|+1.\nУдар по Репутации: создайте\nв руке карту «Сделка»."
+msgstr "Summon: Create The Deal\nin your hand.\nWhenever you Steal an enemy,\ngrant me +1|+1.\nReputation Strike: Create\nThe Deal in your hand."
+
+msgid "Да ладно, как будто для тебя это новость."
+msgstr "Come on, like that's news to you."
+
+msgid "Сделка"
+msgstr "The Deal"
+
+msgid "Противник может взять 3 Энергии,\nчтобы вы переманили его бойца\nв этом раунде. Иначе Оглушите\nбойца и восстановите 3 Репутации."
+msgstr "Your opponent may gain 3 Energy\nto let you Steal their unit\nthis round. Otherwise, Stun it\nand restore 3 to your Reputation."
+
+msgid "У меня есть кое-что на примете, да. Если тебе интересно, я могу показать тебе."
+msgstr "I have something in mind, yes. If you're interested, I can show you."
+
+msgid "Согласиться"
+msgstr "Accept"
+
+msgid "Получите 3 Энергии и позвольте\nпротивнику переманить бойца\nдо конца раунда."
+msgstr "Gain 3 Energy and let\nyour opponent Steal the unit\nthis round."
+
+msgid "Отказаться"
+msgstr "Refuse"
+
+msgid "Боец получает Оглушение,\nа противник восстанавливает\n3 ед. своей Репутации."
+msgstr "The unit gets Stun, and\nyour opponent restores 3\nto their Reputation."
+
 msgid "нас."
 msgstr "us."
 
@@ -451,6 +481,12 @@ msgstr "Summon"
 
 msgid "Удар по Репутации"
 msgstr "Reputation Strike"
+
+msgid "Переманивание"
+msgstr "Steal"
+
+msgid "Боец переходит на другую сторону со всеми ранениями и эффектами. В конце раунда он возвращается. Если для него нет места, он исчезает, но не погибает."
+msgstr "The unit switches sides, keeping its damage and effects. It returns at the end of the round. If there is no room for it, it vanishes without dying."
 
 msgid "Можно разыграть в любой момент своего хода. Срабатывает мгновенно; потом можно продолжать разыгрывать карты."
 msgstr "Can be played any time you can act. Resolves instantly, and you can keep playing cards afterward."
@@ -913,6 +949,12 @@ msgstr "Replace Cards: %d"
 
 msgid "Оставить все"
 msgstr "Keep All"
+
+msgid "Соперник предлагает сделку: %s"
+msgstr "Your opponent offers a deal: %s"
+
+msgid "Соперник обдумывает сделку: %s"
+msgstr "Your opponent considers the deal: %s"
 
 msgid "Выберите сторону монеты"
 msgstr "Choose a Side of the Coin"

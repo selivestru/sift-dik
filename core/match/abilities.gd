@@ -29,7 +29,7 @@ static func record(unit,source,details):
 
 static func drop_barrier(unit):
 	for effect in unit.effects: effect.barrier=false
-	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun or e.silence)
+	unit.effects=unit.effects.filter(func(e): return e.power or e.health or e.skill!="" or e.stun or e.silence or e.get("stolen",false))
 
 static func stun(game,source,target):
 	if target.life<=0: return
@@ -64,7 +64,8 @@ static func silence(game,source,target):
 	target.stunned=false
 	target.delayed.clear()
 	target.erase("countdown")
-	target.effects.clear()
+	# Безмолвие не возвращает переманенного бойца хозяину, поэтому запись об этом остаётся.
+	target.effects=target.effects.filter(func(e): return e.get("stolen",false))
 	record(target,source,{"silence":true})
 	weaken(game,target,before-Vector2i(target.power,target.life))
 	game.release_forced()

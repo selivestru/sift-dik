@@ -16,6 +16,11 @@ func add(source,ally):
 	steps.append({"source":source,"ally":ally,"age":-DELAY,
 		"from":[source.pos,ally.pos],"wide":[source.wide,ally.wide]})
 
+# Боец в одиночку переходит на другую сторону поля поверх остальных карт.
+func cross(unit):
+	steps=steps.filter(func(s): return !is_same(s.source,unit))
+	steps.append({"source":unit,"ally":null,"age":0.0,"from":[unit.pos],"wide":[unit.wide]})
+
 func clear():
 	steps.clear()
 
@@ -52,7 +57,7 @@ func rise(unit):
 
 func offset(unit):
 	var step=find(unit)
-	if step==null: return Vector2.ZERO
+	if step==null or step.ally==null: return Vector2.ZERO
 	# Карты расходятся поперёк пути. В ряду первый выходит в сторону соперника.
 	var forward=(step.from[1]-step.from[0]).normalized().orthogonal()
 	if forward.y*(1.0 if unit.side else -1.0)<0: forward=-forward

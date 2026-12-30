@@ -3,6 +3,7 @@ extends Node2D
 # Выбор формы. Сыгранная карта вылетает в центр, раскручивается и раскрывается
 # в несколько путей. Выбранный путь сам опускается на скамейку.
 # Так же выбирают сторону монеты: карта-сторона уходит в значок заклинания в очереди.
+# Ответ на «Сделку» тоже выбирают картами. Они вылетают из её значка, отменить выбор нельзя.
 signal decided(index,target,side,form)
 enum Stage { OPEN, CHOOSE, REVEAL, LEAVE }
 const Card=preload("res://ui/cards/card.gd")
@@ -29,6 +30,8 @@ const AI_HOLD=.15
 const AI_LEAVE=.95
 const AI_FLIP=Vector2(.12,.50)
 const AI_WHITEN=.58
+# Над «Сделкой» соперник думает дольше.
+const OFFER_THINK=.90
 const SPARKS=26
 var stage=Stage.OPEN
 var cards=[]
@@ -52,6 +55,8 @@ var landing=null
 # Точка, к которой летит выбранная карта: место бойца или значок заклинания.
 var goal=Vector2.ZERO
 var spell=false
+# Запись «Сделки», на которую сейчас отвечают.
+var offer=null
 var halo=Node2D.new()
 var light=Node2D.new()
 var labels=Node2D.new()
@@ -94,6 +99,16 @@ func make_card(kind,face_down=false):
 	add_child(card)
 	return card
 
+# Варианты соперника лежат рубашкой вверх. Форма бойца открывается по пути к скамейке,
+# ответ на «Сделку» не открывается совсем: игрок видит только её итог.
+func concealed():
+	return side==1
+
+# Отвечает противник того, кто сыграл «Сделку». decision — решение соперника, у игрока его нет.
+func open_offer(entry,decision=-1):
+	offer=entry
+	open(-1,null,1-entry.side,Card.Catalog.ANSWERS,decision)
+
 func open(slot,old,owner,ids,decision=-1):
 	index=slot
 	target=old
@@ -107,7 +122,10 @@ func open(slot,old,owner,ids,decision=-1):
 	picked=-1
 	landing=null
 	pointer=get_global_mouse_position()
-	if side:
+	if offer!=null:
+		origin=field.spells.shown_pos(offer)
+		origin_zoom=.15
+	elif side:
 		origin=Vector2(640,field.area.position.y+35)
 		origin_zoom=.30
 	else:
@@ -116,17 +134,17 @@ func open(slot,old,owner,ids,decision=-1):
 	focus.clear()
 	for i in options.size():
 		# Рубашки соперника не выдают порядок форм: в центре всегда выбранная.
-		var card=make_card(selected if side and i==middle() else options[i],side==1)
-		card.show_grants(field.game,slot,side)
+		var card=make_card(selected if concealed() and i==middle() else options[i],concealed())
+		if offer==null: card.show_grants(field.game,slot,side)
 		card.hide()
 		card.material=ShaderMaterial.new()
 		card.material.shader=preload("res://shaders/shine.gdshader")
 		cards.append(card)
 		focus.append(0.0)
 	var source=field.game.enemy_hand if side else field.game.hand
-	played=make_card(source[slot],side==1)
+	played=make_card(source[slot] if offer==null else offer.kind,concealed() and offer==null)
 	spell=played.spell
-	played.show_grants(field.game,slot,side)
+	if offer==null: played.show_grants(field.game,slot,side)
 	show()
 	advance(0.0)
 
@@ -138,6 +156,11 @@ func finish(form):
 	if played!=null: played.queue_free()
 	played=null
 	cards.clear()
+	if offer!=null:
+		var entry=offer
+		offer=null
+		if form>=0: field.game.answer_offer(entry,form==Card.Catalog.ACCEPT)
+		return
 	decided.emit(index,target,side,form)
 	if landing!=null: field.deployment.flash(landing)
 	target=null
@@ -176,7 +199,7 @@ func advance(delta):
 		Stage.CHOOSE: place_choice(delta)
 		Stage.REVEAL:
 			place_reveal()
-			if elapsed>=AI_THINK+AI_PICK+AI_HOLD: leave(selected)
+			if elapsed>=think()+AI_PICK+AI_HOLD: leave(selected)
 		Stage.LEAVE:
 			place_leaving()
 			if elapsed>=leave_time():
@@ -184,9 +207,12 @@ func advance(delta):
 				return
 	redraw()
 
+func think():
+	return AI_THINK if offer==null else OFFER_THINK
+
 func leave_time():
 	if picked<0: return CANCEL_TIME
-	return AI_LEAVE if side else LEAVE_TIME
+	return AI_LEAVE if concealed() and offer==null else LEAVE_TIME
 
 func enter(next):
 	stage=next
@@ -203,7 +229,7 @@ func place_opening():
 	played.visible=elapsed<MERGE
 	played.position=origin.lerp(goal,t)+Vector2(0,(1 if side else -1)*sin(PI*t)*34)
 	played.rotation=.10*sin(PI*t)
-	turn(played,smoothstep(.55,1.0,t)*PI*.5,lerpf(origin_zoom,.80,t),true if side else null)
+	turn(played,smoothstep(.55,1.0,t)*PI*.5,lerpf(origin_zoom,.80,t),true if concealed() and offer==null else null)
 	for i in cards.size():
 		var card=cards[i]
 		var raw=flight_progress(i)
@@ -213,7 +239,7 @@ func place_opening():
 		card.position=goal.lerp(center(i),move)+Vector2(0,-46*sin(PI*raw)*absf(offset))
 		card.rotation=offset*.16*sin(PI*raw)
 		var spin=lerpf(PI*.5,TAU,1-pow(1-raw,2.6))
-		turn(card,spin,lerpf(.80,ZOOM,smoothstep(0,1,raw)),true if side else null)
+		turn(card,spin,lerpf(.80,ZOOM,smoothstep(0,1,raw)),true if concealed() else null)
 		card.z_index=1 if i==middle() else 0
 		card.material.set_shader_parameter("sweep",-1.0)
 
@@ -238,7 +264,7 @@ func place_choice(delta):
 		card.material.set_shader_parameter("sweep",-.4+2.2*clampf((elapsed-i*.09)/.75,0,1))
 
 func place_reveal():
-	var t=glide(clampf((elapsed-AI_THINK)/AI_PICK,0,1))
+	var t=glide(clampf((elapsed-think())/AI_PICK,0,1))
 	for i in cards.size():
 		var card=cards[i]
 		var own=i==middle()
@@ -254,13 +280,14 @@ func leave(form):
 	picked=-1
 	for i in cards.size():
 		if form>=0 and cards[i].card_id==form: picked=i
-	if side and picked>=0: picked=middle()
+	if concealed() and picked>=0: picked=middle()
 	hovered=-1
 	# Продолжаем движение с того места, где карты застал щелчок.
 	poses=cards.map(func(c): return [c.position,c.scale,c.modulate,c.visible,c.rotation])
 	if picked>=0:
 		var count=field.game.group(side).size()
-		if spell: goal=field.spells.choice_pos()
+		if offer!=null: goal=field.spells.shown_pos(offer)
+		elif spell: goal=field.spells.choice_pos()
 		else: landing=target.pos if target!=null else Vector2(field.bench_x(count,count+1),132 if side else field.BENCH.get_center().y)
 		if !spell: goal=landing
 	enter(Stage.LEAVE)
@@ -280,7 +307,7 @@ func place_leaving():
 			card.rotation=(goal.x-pose[0].x)*.00035*sin(PI*fall)
 			card.scale=(pose[1]*(1+.05*lift)).lerp(Vector2.ONE*.15 if spell else field.deployment.seat_size()/Flight.BODY.size,fall)
 			card.modulate=Color.WHITE
-			if side: flip(card)
+			if concealed() and offer==null: flip(card)
 			# Заклинание растворяется в своём значке, белеет только боец.
 			if spell: card.modulate.a=1-smoothstep(.82,1.0,t)
 			else: Flight.whiten(card,whiten_progress())
@@ -326,19 +353,19 @@ func card_at(point):
 	return null
 
 func can_cancel():
-	return !side and stage!=Stage.LEAVE
+	return !side and offer==null and stage!=Stage.LEAVE
 
 func handle(e):
-	if !can_cancel(): return
-	if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
-		leave(-1)
+	if side or stage==Stage.LEAVE: return
+	if e is InputEventKey:
+		if can_cancel() and e.pressed and e.keycode==KEY_ESCAPE: leave(-1)
 	elif e is InputEventMouse:
 		pointer=e.position
 		var card=card_at(pointer)
 		hovered=cards.find(card)
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 			if card: leave(card.card_id)
-			elif CANCEL.has_point(to_local(e.position)): leave(-1)
+			elif can_cancel() and CANCEL.has_point(to_local(e.position)): leave(-1)
 
 # Общая видимость фона и подписей.
 func shade():
@@ -347,7 +374,7 @@ func shade():
 	return 1.0
 
 func _draw():
-	draw_rect(field.area,Color(Color("050b17"),.90*shade()))
+	draw_rect(field.area,Color(Color("050b17"),(.90 if offer==null else .74)*shade()))
 	# У рубашки нет выступающих значков, поэтому ореол повторяет её ровный край.
 	for i in cards.size():
 		if !cards[i].face_down or focus[i]<=.01: continue
@@ -393,6 +420,10 @@ func draw_labels():
 	var k=shade()
 	labels.modulate.a=k
 	var y=88-14*(1-k)
+	if offer!=null:
+		var unit=Card.Catalog.title(field.game.card_data(offer.targets[0].card_id))
+		caption(Lang.t("Соперник обдумывает сделку: %s" if side else "Соперник предлагает сделку: %s")%unit,y,33,GOLD)
+		return
 	caption(Lang.t("Выберите сторону монеты" if spell else "Соперник выбирает путь" if side else "Выберите путь"),y,33,GOLD)
 	for direction in [-1,1]:
 		var a=Vector2(640+direction*(280 if spell else 240),y-12)

@@ -45,8 +45,13 @@ const SAGE = 40
 const BARRAGE = 41
 const QUINN = 42
 const FOR_TWO = 43
+const SARAH = 44
+const DEAL = 45
+const ACCEPT = 46
+const REFUSE = 47
 const PATHS = [CHICK, NEUTRAL, DIK]
 const COIN_SIDES = [DEER, BEE]
+const ANSWERS = [ACCEPT, REFUSE]
 
 # Только для просмотра. В каждой группе можно открыть любую карту первой.
 const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEUTRAL], [TREMOLO, DIK],
@@ -56,7 +61,7 @@ const RELATED_GROUPS = [[DEREK, MAYA, TOGETHER], [TREMOLO, CHICK], [TREMOLO, NEU
 	[RUSTY, PLAN_B], [JOHN_BOY, ELENA], [JOHN_BOY, BREAKFAST], [ELENA, DRAW],
 	[LEON, HELP_BRO], [LEON, JAMIE], [HELP_BRO, JAMIE],
 	[TOMMY, COIN], [COIN, DEER], [COIN, BEE],
-	[SAGE, BARRAGE], [QUINN, FOR_TWO]]
+	[SAGE, BARRAGE], [QUINN, FOR_TWO], [SARAH, DEAL]]
 
 static func related_ids(id,groups=RELATED_GROUPS):
 	var ids=[id]
@@ -233,7 +238,17 @@ static var _cards = {
 	FOR_TWO: {"name":"На двоих","art":"for_two","energy":2,"factions":["hots"],"rarity":"Эпическая",
 	"quote":"Всего один укол… и все наши проблемы исчезнут.",
 	"speed":"Быстрое","targets":2,"target_damage":1,"power_bonus":2,"hit_style":"injection",
-	"description":"Нанесите по 1 ед. урона двум\nразным союзникам. Дайте каждому\nвыжившему +2|+0 до конца раунда."}
+	"description":"Нанесите по 1 ед. урона двум\nразным союзникам. Дайте каждому\nвыжившему +2|+0 до конца раунда."},
+	SARAH: {"name":"Сара","portrait_x":0.60,"art":"sarah","energy":4,"factions":["hots"],"rarity":"Эпическая",
+	"quote":"Да ладно, как будто для тебя это новость.",
+	"attack":2,"health":2,"keywords":["Изворотливость"],
+	"description":"Призыв: создайте в руке\nкарту «Сделка». Каждый раз,\nкогда вы переманиваете врага,\nдаруйте мне +1|+1.\nУдар по Репутации: создайте\nв руке карту «Сделка».",
+	"triggers":{"summon":[{"target":"self","effect":"create_card","card":DEAL}],
+		"steal":[{"target":"self","effect":"grant","power":1,"health":1}],
+		"reputation_strike":[{"target":"self","effect":"create_card","card":DEAL}]}},
+	DEAL: deal("Сделка","Противник может взять 3 Энергии,\nчтобы вы переманили его бойца\nв этом раунде. Иначе Оглушите\nбойца и восстановите 3 Репутации.",{"offer":{"energy":3,"heal":3}}),
+	ACCEPT: deal("Согласиться","Получите 3 Энергии и позвольте\nпротивнику переманить бойца\nдо конца раунда.",{"base":DEAL}),
+	REFUSE: deal("Отказаться","Боец получает Оглушение,\nа противник восстанавливает\n3 ед. своей Репутации.",{"base":DEAL})
 }
 
 # Два варианта отличаются только иллюстрацией.
@@ -254,10 +269,16 @@ static func tommy_coin(title,art,description,extra):
 		"coin":{"win":{"power_bonus":3,"health_bonus":2},"lose":{"target_damage":2}},
 		"description":description}.merged(extra)
 
+# «Сделка» и оба ответа на неё. Ответ выбирает противник, поэтому описания ответов обращены к нему.
+static func deal(title,description,extra):
+	return {"name":title,"art":"deal","energy":3,"factions":["hots"],"rarity":"Эпическая",
+		"quote":"У меня есть кое-что на примете, да. Если тебе интересно, я могу показать тебе.",
+		"speed":"Медленное","targets":1,"target_side":"enemy","description":description}.merged(extra)
+
 static func base_id(id):
 	return lookup(id).get("base",id)
 
-# Формы, стороны монеты и призываемые бойцы (token) появляются только в матче и в просмотре связанных карт.
+# Формы, стороны монеты, ответы на «Сделку» и призываемые бойцы (token) появляются только в матче и в просмотре связанных карт.
 static func collectible(id):
 	return base_id(id)==id and !lookup(id).get("token",false)
 

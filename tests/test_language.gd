@@ -7,7 +7,7 @@ const Decks=preload("res://cards/decks.gd")
 const Rows=preload("res://ui/cards/effect_rows.gd")
 const Fixture=preload("res://tests/fixture.gd")
 # Формы слов для поиска терминов, замена буквы в поиске и двуязычный заголовок первого запуска.
-const INNER=["отсчитайте","оглушите","оглушить","мимолётную","быструю атаку","ё","е","Выберите язык"]
+const INNER=["отсчитайте","оглушите","оглушить","мимолётную","быструю атаку","переманиваете","переманили","переманить","ё","е","Выберите язык"]
 var table
 var menu
 var cyrillic=RegEx.create_from_string("[А-Яа-яЁё]")

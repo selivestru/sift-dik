@@ -99,6 +99,48 @@ static func _assign_block(lane,candidates,assigned,visited):
 			return true
 	return false
 
+# Соглашаться ли на «Сделку» игрока. Отказ, если с переманенным бойцом игрок может добить соперника
+# в этом раунде или если добавленную Энергию не на что потратить. summoned — боец в этом раунде уже выставлен.
+static func accepts(game,entry,summoned):
+	return !_lethal(game,entry.targets[0]) and _useful(game,game.card_data(entry.kind).offer.energy,summoned)
+
+static func _lethal(game,traitor):
+	if !game.attack_available or game.round_owner!=0 or game.group(0).size()>=game.MAX_UNITS: return false
+	var attackers=(game.group(0)+[traitor]).filter(func(u): return !u.stunned)
+	var blockers=game.group(1).filter(func(u): return !u.stunned and !is_same(u,traitor))
+	# Считаем, что каждый защитник закроет самого сильного из доступных ему.
+	attackers.sort_custom(func(a,b): return a.power>b.power)
+	var damage=0
+	for unit in attackers:
+		var fit=-1
+		for i in blockers.size():
+			if Abilities.has_skill(unit,"Изворотливость") and !Abilities.has_skill(blockers[i],"Изворотливость"): continue
+			if Abilities.has_skill(unit,"Вспыльчивость") and blockers[i].life<Abilities.BRASH_HEALTH: continue
+			fit=i
+			break
+		if fit<0: damage+=unit.power
+		else: blockers.remove_at(fit)
+	return damage>=game.hp[1]
+
+# Соперник выставляет первого доступного бойца. Энергия полезна, если с ней он выйдет раньше или дороже.
+static func _useful(game,extra,summoned):
+	for i in game.enemy_hand.size():
+		var data=game.hand_data(i,1)
+		if data.has("speed"):
+			var have=game.mana[1]+game.reserve[1]
+			if game.enemy_hand[i] in [Catalog.SNOW,Catalog.LOW_BLOW,Catalog.DEAL] and data.energy>have and data.energy<=have+extra: return true
+	if summoned: return false
+	for i in game.enemy_hand.size():
+		var data=game.hand_data(i,1)
+		if !data.has("speed") and data.energy<=game.mana[1]+extra: return data.energy>game.mana[1]
+	return false
+
+# Кому предложить «Сделку»: сильнейшему бойцу игрока, пока в раунде ещё возможна атака.
+static func deal_target(game):
+	if !game.attack_available: return null
+	var best=Abilities.strongest_enemy(game,1)
+	return null if best==null or best.stunned else best
+
 static func snow_target(game):
 	if game.hp[0]==1: return 0
 	for unit in game.group(0):
