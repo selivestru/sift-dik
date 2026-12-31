@@ -1829,8 +1829,6 @@ func resources(side):
 		var tint=SKY if change>0 else ROSE
 		box(Rect2(161,y-15,35,30),INK,tint,10)
 		txt("%+d"%change,178.5,y,17,tint)
-	txt(Lang.t("РЕПУТАЦИЯ"),111,y+dir*70,13,WHITE)
-	txt(Lang.t("СОПЕРНИК" if side else "ВЫ"),111,y+dir*91,12,color)
 	var spend=0
 	var saved=0
 	var paying=drag if drag is Card else null
@@ -1853,7 +1851,6 @@ func resources(side):
 	for i in 10:
 		box(Rect2(BUTTON.x-33+i*14,y-9,11,18),(GOLD if i>=mana-spend else SKY) if i<mana else INK,EDGE,3)
 	for i in 3: ring(reserve_center(side,i),6,(WHITE if i>=reserve-saved else GOLD) if i<reserve else INK,GOLD,1)
-	txt(Lang.t("ЭНЕРГИЯ"),BUTTON.x+16,y+dir*50,12,WHITE)
 	draw_set_transform(Vector2.ZERO)
 
 func stat_height(wide):
@@ -2338,7 +2335,9 @@ func draw_eye():
 func token_position():
 	var t=smoothstep(.18,1.04,intro.elapsed) if intro else 1.0
 	var owner=lerpf(intro.previous_owner,game.round_owner,t) if intro else float(game.round_owner)
-	return Vector2(BUTTON.x+82,462-124*owner)
+	# При смене раунда жетон огибает кнопку справа.
+	var arc=minf(103,area.end.x-BUTTON.x-33)
+	return BUTTON+Vector2(lerpf(-48,arc,sin(PI*owner)),160-320*owner)
 
 func draw_token():
 	var p=token_position()
